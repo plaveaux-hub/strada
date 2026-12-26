@@ -1,0 +1,44 @@
+{# Analyst journey — shared pieces (REVIEW-analyst-journey-2026-12-14). #}
+{% macro styles() %}
+<style>
+.aj-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:0.7rem; margin:0.8rem 0 1.2rem; }
+.aj-tile { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:0.8rem 0.9rem; text-decoration:none; color:inherit; display:block; }
+a.aj-tile:hover { border-color:var(--primary-light, #5B4FD3); }
+.aj-num { font-size:1.6rem; font-weight:700; color:var(--text); line-height:1.1; }
+.aj-lbl { font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem; }
+.aj-sub { font-size:0.75rem; color:var(--text-muted); margin-top:0.35rem; }
+.aj-section { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:0.9rem 1rem; margin-bottom:1rem; }
+.aj-section h2 { font-size:0.95rem; margin:0 0 0.6rem; }
+.aj-muted { color:var(--text-muted); font-size:0.8rem; }
+.aj-up { color:var(--success, #0F9B7E); } .aj-down { color:var(--danger, #DC2626); }
+.aj-ms { display:flex; flex-wrap:wrap; gap:0.5rem; }
+.aj-badge { display:inline-flex; align-items:center; gap:0.35rem; padding:0.3rem 0.6rem; border-radius:999px; font-size:0.76rem; border:1px solid var(--border); background:var(--surface-2); color:var(--text-muted); }
+.aj-badge.on { background:rgba(15,155,126,0.10); border-color:rgba(15,155,126,0.45); color:var(--text); }
+.aj-list { margin:0; padding-left:1.1rem; font-size:0.82rem; }
+.aj-list li { margin:0.15rem 0; }
+</style>
+{% endmacro %}
+
+{% macro level(v) -%}
+{{ {'absent': _('Absent'), 'basic': _('Basic'), 'on_par': _('On Par'), 'leading': _('Leading')}.get(v, v or '—') }}
+{%- endmacro %}
+
+{% macro milestone_strip(items) %}
+{% set names = {
+  'first_run_closed': _('First run fully arbitrated'),
+  'all_runs_closed': _('Every run arbitrated'),
+  'ten_settled': _('10 contradictions settled with a reason'),
+  'first_case_from_evidence': _('First decision case built on evidence'),
+  'coverage_half': _('Fresh evidence on half of the capabilities'),
+  'coverage_most': _('Fresh evidence on 80 %% of the capabilities'),
+  'calibration': _('80 %% of the AI characterisations kept'),
+} %}
+<div class="aj-ms" role="list">
+{% for m in items %}
+  <span class="aj-badge{{ ' on' if m.reached }}" role="listitem" title="{{ names[m.key] }}">
+    {{ '★' if m.reached else '☆' }} {{ names[m.key] }}
+    {% if not m.reached %}<span>· {% if m.value is none %}{{ _("not measured yet") }}{% else %}{{ m.value }} / {{ m.target }}{% endif %}</span>{% endif %}
+  </span>
+{% endfor %}
+</div>
+{% endmacro %}

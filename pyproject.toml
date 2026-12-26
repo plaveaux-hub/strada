@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "strada"
+version = "1.0rc1"  # PEP 440 form of the displayed version, "1.00 RC1" (packages/core/__init__.py)
+description = "Strategic Trajectory and Risk Arbitration for Data Assets"
+authors = [{ name = "Pascal Laveaux" }]
+license = { text = "AGPL-3.0-or-later" }
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "python-multipart>=0.0.9",
+    "sqlalchemy>=2.0.35",
+    "jinja2>=3.1.4",
+    "httpx>=0.25.0",
+    "pandas>=2.0",
+    "openpyxl>=3.1",
+    "networkx>=3.3",
+    "PyMuPDF>=1.23",
+    "python-docx>=1.0",
+    "python-pptx>=0.6",
+    "rdflib>=7.0.0",
+    "argon2-cffi>=23.1",
+    "babel>=2.12",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short --strict-markers -p no:warnings"
+markers = [
+    "requires_rdflib: test requires rdflib",
+    "requires_network: test requires network access",
+    "requires_anthropic: test requires ANTHROPIC_API_KEY",
+]

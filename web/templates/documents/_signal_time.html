@@ -1,0 +1,177 @@
+{#
+  Times of a signal (core/temporal.py) — shared by the review page and the TIF dashboard.
+
+  sig_time(sig, project_id, csrf_token)  what the signal is about (event or period), where that
+      sits today, when it was written; a form to date or re-date it; for an undated signal, a
+      warning and the "Set aside…" action.
+  set_aside_dialog(project_id, csrf_token)  the dialog listing what rests on the signal before it
+      is set aside for good. Include once per page.
+#}
+{% macro sig_time(sig, project_id, csrf_token, compact=False) %}
+{% set _lbl = period_label(sig.valid_from, sig.valid_to) %}
+{% set _src = {
+    'stated': _('stated in the passage'),
+    'document_coverage': _("the document's period"),
+    'document_date': _("the document's date"),
+    'analyst': _('dated by the analyst'),
+    'observed': _('observed by STRADA'),
+} %}
+{% set _pos_label = {'past': _('past'), 'present': _('current'), 'future': _('future')} %}
+<div class="sig-time" id="sig-time-{{ sig.id }}" style="font-size:0.75rem; margin-top:0.25rem;">
+  {% if _lbl %}
+    {% set _pos = period_position(sig.valid_from, sig.valid_to) %}
+    <span title="{{ _('What the signal is about: an event or a period') }}">🕒 <strong>{{ _lbl }}</strong></span>
+    <span style="color:var(--text-faint);">· {{ _src.get(sig.valid_source, '') }}</span>
+    {% if _pos %}<span class="sig-time-pos sig-time-{{ _pos }}" title="{{ _('Where it sits today') }}">{{ _pos_label[_pos] }}</span>{% endif %}
+    {% if sig.stated_on %}<span style="color:var(--text-faint);" title="{{ _('When the author wrote it: the date of the document') }}">· {{ _('written') }} {{ sig.stated_on }}</span>{% endif %}
+    {% if sig.promise_state == 'expired_tension' %}
+      <span class="sig-time-flag" title="{{ _('The period of this promise is over and its realization relies on a DC: a tension was opened.') }}">⌛ {{ _('expired promise — tension') }}</span>
+    {% elif sig.promise_state == 'expired_no_effect_proposed' %}
+      <span class="sig-time-flag" title="{{ _('The period of this promise is over and nothing in the model depends on it. Confirm it on the TIF dashboard, or re-date it if it still runs.') }}">⌛ {{ _('expired — no effect?') }}</span>
+    {% elif sig.promise_state == 'expired_no_effect' %}
+      <span style="color:var(--text-faint);">⌛ {{ _('expired without effect') }}</span>
+    {% endif %}
+    {% if sig.status not in ('rejected', 'set_aside') %}
+    <details class="sig-time-edit" style="display:inline;">
+      <summary style="display:inline; cursor:pointer; color:var(--accent);">{{ _('change') }}</summary>
+      {{ _validity_form(sig, project_id, csrf_token) }}
+    </details>
+    {% endif %}
+  {% elif sig.status == 'set_aside' %}
+    <span style="color:var(--text-faint);">{{ _('Set aside (undated)') }}{% if sig.set_aside_reason %}: {{ sig.set_aside_reason }}{% endif %}</span>
+  {% elif sig.status in ('proposed', 'deferred', 'validated', 'reformulated') %}
+    <div class="sig-undated">
+      <strong>⚠ {{ _('Undated') }}</strong>{% if not compact %} —
+      {{ _('neither the passage nor its document says when this applies. It cannot be validated or enter the TIF until it is dated.') }}{% endif %}
+      <details {% if sig.status in ('proposed', 'deferred') and not compact %}open{% endif %}>
+        <summary style="cursor:pointer; color:var(--accent);">{{ _('Date it or set it aside') }}</summary>
+        {{ _validity_form(sig, project_id, csrf_token) }}
+        <button type="button" class="btn btn-tiny btn-secondary" style="margin-top:0.25rem;"
+                data-on-click='[["call","openSetAside",[{{ (sig.id)|tojson }}],0]]'>{{ _('Set aside…') }}</button>
+      </details>
+    </div>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro _validity_form(sig, project_id, csrf_token) %}
+<form method="POST" action="/projects/{{ project_id }}/documents/signals/{{ sig.id }}/validity"
+      style="display:flex; gap:0.25rem; align-items:center; flex-wrap:wrap; margin-top:0.25rem;">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <input type="text" name="valid_from" value="{{ sig.valid_from or '' }}" placeholder="{{ _('from, e.g. 2024-Q3') }}"
+         aria-label="{{ _('From') }}" style="width:8.5rem; font-size:0.75rem;">
+  <span>→</span>
+  <input type="text" name="valid_to" value="{{ sig.valid_to or '' }}" placeholder="{{ _('to, e.g. 2026') }}"
+         aria-label="{{ _('To') }}" style="width:8.5rem; font-size:0.75rem;">
+  <button type="submit" class="btn btn-tiny btn-secondary">{{ _('Save date') }}</button>
+  <span style="color:var(--text-faint); font-size:0.75rem; flex-basis:100%;">
+    {{ _('YYYY, YYYY-QN, YYYY-HN, YYYY-MM or YYYY-MM-DD. One date = an event.') }}
+  </span>
+</form>
+{% endmacro %}
+
+{% macro set_aside_dialog(project_id, csrf_token) %}
+<style>
+  .sig-time-pos { margin-left:0.25rem; padding:0 0.3rem; border-radius:3px; font-size:0.75rem; font-weight:600; }
+  .sig-time-past    { background:rgba(148,163,184,0.15); color:var(--text-muted); }
+  .sig-time-present { background:rgba(52,211,153,0.15); color:#059669; }
+  .sig-time-future  { background:rgba(91,79,211,0.12); color:#5B4FD3; }
+  .sig-time-flag { margin-left:0.25rem; padding:0 0.3rem; border-radius:3px; font-size:0.75rem;
+                   background:rgba(251,191,36,0.18); color:#b45309; font-weight:600; }
+  .sig-undated { padding:0.35rem 0.5rem; border-left:3px solid var(--danger); background:rgba(232,85,66,0.06);
+                 border-radius:4px; color:var(--text); }
+  #set-aside-dialog { max-width:560px; width:calc(100% - 2rem); margin:auto; border:1px solid var(--border);
+                      border-radius:10px; padding:1rem 1.2rem; background:var(--surface, #fff); color:var(--text); }
+  #set-aside-dialog::backdrop { background:rgba(10,12,24,0.55); }
+  #set-aside-dialog h3 { color:var(--text); }
+  #set-aside-dialog textarea { background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:6px; }
+  #set-aside-dialog ul { margin:0.3rem 0 0.6rem 1.1rem; padding:0; font-size:0.82rem; }
+</style>
+<dialog id="set-aside-dialog" aria-labelledby="set-aside-title">
+  <h3 id="set-aside-title" style="margin:0 0 0.5rem;">{{ _('Set this undated signal aside?') }}</h3>
+  <p style="font-size:0.84rem; margin:0 0 0.5rem;">
+    {{ _('This is final. The signal will never enter the analysis again, and what was built on it may no longer stand.') }}
+  </p>
+  <div id="set-aside-impact" style="font-size:0.84rem;">{{ _('Loading what depends on it…') }}</div>
+  <label for="set-aside-reason" style="display:block; font-size:0.8rem; font-weight:600; margin-top:0.6rem;">{{ _('Why is it set aside?') }}</label>
+  <textarea id="set-aside-reason" rows="2" style="width:100%;"></textarea>
+  <label style="display:flex; gap:0.4rem; align-items:flex-start; font-size:0.8rem; margin-top:0.5rem;">
+    <input type="checkbox" id="set-aside-ack">
+    <span>{{ _('I have reviewed what depends on this signal and I set it aside knowingly.') }}</span>
+  </label>
+  <p id="set-aside-error" style="color:var(--danger); font-size:0.8rem; min-height:1em; margin:0.4rem 0 0;"></p>
+  <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top:0.6rem;">
+    <button type="button" class="btn btn-secondary" data-on-click='[["el","set-aside-dialog","close"]]'>{{ _('Cancel') }}</button>
+    <button type="button" class="btn btn-danger" id="set-aside-confirm">{{ _('Set aside for good') }}</button>
+  </div>
+</dialog>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  const PID = {{ project_id | tojson }};
+  const CSRF = {{ csrf_token | tojson }};
+  const T = {{ {
+      'nothing': _('Nothing in the model rests on this signal.'),
+      'cases': _('Open decision cases resting on it'),
+      'nodes': _('Causal-tree nodes citing it (they will carry a note)'),
+      'root': _('root cause'),
+      'tensions': _('Active tensions (they will be superseded)'),
+      'history': _('DC history entries citing it'),
+      'via': {'trigger': _('trigger'), 'tension': _('through a tension'), 'causal_tree': _('in its causal tree')},
+      'need_reason': _('Say why the signal is set aside.'),
+      'need_ack': _('Tick the box to confirm you reviewed what depends on it.'),
+      'failed': _('Could not set the signal aside.'),
+  } | tojson }};
+  let current = null;
+
+  function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+  function render(imp) {
+    if (imp.nothing_depends_on_it) return '<p>' + esc(T.nothing) + '</p>';
+    let h = '';
+    if (imp.cases.length) {
+      h += '<strong>' + esc(T.cases) + '</strong><ul>' + imp.cases.map(c =>
+        '<li><a href="/projects/' + PID + '/decisions/' + c.id + '" target="_blank">#' + c.id + ' ' + esc(c.title) +
+        '</a> (' + esc(c.status) + ' — ' + c.via.map(v => esc(T.via[v] || v)).join(', ') + ')</li>').join('') + '</ul>';
+    }
+    if (imp.causal_nodes.length) {
+      h += '<strong>' + esc(T.nodes) + '</strong><ul>' + imp.causal_nodes.map(n =>
+        '<li>' + esc(n.label) + ' — #' + n.case_id + (n.is_root_cause ? ' <strong>(' + esc(T.root) + ')</strong>' : '') + '</li>').join('') + '</ul>';
+    }
+    if (imp.tensions.length) {
+      h += '<strong>' + esc(T.tensions) + '</strong><ul>' + imp.tensions.map(t =>
+        '<li>#' + t.id + ' — ' + esc(t.dc_anchor_id) + ' (' + esc(t.severity) + ')</li>').join('') + '</ul>';
+    }
+    if (imp.dc_history_entries) h += '<p>' + esc(T.history) + ': ' + imp.dc_history_entries + '</p>';
+    return h;
+  }
+
+  window.openSetAside = async function (sigId) {
+    current = sigId;
+    const dlg = document.getElementById('set-aside-dialog');
+    document.getElementById('set-aside-reason').value = '';
+    document.getElementById('set-aside-ack').checked = false;
+    document.getElementById('set-aside-error').textContent = '';
+    const box = document.getElementById('set-aside-impact');
+    dlg.showModal();
+    try {
+      const r = await apiFetch('/projects/' + PID + '/documents/signals/' + sigId + '/set-aside-impact');
+      box.innerHTML = render(await r.json());
+    } catch (e) { box.textContent = String(e); }
+  };
+
+  document.getElementById('set-aside-confirm').addEventListener('click', async function () {
+    const reason = document.getElementById('set-aside-reason').value.trim();
+    const err = document.getElementById('set-aside-error');
+    if (!reason) { err.textContent = T.need_reason; return; }
+    if (!document.getElementById('set-aside-ack').checked) { err.textContent = T.need_ack; return; }
+    const fd = new FormData();
+    fd.append('_csrf_token', CSRF); fd.append('reason', reason); fd.append('acknowledged', '1');
+    const r = await apiFetch('/projects/' + PID + '/documents/signals/' + current + '/set-aside',
+                             { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) { err.textContent = d.error || T.failed; return; }
+    window.location.reload();
+  });
+})();
+</script>
+{% endmacro %}

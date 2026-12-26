@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "analyst/_macros.html" import styles %}
+{% block title %}{{ _("Evidence map") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <strong>{{ _("Evidence map") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+<style>
+.em-group { margin-bottom:1rem; }
+.em-group h2 { font-size:0.9rem; margin:0 0 0.4rem; }
+.em-cells { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:0.45rem; }
+.em-cell { display:block; text-decoration:none; color:var(--text); border-radius:var(--radius-md); padding:0.5rem 0.6rem; border:1px solid var(--border); font-size:0.78rem; }
+.em-cell .em-meta { color:var(--text-muted); font-size:0.75rem; margin-top:0.2rem; }
+.em-fresh { background:rgba(15,155,126,0.14); border-color:rgba(15,155,126,0.45); }
+.em-ageing { background:rgba(232,146,15,0.12); border-color:rgba(232,146,15,0.45); }
+.em-stale { background:rgba(220,38,38,0.08); border-color:rgba(220,38,38,0.35); }
+.em-none { background:var(--surface-2); border-style:dashed; }
+.em-legend { display:flex; gap:0.5rem; flex-wrap:wrap; font-size:0.75rem; margin:0.5rem 0 1rem; }
+.em-legend span { padding:0.2rem 0.55rem; border-radius:999px; border:1px solid var(--border); }
+</style>
+<div class="page-header"><div>
+  <h1>{{ _("Evidence map") }}</h1>
+  <p class="aj-muted" style="margin:0.2rem 0 0;">{{ _("Each tile is a capability you analyse — an anchor, or each of its natives. Its colour says how fresh the validated evidence is; dashed tiles are blind spots worth a look.") }}</p>
+</div></div>
+<div class="em-legend">
+  <span class="em-fresh">{{ _("Fresh (under 90 days)") }} · {{ M.bands.fresh }}</span>
+  <span class="em-ageing">{{ _("Ageing (90 to 180 days)") }} · {{ M.bands.ageing }}</span>
+  <span class="em-stale">{{ _("Stale (over 180 days)") }} · {{ M.bands.stale }}</span>
+  <span class="em-none">{{ _("No evidence yet") }} · {{ M.bands.none }}</span>
+</div>
+{% if not M.total %}<p class="aj-muted">{{ _("No data capability is activated in this project yet.") }}</p>{% endif %}
+{% for macro, cells in M.groups | dictsort %}
+<section class="em-group" aria-label="{{ macro }}"><h2>{{ macro }}</h2>
+  <div class="em-cells">
+  {% for c in cells %}
+    <a class="em-cell em-{{ c.band }}" href="/projects/{{ project.id }}/{{ ('readiness/dc/' ~ c.key) if c.kind == 'native' else ('dc-dashboard/' ~ c.key) }}"
+       title="{{ c.label }}{% if c.kind == 'native' %} — {{ _('native on') }} {{ c.anchor_label }}{% endif %}">
+      <strong>{{ c.label }}</strong>{% if c.kind == 'native' %}<div class="em-meta">{{ _("native on") }} {{ c.anchor_label }}</div>{% endif %}
+      <div class="em-meta">{{ _("%(s)s signals · %(d)s sources", s=c.signals, d=c.sources) }}{% if c.last %} · {{ c.last.strftime('%Y-%m-%d') }}{% endif %}{% if c.open %} · ⚡ {{ c.open }}{% endif %}</div>
+    </a>
+  {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

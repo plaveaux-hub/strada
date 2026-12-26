@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ _("STRADA — Sign In") }}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        /* ── Login page layout ── */
+        body {
+            margin: 0; min-height: 100vh;
+            display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, #e4e8f5 0%, #dce4f4 40%, #e0e8f6 100%);
+            font-family: -apple-system, 'SF Pro Display', 'Inter', sans-serif;
+        }
+
+        /* Subtle background pattern */
+        body::before {
+            content: '';
+            position: fixed; inset: 0;
+            background:
+                radial-gradient(ellipse at 20% 30%, rgba(91,79,211,.06) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 70%, rgba(59,111,232,.05) 0%, transparent 60%);
+            pointer-events: none;
+        }
+
+        /* Liquid Glass card */
+        .login-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(28px) saturate(180%);
+            -webkit-backdrop-filter: blur(28px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.90);
+            border-radius: 28px;
+            box-shadow:
+                0 32px 64px rgba(0, 0, 0, 0.14),
+                0 8px 24px rgba(0, 0, 0, 0.08),
+                inset 0 1px 0 rgba(255, 255, 255, 0.95);
+            padding: 40px 36px 36px;
+            width: 360px;
+            animation: cardIn 0.28s cubic-bezier(.4, 0, .2, 1);
+        }
+        @keyframes cardIn {
+            from { opacity: 0; transform: scale(0.97) translateY(10px); }
+            to   { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        /* Brand */
+        .login-brand {
+            display: flex; align-items: center; gap: 10px;
+            margin-bottom: 5px;
+        }
+        .login-logo {
+            width: 36px; height: 36px;
+            background: var(--strada-accent, #5B4FD3);
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 4px 12px rgba(91, 79, 211, 0.3);
+            flex-shrink: 0;
+        }
+        .login-name {
+            font-size: 1.25rem; font-weight: 800;
+            color: #1a1c2e; letter-spacing: 0.04em;
+        }
+        .login-sub {
+            font-size: 0.75rem; color: #9498ae;
+            margin-bottom: 28px; margin-left: 0;
+        }
+
+        /* Error */
+        .login-error {
+            background: rgba(232, 85, 66, 0.08);
+            border: 0.5px solid rgba(232, 85, 66, 0.25);
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 0.75rem; color: #8E2119;
+            margin-bottom: 14px;
+        }
+
+        /* Fields */
+        .login-label {
+            display: block;
+            font-size: 0.75rem; font-weight: 700;
+            letter-spacing: 0.08em; text-transform: uppercase;
+            color: #5a5f7a; margin-bottom: 5px; margin-top: 14px;
+        }
+        .login-label:first-of-type { margin-top: 0; }
+        .login-input {
+            width: 100%; height: 38px;
+            border-radius: 10px;
+            border: 0.5px solid rgba(0, 0, 0, 0.10);
+            background: rgba(255, 255, 255, 0.75);
+            padding: 0 14px;
+            font-size: 0.82rem; color: #1a1c2e;
+            outline: none; font-family: inherit;
+            transition: border-color 0.15s, box-shadow 0.15s;
+            box-sizing: border-box;
+        }
+        .login-input:focus {
+            border-color: var(--strada-accent, #5B4FD3);
+            box-shadow: 0 0 0 3px rgba(91, 79, 211, 0.12);
+        }
+
+        /* Submit */
+        .login-btn {
+            display: block; width: 100%; height: 40px;
+            border-radius: 11px;
+            background: var(--strada-accent, #5B4FD3);
+            color: #fff;
+            font-size: 0.85rem; font-weight: 700;
+            border: none; cursor: pointer;
+            margin-top: 22px;
+            box-shadow: 0 4px 14px rgba(91, 79, 211, 0.32);
+            transition: background 0.15s, box-shadow 0.15s, transform 0.1s;
+            font-family: inherit;
+        }
+        .login-btn:hover {
+            background: #4a3fc2;
+            box-shadow: 0 6px 20px rgba(91, 79, 211, 0.42);
+            transform: translateY(-1px);
+        }
+        .login-btn:active { transform: translateY(0); }
+
+        /* Version watermark */
+        .login-version {
+            text-align: center; margin-top: 16px;
+            font-size: 0.75rem; color: #c0c3d0; letter-spacing: 0.06em;
+        }
+    </style>
+</head>
+<body>
+
+{# STRADA SVG logo ─────────────────────────── #}
+<svg width="0" height="0" style="position:absolute;overflow:hidden">
+  <defs>
+    <symbol id="strada-logo" viewBox="0 0 26 26">
+      <text x="12" y="20" text-anchor="middle"
+            font-family="'Inter','Helvetica Neue',Arial,sans-serif"
+            font-size="18" font-weight="900"
+            fill="currentColor">aı</text>
+      <circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="login-card">
+    <div class="login-brand">
+        <div class="login-logo">
+            <svg width="32" height="32" viewBox="0 0 26 26" style="display:block;" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="white">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+        </div>
+        <span class="login-name">{{ _("STRADA") }}</span>
+    </div>
+    <div class="login-sub">{{ _("Data Operating Model Framework") }}</div>
+
+    {% if error == "invalid" %}
+    <div class="login-error">{{ _("Invalid username or password.") }}</div>
+    {% elif error == "locked" %}
+    <div class="login-error">{{ _("Too many failed attempts. Please wait 15 minutes.") }}</div>
+    {% endif %}
+
+    <form method="POST" action="/login">
+        <label class="login-label" for="username">{{ _("Username") }}</label>
+        <input class="login-input" type="text" id="username" name="username"
+               required autofocus autocomplete="username" placeholder="{{ _('e.g. p.laveaux') }}">
+
+        <label class="login-label" for="password">{{ _("Password") }}</label>
+        <input class="login-input" type="password" id="password" name="password"
+               required autocomplete="current-password" placeholder="••••••••">
+
+        <button type="submit" class="login-btn">{{ _("Sign In") }}</button>
+    </form>
+
+    <div class="login-version">{{ _("STRADA v%(strada_version)s", strada_version=strada_version or "?") }}</div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Continuity") }} — {{ project.name }}{% endblock %}
+
+{% block extra_css %}<style>
+.ct-shell { display:flex; flex-direction:column; gap:24px; padding-bottom:40px; }
+.ct-hdr { padding:16px 0 14px; border-bottom:1px solid var(--border); }
+.ct-title { font-size:16px; font-weight:600; color:var(--text); }
+.ct-sub { font-size:12px; color:var(--text-muted); margin-top:2px; }
+.ct-kpis { display:flex; gap:12px; flex-wrap:wrap; }
+.ct-kpi { flex:1 1 150px; border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+.ct-kpi b { display:block; font-size:20px; color:var(--text); }
+.ct-kpi span { font-size:12px; color:var(--text-muted); }
+.ct-card { border:1px solid var(--border); border-radius:10px; padding:16px; }
+.ct-card h2 { font-size:14px; margin:0 0 4px; }
+.ct-card p.lead { font-size:12px; color:var(--text-muted); margin:0 0 12px; }
+.ct-table { width:100%; border-collapse:collapse; font-size:12px; }
+.ct-table th, .ct-table td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+.ct-table th { font-weight:600; color:var(--text-muted); }
+.ct-form { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-top:12px; }
+.ct-form label { display:flex; flex-direction:column; font-size:12px; color:var(--text-muted); gap:2px; }
+.ct-form input, .ct-form select { font-size:12px; padding:5px 7px; }
+.ct-msg { font-size:12px; margin-top:8px; min-height:1em; }
+.ct-msg.err { color:#f87171; } .ct-msg.ok { color:#34d399; }
+.ct-empty { font-size:12px; color:var(--text-muted); padding:8px 0; }
+.ct-tag { display:inline-block; font-size:12px; padding:1px 7px; border-radius:8px; border:1px solid var(--border); }
+</style>{% endblock %}
+
+{% block content %}
+<div class="ct-shell">
+  <div class="ct-hdr">
+    <div class="ct-title">{{ _("Doctrine continuity") }}</div>
+    <div class="ct-sub">{{ project.name }} · {{ _("What stays invariant when the operating model changes") }}</div>
+  </div>
+
+  <div class="ct-kpis">
+    <div class="ct-kpi"><b>{{ epochs | length }}</b><span>{{ _("Operating-model epochs") }}</span></div>
+    <div class="ct-kpi"><b>{{ report.ruptures }}</b><span>{{ _("Ruptures recorded") }}</span></div>
+    <div class="ct-kpi"><b>{{ debt.total_items }}</b><span>{{ _("Legacy items alive") }}</span></div>
+    <div class="ct-kpi"><b>{{ "{:,.0f}".format(debt.total_annual_cost) }}</b><span>{{ _("Annual legacy cost") }}</span></div>
+  </div>
+
+  {# ── Epochs ── #}
+  <section class="ct-card" id="epochs">
+    <h2>{{ _("Operating-model epochs") }}</h2>
+    <p class="lead">{{ _("Each epoch is a period under one data operating mode. A new epoch closes the previous one; the invariance ratio shows how many earlier decision cases survived the rupture.") }}</p>
+    {% if report.epochs %}
+    <table class="ct-table">
+      <thead><tr>
+        <th>{{ _("Epoch") }}</th><th>{{ _("Mode") }}</th><th>{{ _("Period") }}</th><th>{{ _("Rupture") }}</th>
+        <th>{{ _("Cases opened") }}</th><th>{{ _("Earlier cases carried") }}</th><th>{{ _("Invariance") }}</th>
+      </tr></thead>
+      <tbody>
+      {% for e in report.epochs %}
+        <tr>
+          <td>{{ e.label or ("#" ~ e.epoch_id) }}</td>
+          <td>{{ e.mode_observed }}{% if e.mode_target %} → {{ e.mode_target }}{% endif %}</td>
+          <td>{{ e.started_on }} → {{ e.ended_on or _("present") }}</td>
+          <td>{% if e.rupture_trigger %}<span class="ct-tag">{{ e.rupture_trigger | replace('_',' ') }}</span>{% else %}—{% endif %}</td>
+          <td>{{ e.cases_opened }}</td>
+          <td>{{ e.earlier_cases_carried }} / {{ e.earlier_cases }}</td>
+          <td>{% if e.invariance_ratio is not none %}{{ (e.invariance_ratio * 100) | round | int }}%{% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="ct-empty">{{ _("No epoch recorded yet.") }}</div>{% endif %}
+
+    {% if is_writer %}
+    <form class="ct-form" id="epoch-form">
+      <label>{{ _("Label") }}<input name="label" maxlength="120"></label>
+      <label>{{ _("Observed mode") }}<select name="mode_observed" required>
+        {% for m in operating_modes %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select></label>
+      <label>{{ _("Target mode") }}<select name="mode_target"><option value="">—</option>
+        {% for m in operating_modes %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select></label>
+      <label>{{ _("Started on") }}<input type="date" name="started_on" required></label>
+      <label>{{ _("Rupture trigger") }}<select name="rupture_trigger"><option value="">—</option>
+        {% for t in rupture_triggers %}<option value="{{ t }}">{{ t | replace('_',' ') }}</option>{% endfor %}</select></label>
+      <button class="btn btn-primary btn-sm" type="submit">{{ _("Open new epoch") }}</button>
+    </form>
+    <div class="ct-msg" id="epoch-msg"></div>
+    {% endif %}
+  </section>
+
+  {# ── Legacy ── #}
+  <section class="ct-card" id="legacy">
+    <h2>{{ _("Legacy and sediment") }}</h2>
+    <p class="lead">{{ _("Assets, vocabulary, artefacts, skills and platforms inherited from past regimes. Nothing is erased silently: each item is kept, migrated or decommissioned.") }}</p>
+    {% if debt.by_dc %}
+    <table class="ct-table" style="margin-bottom:14px;">
+      <thead><tr><th>{{ _("Data capability") }}</th><th>{{ _("Items") }}</th><th>{{ _("To migrate") }}</th><th>{{ _("To decommission") }}</th><th>{{ _("Annual cost") }}</th></tr></thead>
+      <tbody>{% for r in debt.by_dc %}
+        <tr><td>{{ r.dc_anchor_id if r.dc_anchor_id != 'UNASSIGNED' else _("Unassigned") }}</td><td>{{ r['items'] }}</td>
+            <td>{{ r.to_migrate }}</td><td>{{ r.to_decommission }}</td><td>{{ "{:,.0f}".format(r.annual_cost) }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% endif %}
+    {% if legacy %}
+    <table class="ct-table">
+      <thead><tr><th>{{ _("Kind") }}</th><th>{{ _("Label") }}</th><th>{{ _("Data capability") }}</th><th>{{ _("Annual cost") }}</th><th>{{ _("Status") }}</th></tr></thead>
+      <tbody>{% for it in legacy %}
+        <tr>
+          <td>{{ it.kind }}</td><td>{{ it.label }}</td><td>{{ it.dc_anchor_id or "—" }}</td>
+          <td>{% if it.annual_cost is not none %}{{ "{:,.0f}".format(it.annual_cost) }}{% else %}—{% endif %}</td>
+          <td>{% if is_writer %}
+            <select class="legacy-status" data-id="{{ it.id }}">
+              {% for s in legacy_statuses %}<option value="{{ s }}" {% if s == it.status %}selected{% endif %}>{{ s }}</option>{% endfor %}
+            </select>{% else %}{{ it.status }}{% endif %}</td>
+        </tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<div class="ct-empty">{{ _("No legacy item recorded yet.") }}</div>{% endif %}
+
+    {% if is_writer %}
+    <form class="ct-form" id="legacy-form">
+      <label>{{ _("Kind") }}<select name="kind" required>{% for k in legacy_kinds %}<option value="{{ k }}">{{ k }}</option>{% endfor %}</select></label>
+      <label>{{ _("Label") }}<input name="label" required maxlength="200"></label>
+      <label>{{ _("Data capability") }}<input name="dc_anchor_id" list="dc-list" placeholder="RUN.L2.3"></label>
+      <label>{{ _("Annual cost") }}<input type="number" step="any" min="0" name="annual_cost"></label>
+      <label>{{ _("Status") }}<select name="status">{% for s in legacy_statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></label>
+      <button class="btn btn-primary btn-sm" type="submit">{{ _("Add legacy item") }}</button>
+    </form>
+    <div class="ct-msg" id="legacy-msg"></div>
+    {% endif %}
+  </section>
+
+  {# ── Frameworks ── #}
+  <section class="ct-card" id="frameworks">
+    <h2>{{ _("Frameworks and coverage") }}</h2>
+    <p class="lead">{{ _("Reference frameworks the organisation uses, rated per data capability. Coverage is read against the DOM, never the other way round.") }}</p>
+    {% for f in frameworks %}
+      <div style="margin-bottom:12px;">
+        <b style="font-size:13px;">{{ f.fw.name }}</b>{% if f.fw.version %} <span class="ct-tag">v{{ f.fw.version }}</span>{% endif %}
+        {% if f.coverage %}
+        <table class="ct-table"><thead><tr><th>{{ _("Data capability") }}</th><th>{{ _("Rating") }}</th><th>{{ _("Rationale") }}</th></tr></thead>
+          <tbody>{% for c in f.coverage %}<tr><td>{{ c.dc_anchor_id }}</td><td>{{ c.rating }}</td><td>{{ c.rationale or "—" }}</td></tr>{% endfor %}</tbody></table>
+        {% else %}<div class="ct-empty">{{ _("No coverage rated yet.") }}</div>{% endif %}
+        {% if is_writer %}
+        <form class="ct-form coverage-form" data-fw="{{ f.fw.id }}">
+          <label>{{ _("Data capability") }}<input name="dc_anchor_id" list="dc-list" required></label>
+          <label>{{ _("Rating") }}<select name="rating">{% for r in framework_ratings %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select></label>
+          <label>{{ _("Rationale") }}<input name="rationale"></label>
+          <button class="btn btn-secondary btn-sm" type="submit">{{ _("Set coverage") }}</button>
+        </form>{% endif %}
+      </div>
+    {% else %}<div class="ct-empty">{{ _("No framework recorded yet.") }}</div>{% endfor %}
+    {% if is_writer %}
+    <form class="ct-form" id="framework-form">
+      <label>{{ _("Name") }}<input name="name" required maxlength="120"></label>
+      <label>{{ _("Version") }}<input name="version" maxlength="40"></label>
+      <button class="btn btn-primary btn-sm" type="submit">{{ _("Add framework") }}</button>
+    </form>
+    {% endif %}
+    <div class="ct-msg" id="framework-msg"></div>
+  </section>
+
+  {# ── CDO ── #}
+  <section class="ct-card" id="cdo">
+    <h2>{{ _("CDO designation") }}</h2>
+    <p class="lead">{{ _("The designated CDO carries Level-2 sign-off. Without any designation, any analyst may sign.") }}</p>
+    <table class="ct-table">
+      <thead><tr><th>{{ _("Member") }}</th><th>{{ _("Role") }}</th><th>{{ _("CDO") }}</th></tr></thead>
+      <tbody>{% for m in members %}
+        <tr><td>{{ m.user.display_name if m.user else m.user_id }}</td><td>{{ m.role }}</td>
+          <td>{% if is_admin %}<input type="checkbox" class="cdo-toggle" data-user="{{ m.user_id }}" {% if m.is_cdo %}checked{% endif %}>
+              {% else %}{{ "✓" if m.is_cdo else "—" }}{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    <div class="ct-msg" id="cdo-msg"></div>
+  </section>
+
+  <datalist id="dc-list">{% for d in dcs %}<option value="{{ d.id }}">{{ d.label }}</option>{% endfor %}</datalist>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  const API = {{ ("/api/v1/projects/" ~ project.id) | tojson }};
+  const MSG_SAVED = {{ _("Saved") | tojson }};
+  function say(id, text, ok) { const el = document.getElementById(id); if (!el) return; el.textContent = text; el.className = 'ct-msg ' + (ok ? 'ok' : 'err'); }
+  async function send(method, path, body) {
+    const r = await apiFetch(API + path, { method: method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+    let data = {}; try { data = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error(data.error || data.detail || ('HTTP ' + r.status));
+    return data;
+  }
+  function formData(form) {
+    const o = {}; new FormData(form).forEach(function (v, k) { if (v !== '') o[k] = v; }); return o;
+  }
+  function bind(form, msgId, build) {
+    if (!form) return;
+    form.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      try { await build(formData(form)); say(msgId, MSG_SAVED, true); setTimeout(function () { location.reload(); }, 400); }
+      catch (e) { say(msgId, e.message, false); }
+    });
+  }
+  bind(document.getElementById('epoch-form'), 'epoch-msg', function (d) { return send('POST', '/continuity/epochs', d); });
+  bind(document.getElementById('legacy-form'), 'legacy-msg', function (d) {
+    if (d.annual_cost !== undefined) d.annual_cost = Number(d.annual_cost);
+    return send('POST', '/continuity/legacy', d);
+  });
+  bind(document.getElementById('framework-form'), 'framework-msg', function (d) { return send('POST', '/continuity/frameworks', d); });
+  document.querySelectorAll('.coverage-form').forEach(function (f) {
+    bind(f, 'framework-msg', function (d) { return send('POST', '/continuity/frameworks/' + f.dataset.fw + '/coverage', d); });
+  });
+  document.querySelectorAll('.legacy-status').forEach(function (s) {
+    s.addEventListener('change', async function () {
+      try { await send('POST', '/continuity/legacy/' + s.dataset.id + '/status', {status: s.value}); say('legacy-msg', MSG_SAVED, true); setTimeout(function () { location.reload(); }, 400); }
+      catch (e) { say('legacy-msg', e.message, false); }
+    });
+  });
+  document.querySelectorAll('.cdo-toggle').forEach(function (c) {
+    c.addEventListener('change', async function () {
+      try { await send('PUT', '/continuity/cdo', {user_id: Number(c.dataset.user), is_cdo: c.checked}); say('cdo-msg', MSG_SAVED, true); }
+      catch (e) { c.checked = !c.checked; say('cdo-msg', e.message, false); }
+    });
+  });
+})();
+</script>
+{% endblock %}

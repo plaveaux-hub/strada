@@ -1,0 +1,139 @@
+{#
+  _dc_tree_rows.html — Standard DC hierarchy rows component.
+
+  Renders L0 / L1 / L2 rows using the exact same CSS classes as taxonomy/capabilities.html:
+    - cap-row-l0  : L0 macro header (GOVERN, MANAGE…)
+    - cap-row-l1  : L1 capability row, + toggle if has L2s, ? right-aligned
+    - cap-row-l2  : L2 sub-capability row, hidden by default, shown on + click
+
+  Required context variables:
+    dc_tree           — list from get_dc_anchor_tree()
+    tree_id           — unique string prefix (avoids JS collision on pages with multiple trees)
+
+  Optional slot variables (set before include):
+    extra_cols_header — raw HTML <th> tags for extra columns
+    extra_l0_cells    — HTML for extra <td>s on L0 rows   (default: empty)
+    extra_l1_cells    — HTML for extra <td>s on L1 rows   (default: empty)
+    extra_l2_cells    — HTML for extra <td>s on L2 rows   (default: empty)
+    row_url_base      — URL prefix for clickable rows e.g. '/projects/6/dc-dashboard/'
+    show_definition   — bool, show definition column (default true)
+
+  Standard column order (matches reference screen):
+    [L0 col] [L1 col] [L2 col] [Definition] [?] [extra cols...]
+#}
+
+{% set tree_id = tree_id if tree_id is defined else 'dct' %}
+{% set show_definition = show_definition if show_definition is defined else true %}
+{% set row_url_base = row_url_base if row_url_base is defined else '' %}
+
+<style>
+/* Reuse global cap-row / mx-hdr-btn classes from style.css */
+.{{ tree_id }}-l2-row { display: none; }
+.{{ tree_id }}-l2-row.open { display: table-row; }
+</style>
+
+<thead>
+  <tr>
+    <th class="cap-th-l0" style="width:7%;">L0</th>
+    <th class="cap-th-l1" style="width:20%;">L1</th>
+    <th class="cap-th-l2" style="width:18%;">L2</th>
+    {% if show_definition %}<th style="width:40%;">{{ _("Definition") }}</th>{% endif %}
+    <th style="width:3%;text-align:center;">?</th>
+    {% if extra_cols_header is defined %}{{ extra_cols_header }}{% endif %}
+  </tr>
+</thead>
+<tbody>
+{% for macro in dc_tree %}
+
+  {# ── L0 macro row ── #}
+  <tr class="cap-row-l0" data-macro="{{ macro.id }}">
+    <td class="cap-cell-l0" colspan="3">
+      <span class="cap-l0-name">{{ macro.label }}</span>
+    </td>
+    {% if show_definition %}
+    <td class="cell-muted" style="font-size:0.78rem;">{{ macro.definition[:60] if macro.definition else '' }}{% if macro.definition and macro.definition|length > 60 %}…{% endif %}</td>
+    {% endif %}
+    <td class="text-center">
+      <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((macro.id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View macro details') }}">?</button>
+    </td>
+    {% if extra_l0_cells is defined %}{{ extra_l0_cells }}{% endif %}
+  </tr>
+
+  {% for l1 in macro.l1s %}
+
+  {# ── L1 row ── #}
+  <tr class="cap-row-l1 {% if row_url_base %}cap-row-clickable{% endif %}"
+      data-l1="{{ l1.id }}" data-macro="{{ macro.id }}"
+      {% if row_url_base %}data-on-click='[["unless_closest","a,button,select,input",[["nav",{{ (row_url_base ~ l1.id)|tojson }}]]]]'{% endif %}
+      style="{% if row_url_base %}cursor:pointer;{% endif %}">
+    <td></td>
+    <td class="cap-cell-l1">
+      <div class="flex gap-sm" style="align-items:center;">
+        {% if l1.l2s %}
+        <button class="mx-hdr-btn mx-hdr-toggle"
+                data-l1="{{ l1.id }}" data-tree="{{ tree_id }}"
+                data-on-click='[["stop"],["call","dcTreeToggle",[{"$":"el"}],0]]'
+                title="{{ _('Show/hide sub-capabilities') }}">+</button>
+        {% else %}
+        <span style="width:16px;display:inline-block;flex-shrink:0;"></span>
+        {% endif %}
+        <span>{{ l1.label }}</span>
+      </div>
+    </td>
+    <td></td>
+    {% if show_definition %}
+    <td class="cell-muted" style="font-size:0.78rem;">{{ l1.definition[:80] if l1.definition else '' }}{% if l1.definition and l1.definition|length > 80 %}…{% endif %}</td>
+    {% endif %}
+    <td class="text-center">
+      <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((l1.id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View details') }}">?</button>
+    </td>
+    {% if extra_l1_cells is defined %}{{ extra_l1_cells }}{% endif %}
+  </tr>
+
+  {% for l2 in l1.l2s %}
+
+  {# ── L2 row — hidden by default ── #}
+  <tr class="cap-row-l2 {{ tree_id }}-l2-row {% if row_url_base %}cap-row-clickable{% endif %}"
+      data-l2="{{ l2.id }}" data-l1="{{ l1.id }}" data-macro="{{ macro.id }}"
+      {% if row_url_base %}data-on-click='[["unless_closest","a,button,select,input",[["nav",{{ (row_url_base ~ l2.id)|tojson }}]]]]'{% endif %}
+      style="{% if row_url_base %}cursor:pointer;{% endif %}">
+    <td></td>
+    <td></td>
+    <td class="cap-cell-l2">{{ l2.label }}</td>
+    {% if show_definition %}
+    <td class="cell-muted" style="font-size:0.78rem;">{{ l2.definition[:100] if l2.definition else '' }}{% if l2.definition and l2.definition|length > 100 %}…{% endif %}</td>
+    {% endif %}
+    <td class="text-center">
+      <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((l2.id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View details') }}">?</button>
+    </td>
+    {% if extra_l2_cells is defined %}{{ extra_l2_cells }}{% endif %}
+  </tr>
+
+  {% endfor %}{# l2 #}
+  {% endfor %}{# l1 #}
+{% endfor %}{# macro #}
+</tbody>
+
+<script nonce="{{ csp_nonce() }}">
+(function(){
+  function dcTreeToggle(btn) {
+    var l1Id   = btn.dataset.l1;
+    var treeId = btn.dataset.tree;
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+    document.querySelectorAll('.' + treeId + '-l2-row[data-l1="' + l1Id + '"]').forEach(function(r){
+      r.classList.toggle('open', expanding);
+    });
+  }
+  window.dcTreeToggle = dcTreeToggle;
+  // Also expose for DC Anchor/Native toggle
+  window.dcTreeExpandAll = function(treeId) {
+    document.querySelectorAll('.' + treeId + '-l2-row').forEach(function(r){ r.classList.add('open'); });
+    document.querySelectorAll('[data-tree="' + treeId + '"].mx-hdr-toggle').forEach(function(b){ b.textContent='−'; });
+  };
+  window.dcTreeCollapseAll = function(treeId) {
+    document.querySelectorAll('.' + treeId + '-l2-row').forEach(function(r){ r.classList.remove('open'); });
+    document.querySelectorAll('[data-tree="' + treeId + '"].mx-hdr-toggle').forEach(function(b){ b.textContent='+'; });
+  };
+})();
+</script>

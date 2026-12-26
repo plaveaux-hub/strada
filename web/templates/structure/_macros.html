@@ -1,0 +1,51 @@
+{# Partial structure (F-07): shared styles and the move form of a matrix link. #}
+{% macro styles() %}
+<style>
+  .ps-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:0.9rem 1.1rem; margin-bottom:1rem; }
+  .ps-card h2 { font-size:1rem; margin:0 0 0.5rem; color:var(--text); }
+  .ps-card a:not(.btn) { color:var(--text); text-decoration:underline; text-decoration-color:var(--text-muted); text-underline-offset:2px; }
+  .ps-muted { color:var(--text-muted); font-size:0.8rem; }
+  .ps-badge { display:inline-block; padding:0 0.35rem; border-radius:4px; font-size:0.75rem; border:1px dashed var(--border); color:var(--text-muted); }
+  .ps-dummy { border-style:dashed; color:#b45309; border-color:#b45309; }
+  .ps-review { color:#D97706; border-color:#D97706; border-style:solid; }
+  .ps-form { display:flex; gap:0.5rem; flex-wrap:wrap; align-items:flex-end; }
+  .ps-form label { font-size:0.75rem; color:var(--text-muted); display:flex; flex-direction:column; gap:0.15rem; }
+  .ps-link { border-top:1px solid var(--border); padding:0.45rem 0; font-size:0.82rem; }
+  .ps-banner { padding:0.5rem 0.8rem; border-radius:8px; margin-bottom:0.8rem; font-size:0.82rem; }
+  .ps-err { background:rgba(220,38,38,0.12); color:#DC2626; }
+  .ps-ok { background:rgba(14,159,110,0.12); color:#0E9F6E; }
+</style>
+{% endmacro %}
+
+{# One link of a node, with its move form. item: from structure_service.links(); end: the end that
+   moves ("source" for an upward link of the node seen from below is the other node...). #}
+{% macro link_row(item, project_id, csrf_token, end, candidates, back, can_write) %}
+{% set e = item.edge %}
+<div class="ps-link">
+    <strong>{{ item.other_name }}</strong>
+    {% if item.other_dummy %}<span class="ps-badge ps-dummy">{{ _("dummy") }}</span>{% endif %}
+    <span class="ps-muted">· {{ e.matrix_type }}{% if e.impact %} · {{ e.impact | replace('_', ' ') }}{% endif %}{% if e.target_level %} · {{ _("target") }} {{ e.target_level | replace('_', ' ') }}{% endif %}</span>
+    {% if item.moved %}<span class="ps-badge ps-review">{{ _("moved — scores to review") }}</span>
+    {% elif item.stale %}<span class="ps-badge ps-review">{{ _("scores to review") }}</span>{% endif %}
+    {% if can_write %}
+      {% if item.stale %}
+      <form method="POST" action="/projects/{{ project_id }}/structure/edges/{{ e.id }}/confirm" style="display:inline;">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ back }}">
+          <button type="submit" class="btn btn-tiny btn-secondary">{{ _("Confirm scores") }}</button></form>
+      {% endif %}
+      {% if candidates %}
+      <details style="margin-top:0.25rem;"><summary class="ps-muted" style="cursor:pointer;">{{ _("Move this link") }}</summary>
+      <form method="POST" action="/projects/{{ project_id }}/structure/edges/{{ e.id }}/move" class="ps-form" style="margin-top:0.3rem;">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ back }}">
+          <input type="hidden" name="end" value="{{ end }}">
+          <label>{{ _("To") }}<select name="to_id" required><option value=""></option>
+              {% for c in candidates %}<option value="{{ c.id }}">{{ c.name }}{% if c.is_dummy %} ({{ _('dummy') }}){% endif %}</option>{% endfor %}</select></label>
+          <label>{{ _("How") }}<select name="mode"><option value="move">{{ _("move") }}</option><option value="copy">{{ _("copy (keep this one too)") }}</option></select></label>
+          <label style="flex-direction:row; align-items:center; gap:0.3rem;"><input type="checkbox" name="merge" value="1"> {{ _("merge if a link already exists there") }}</label>
+          <label style="flex:1; min-width:200px;">{{ _("Why") }} *<input type="text" name="why" required></label>
+          <button type="submit" class="btn btn-primary btn-small">{{ _("Move") }}</button>
+      </form></details>
+      {% endif %}
+    {% endif %}
+</div>
+{% endmacro %}

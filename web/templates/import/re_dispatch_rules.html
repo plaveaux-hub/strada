@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}RE Dispatch Rules — {{ project.name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">{{ _("RE Dispatch Rules") }}</h1>
+        <p class="page-subtitle">{{ project.name }} — {{ _("Define how staged RE are automatically assigned to analysts") }}</p>
+    </div>
+    <button class="btn btn-primary" data-on-click='[["call","openRuleDialog",[null],0]]'>+ {{ _("New rule") }}</button>
+</div>
+
+<div style="margin-bottom:1rem;padding:.75rem 1rem;background:var(--surface-2);border-radius:6px;font-size:.82rem;color:var(--text-muted);">
+    {{ _("Rules are evaluated in priority order (lowest number first). The first matching rule assigns the RE. Unmatched RE go to the shared pool, visible to all analysts.") }}
+</div>
+
+<!-- Rules table -->
+<table class="data-table" id="rules-table">
+    <thead>
+        <tr>
+            <th style="width:60px;">{{ _("Priority") }}</th>
+            <th>{{ _("Rule name") }}</th>
+            <th style="width:110px;">{{ _("Criterion") }}</th>
+            <th style="width:160px;">{{ _("Value") }}</th>
+            <th style="width:110px;">{{ _("Mode") }}</th>
+            <th style="width:140px;">{{ _("Assign to") }}</th>
+            <th style="width:70px;">{{ _("Active") }}</th>
+            <th style="width:80px;"></th>
+        </tr>
+    </thead>
+    <tbody id="rules-tbody">
+        <tr><td colspan="8" style="text-align:center;padding:1.5rem;color:var(--text-muted);">{{ _("Loading…") }}</td></tr>
+    </tbody>
+</table>
+
+<!-- Rule dialog -->
+<div id="rule-dialog" class="dialog-overlay hidden">
+    <div class="dialog" style="max-width:480px;">
+        <div class="dialog-header">
+            <h3 id="rule-dialog-title">{{ _("New dispatch rule") }}</h3>
+            <button data-on-click='[["call","closeRuleDialog",[],0]]' class="dialog-close">{{ _("&times;") }}</button>
+        </div>
+        <div style="padding:1rem 1.25rem;display:flex;flex-direction:column;gap:.75rem;">
+            <input type="hidden" id="rule-id">
+            <div class="form-group">
+                <label>{{ _("Rule name") }}</label>
+                <input type="text" id="r-name" placeholder="{{ _('e.g. Finance domain → Alice') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Priority") }} <span style="font-weight:normal;font-size:.78rem;color:var(--text-muted);">({{ _("lower = evaluated first") }})</span></label>
+                <input type="number" id="r-priority" value="10" min="1" max="999">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Criterion type") }}</label>
+                <select id="r-criterion-type" data-on-change='[["call","updateValueHint",[],0]]'>
+                    <option value="domain">{{ _("Domain — matches source domain field") }}</option>
+                    <option value="re_type">{{ _("RE type — matches suggested subtype") }}</option>
+                    <option value="dc_score">{{ _("DC score — score ≥ threshold") }}</option>
+                    <option value="origin">{{ _("Origin — source system prefix") }}</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Criterion value") }}</label>
+                <input type="text" id="r-criterion-value" placeholder="">
+                <div id="r-value-hint" style="font-size:.75rem;color:var(--text-muted);margin-top:.2rem;"></div>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Assignment mode") }}</label>
+                <select id="r-assignment-mode">
+                    <option value="exclusive">{{ _("Exclusive — single analyst responsible") }}</option>
+                    <option value="collaborative">{{ _("Collaborative — multiple analysts, consensus") }}</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Assign to") }}</label>
+                <select id="r-assigned-to">
+                    <option value="">— {{ _("Unassigned pool") }} —</option>
+                    {% for m in members %}
+                    <option value="{{ m.user.id }}">{{ m.user.username }} ({{ m.role }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group" style="display:flex;align-items:center;gap:.5rem;">
+                <input type="checkbox" id="r-is-active" checked>
+                <label for="r-is-active" style="margin:0;cursor:pointer;">{{ _("Active") }}</label>
+            </div>
+        </div>
+        <div class="form-actions" style="padding:.75rem 1.25rem;">
+            <button class="btn btn-primary" data-on-click='[["call","saveRule",[],0]]'>{{ _("Save") }}</button>
+            <button class="btn btn-secondary" data-on-click='[["call","closeRuleDialog",[],0]]'>{{ _("Cancel") }}</button>
+        </div>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"No rules defined. Unmatched RE go to the shared pool.": _("No rules defined. Unmatched RE go to the shared pool.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Edit rule": _("Edit rule"), "Rule name and criterion value are required.": _("Rule name and criterion value are required."), "Delete this rule?": _("Delete this rule?")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID = {{ project.id }};
+const BASE_URL   = `/api/v1/projects/${PROJECT_ID}/import/re/dispatch-rules`;
+
+const VALUE_HINTS = {
+    domain:   'e.g. "Finance", "HR", "Risk" — case-insensitive partial match on source domain',
+    re_type:  '"programme", "mvp", "change_request", or "dc_initiative"',
+    dc_score: 'Float threshold, e.g. "0.6" — matches rows with DC score ≥ this value',
+    origin:   '"jira:PROJ-KEY", "excel:filename", or "servicenow:group" — prefix match',
+};
+
+document.addEventListener('DOMContentLoaded', loadRules);
+
+async function loadRules() {
+    const r = await apiFetch(BASE_URL, {headers:{'X-Requested-With':'XMLHttpRequest'}});
+    const j = await r.json();
+    renderRules(j.data || []);
+}
+
+function renderRules(rules) {
+    const tbody = document.getElementById('rules-tbody');
+    if (!rules.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:1.5rem;color:var(--text-muted);">${escHtml(_t('No rules defined. Unmatched RE go to the shared pool.'))}</td></tr>`;
+        return;
+    }
+    tbody.innerHTML = rules.map(r => `
+        <tr style="${r.is_active ? '' : 'opacity:.5'}">
+            <td style="text-align:center;font-weight:600;">${r.priority}</td>
+            <td>${esc(r.rule_name)}</td>
+            <td><span class="badge badge-info" style="font-size:0.75rem;">${r.criterion_type}</span></td>
+            <td style="font-size:.82rem;font-family:var(--font-mono);">${esc(r.criterion_value)}</td>
+            <td style="font-size:.78rem;">${r.assignment_mode}</td>
+            <td style="font-size:.82rem;">${r.assignee_name ? escHtml(r.assignee_name) : '<span style="opacity:.5">Pool</span>'}</td>
+            <td style="text-align:center;">${r.is_active ? '✓' : '—'}</td>
+            <td>
+                <button class="btn btn-secondary btn-small" style="padding:.2rem .45rem;" data-on-click="${dataOn([["call","openRuleDialog",[r],0]])}">{{ _("Edit") }}</button>
+                <button class="btn btn-secondary btn-small" style="padding:.2rem .45rem;color:var(--danger);" data-on-click="${dataOn([["call","deleteRule",[((r.id))],0]])}" aria-label="Delete">✗</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function openRuleDialog(rule) {
+    document.getElementById('rule-id').value           = rule ? rule.id : '';
+    document.getElementById('r-name').value            = rule ? rule.rule_name : '';
+    document.getElementById('r-priority').value        = rule ? rule.priority : 10;
+    document.getElementById('r-criterion-type').value  = rule ? rule.criterion_type : 'domain';
+    document.getElementById('r-criterion-value').value = rule ? rule.criterion_value : '';
+    document.getElementById('r-assignment-mode').value = rule ? rule.assignment_mode : 'exclusive';
+    document.getElementById('r-assigned-to').value     = rule && rule.assigned_to ? rule.assigned_to : '';
+    document.getElementById('r-is-active').checked     = rule ? rule.is_active : true;
+    document.getElementById('rule-dialog-title').textContent = rule ? _t('Edit rule') : 'New dispatch rule';
+    updateValueHint();
+    document.getElementById('rule-dialog').classList.remove('hidden');
+}
+
+function closeRuleDialog() { document.getElementById('rule-dialog').classList.add('hidden'); }
+
+function updateValueHint() {
+    const ct   = document.getElementById('r-criterion-type').value;
+    const hint = document.getElementById('r-value-hint');
+    hint.textContent = VALUE_HINTS[ct] || '';
+    const inp = document.getElementById('r-criterion-value');
+    if (ct === 're_type') inp.placeholder = 'programme | mvp | change_request | dc_initiative';
+    else if (ct === 'dc_score') inp.placeholder = '0.6';
+    else if (ct === 'origin') inp.placeholder = 'jira:MYPROJ';
+    else inp.placeholder = 'Finance';
+}
+
+async function saveRule() {
+    const ruleId = document.getElementById('rule-id').value;
+    const body = {
+        rule_name:       document.getElementById('r-name').value.trim(),
+        priority:        parseInt(document.getElementById('r-priority').value),
+        criterion_type:  document.getElementById('r-criterion-type').value,
+        criterion_value: document.getElementById('r-criterion-value').value.trim(),
+        assignment_mode: document.getElementById('r-assignment-mode').value,
+        assigned_to:     document.getElementById('r-assigned-to').value || null,
+        is_active:       document.getElementById('r-is-active').checked,
+    };
+    if (!body.rule_name || !body.criterion_value) {
+        alert(_t('Rule name and criterion value are required.')); return;
+    }
+    const url    = ruleId ? `${BASE_URL}/${ruleId}` : BASE_URL;
+    const method = ruleId ? 'PATCH' : 'POST';
+    await apiFetch(url, {
+        method, headers: {'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},
+        body: JSON.stringify(body),
+    });
+    closeRuleDialog();
+    loadRules();
+}
+
+async function deleteRule(id) {
+    if (!confirm(_t('Delete this rule?'))) return;
+    await apiFetch(`${BASE_URL}/${id}`, {method:'DELETE', headers:{'X-Requested-With':'XMLHttpRequest'}});
+    loadRules();
+}
+
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+{% endblock %}

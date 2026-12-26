@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% block title %}Corpus Run #{{ run.run_number }} — {{ project.name }}{% endblock %}
+
+{% block extra_css %}<style>
+.doc-stats { display:flex; gap:0.75rem; flex-wrap:wrap; }
+.doc-stat  { display:flex; align-items:baseline; gap:0.4rem; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:0.6rem 0.9rem; }
+.ds-num    { font-size:1.3rem; font-weight:800; color:var(--strada-accent,#5B4FD3); line-height:1; }
+.ds-label  { font-size:0.78rem; color:var(--text-muted); }
+</style>{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/documents">{{ _("Document Store") }}</a> /
+    <a href="/projects/{{ project.id }}/documents/corpus">{{ _("Corpus Run") }}</a> /
+    <strong>{{ _("Run #%(run_number)s", run_number=run.run_number) }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/projects/{{ project.id }}/documents" class="btn btn-secondary">{{ _("← Documents") }}</a>
+    <div>
+        <h1>{{ _("Corpus Run #%(run_number)s", run_number=run.run_number) }}</h1>
+        <p class="page-subtitle">{{ run.label or ("Run #" ~ run.run_number) }}</p>
+    </div>
+    {% if run.is_shadow and run.replay_of_id %}
+    <!-- V75-1: a replay is compared with its run, never reviewed -->
+    <a href="/projects/{{ project.id }}/documents/analysis/{{ run.replay_of_id }}/compare?with={{ run.id }}"
+       class="btn btn-primary" style="text-decoration:none;margin-left:auto;">{{ _("Comparison report") }}</a>
+    {% else %}
+    {% if run.status == 'completed' %}
+    <a href="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/review"
+       class="btn btn-primary" style="text-decoration:none;margin-left:auto;">
+        {{ _("🔍 Review %(total_signals_or_0)s signals", total_signals_or_0=status_data.total_signals or 0) }}
+    </a>
+    {% endif %}
+    {% if run.status in ('completed', 'failed', 'cancelled') %}
+    <a href="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/compare" class="btn btn-secondary"
+       style="text-decoration:none;{% if run.status != 'completed' %}margin-left:auto;{% endif %}">{{ _("Replay and compare") }}</a>
+    {% endif %}
+    {% endif %}
+</div>
+{% if run.is_shadow %}
+<div class="alert" style="margin-bottom:1rem;font-size:0.82rem;">{{ _("This is a replay (shadow run): its signals are kept out of the review, the SDRI, the matrices, the DC state, the tensions and the TIF. Open the comparison report to see them and promote the ones worth keeping.") }}</div>
+{% endif %}
+
+<!-- ── Global progress bar ── -->
+{% set pct_init = status_data.get('progress_pct', 0) if status_data else 0 %}
+<div style="margin-bottom:1.5rem;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+        <span id="progress-label" style="font-size:0.85rem;font-weight:600;">
+            {% if run.status == 'completed' %}Analysis complete
+            {% elif run.status == 'failed' %}Analysis failed
+            {% elif run.status == 'running' %}Analysing…
+            {% else %}Pending{% endif %}
+        </span>
+        <span id="progress-pct" style="font-size:0.85rem;color:var(--text-muted);">
+            {% if run.status == 'completed' %}100%
+            {% else %}{{ pct_init }}%{% endif %}
+        </span>
+    </div>
+    <div style="height:8px;border-radius:4px;overflow:hidden;background:var(--surface-2);border:1px solid var(--border);">
+        <div id="progress-fill"
+             style="height:100%;border-radius:4px;transition:width 0.8s ease;
+                    background:{% if run.status == 'completed' %}var(--success){% elif run.status == 'failed' %}var(--danger){% else %}linear-gradient(90deg,var(--primary-light),#7eb6ff){% endif %};
+                    width:{% if run.status == 'completed' %}100%{% else %}{{ [pct_init, 3] | max }}%{% endif %};">
+        </div>
+    </div>
+    <div id="progress-sub" style="font-size:0.75rem;color:var(--text-muted);margin-top:0.3rem;">
+        {% if run.status == 'running' %}
+            {% set done = status_data.passages_done if status_data else 0 %}
+            {% set total = status_data.passages_total if status_data else 0 %}
+            {% if total %}{{ _('Passage %(done)s / %(total)s', done=done, total=total) }}{% else %}{{ _('Initialising…') }}{% endif %}
+        {% elif run.status == 'completed' %}
+            {{ _('Completed %(date)s', date=run.completed_at.strftime('%Y-%m-%d %H:%M') if run.completed_at else '') }}
+        {% elif run.status == 'failed' %}
+            {{ run.error_message or _('Unknown error') }}
+        {% endif %}
+    </div>
+</div>
+
+<!-- ── Summary stats ── -->
+<div class="doc-stats" style="margin-bottom:1.5rem;">
+    <div class="doc-stat">
+        <span class="ds-num">{{ status_data.document_count or 0 }}</span>
+        <span class="ds-label">{{ _("Documents") }}</span>
+    </div>
+    <div class="doc-stat">
+        <span class="ds-num" id="stat-signals">{{ status_data.total_signals or 0 }}</span>
+        <span class="ds-label">{{ _("Signals") }}</span>
+    </div>
+    <div class="doc-stat">
+        <span class="ds-num" id="stat-merged">{{ status_data.auto_merged or 0 }}</span>
+        <span class="ds-label">{{ _("Auto-merged") }}</span>
+    </div>
+    <div class="doc-stat">
+        <span class="ds-num" id="stat-tensions" style="{% if (status_data.tensions or 0) > 0 %}color:var(--warning){% endif %}">
+            {{ status_data.tensions or 0 }}
+        </span>
+        <span class="ds-label">{{ _("Tensions") }}</span>
+    </div>
+</div>
+
+<!-- ── Per-document breakdown ── -->
+<h2 class="section-title">{{ _("Document Breakdown") }}</h2>
+<div id="doc-breakdown" style="display:flex;flex-direction:column;gap:0.5rem;margin-bottom:2rem;">
+{% for doc in (status_data.per_doc or []) %}
+<div class="corpus-doc-row" id="doc-row-{{ doc.doc_id }}"
+     style="display:flex;align-items:center;gap:1rem;padding:0.75rem 1rem;
+            background:var(--surface-2);border:1px solid var(--border);border-radius:6px;">
+    <span style="min-width:28px;height:28px;border-radius:50%;
+          background:var(--primary-light);color:#000;font-weight:700;font-size:0.8rem;
+          display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+        {{ doc.position }}
+    </span>
+    <div style="flex:1;min-width:0;">
+        <div style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            {{ doc.title }}
+        </div>
+        {% if doc.document_maturity %}
+        <div style="font-size:0.75rem;color:var(--text-muted);">{{ doc.document_maturity }}</div>
+        {% endif %}
+    </div>
+    <!-- Per-doc progress indicator -->
+    <div id="doc-signals-{{ doc.doc_id }}" style="text-align:right;min-width:90px;">
+        {% if doc.signals > 0 %}
+            <span style="font-weight:700;color:var(--success);font-size:1.05rem;">{{ doc.signals }}</span>
+            <div style="font-size:0.75rem;color:var(--text-muted);">{{ _("signals") }}</div>
+        {% elif run.status == 'running' %}
+            <div class="doc-pending-bar">
+                <div class="doc-pending-shimmer"></div>
+            </div>
+        {% else %}
+            <span class="cell-muted">—</span>
+        {% endif %}
+    </div>
+</div>
+{% else %}
+<div class="cell-muted" style="padding:1rem;text-align:center;">{{ _("No document data yet.") }}</div>
+{% endfor %}
+</div>
+
+<!-- ── Actions ── -->
+<div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-bottom:2rem;">
+    {% if run.status == 'completed' %}
+    <a href="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/review"
+       class="btn btn-primary" style="text-decoration:none;">{{ _("🔍 Review signals") }}</a>
+    {% endif %}
+    {% if run.status in ('completed', 'failed') %}
+    <form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/rerun"
+          style="display:inline;" data-on-submit='[["busy","⏳ Launching…"]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-secondary">{{ _("⟳ New run from same corpus") }}</button>
+    </form>
+    {% endif %}
+    <a href="/projects/{{ project.id }}/documents/corpus" class="btn btn-ghost" style="text-decoration:none;">
+        {{ _("+ New Corpus Run") }}
+    </a>
+</div>
+
+<style>
+.doc-pending-bar {
+    height:6px;width:70px;border-radius:3px;overflow:hidden;
+    background:var(--surface-2);border:1px solid var(--border);
+    position:relative;
+}
+.doc-pending-shimmer {
+    position:absolute;top:0;left:-100%;width:100%;height:100%;
+    background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--primary-light) 40%,transparent),transparent);
+    animation:shimmer 1.4s infinite;
+}
+@keyframes shimmer { to { left:200%; } }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Analysing\u2026": _("Analysing\u2026"), "Analysis complete": _("Analysis complete")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID = {{ project.id }};
+const RUN_ID = {{ run.id }};
+const IS_ACTIVE = {{ 'true' if run.status in ('running', 'pending') else 'false' }};
+
+async function pollStatus() {
+    try {
+        const r = await apiFetch(`/projects/${PROJECT_ID}/documents/corpus/${RUN_ID}/poll`);
+        if (!r.ok) return;
+        const d = await r.json();
+
+        // ── Progress bar ──
+        const pct = d.progress_pct || 0;
+        const fill = document.getElementById('progress-fill');
+        const label = document.getElementById('progress-label');
+        const sub = document.getElementById('progress-sub');
+        const pctEl = document.getElementById('progress-pct');
+        if (fill) fill.style.width = Math.max(pct, 3) + '%';
+        if (pctEl) pctEl.textContent = pct + '%';
+        if (sub && d.status === 'running') {
+            const done = d.passages_done || 0, tot = d.passages_total || 0;
+            sub.textContent = tot > 0 ? `Passage ${done} / ${tot}` : _t('Analysing…');
+        }
+
+        // ── Stats ──
+        document.getElementById('stat-signals').textContent  = d.total_signals || 0;
+        document.getElementById('stat-merged').textContent   = d.auto_merged   || 0;
+        const tensEl = document.getElementById('stat-tensions');
+        tensEl.textContent = d.tensions || 0;
+        if ((d.tensions || 0) > 0) tensEl.style.color = 'var(--warning)';
+
+        // ── Per-doc ──
+        (d.per_doc || []).forEach(doc => {
+            const el = document.getElementById(`doc-signals-${doc.doc_id}`);
+            if (!el || doc.signals === 0) return;
+            el.innerHTML = `<span style="font-weight:700;color:var(--success);font-size:1.05rem;">${doc.signals}</span>
+                            <div style="font-size:0.75rem;color:var(--text-muted);">signals</div>`;
+        });
+
+        // ── Finished? ──
+        if (['completed','failed','cancelled'].includes(d.status)) {
+            if (fill) {
+                fill.style.width = d.status === 'completed' ? '100%' : fill.style.width;
+                fill.style.background = d.status === 'completed' ? 'var(--success)' : 'var(--danger)';
+            }
+            if (label) label.textContent = d.status === 'completed' ? _t('Analysis complete') : d.status;
+            setTimeout(() => location.reload(), 900);
+            return;
+        }
+
+        // Keep polling
+        setTimeout(pollStatus, 2500);
+    } catch(_) {
+        setTimeout(pollStatus, 5000);
+    }
+}
+
+if (IS_ACTIVE) {
+    // R-CAL-5: prefer SSE for live signal preview, fallback to polling
+    const streamUrl = window.location.pathname + '/stream';
+
+    function applyStatus(d) {
+        const fill  = document.getElementById('progress-fill');
+        const label = document.getElementById('progress-label');
+        const pct   = d.progress_pct ?? 0;
+
+        if (fill)  fill.style.width = pct + '%';
+        if (label) label.textContent = d.status === 'completed'
+            ? _t('Analysis complete')
+            : `${d.passages_done ?? 0} / ${d.passages_total ?? '?'} passages`;
+
+        document.getElementById('stat-signals').textContent  = d.total_signals || 0;
+        document.getElementById('stat-merged').textContent   = d.auto_merged   || 0;
+        const tensEl = document.getElementById('stat-tensions');
+        if (tensEl) {
+            tensEl.textContent = d.tensions || 0;
+            if ((d.tensions || 0) > 0) tensEl.style.color = 'var(--warning)';
+        }
+
+        (d.per_doc || []).forEach(doc => {
+            const el = document.getElementById(`doc-signals-${doc.doc_id}`);
+            if (!el || doc.signals === 0) return;
+            el.innerHTML = `<span style="font-weight:700;color:var(--success);font-size:1.05rem;">${doc.signals}</span>
+                            <div style="font-size:0.75rem;color:var(--text-muted);">signals</div>`;
+        });
+
+        if (['completed','failed','cancelled'].includes(d.status)) {
+            if (fill) {
+                fill.style.width = d.status === 'completed' ? '100%' : fill.style.width;
+                fill.style.background = d.status === 'completed' ? 'var(--success)' : 'var(--danger)';
+            }
+            if (label) label.textContent = d.status === 'completed' ? _t('Analysis complete') : d.status;
+            setTimeout(() => location.reload(), 900);
+            return true;  // terminal
+        }
+        return false;
+    }
+
+    // Try SSE first
+    let sseOk = false;
+    if (typeof EventSource !== 'undefined') {
+        try {
+            const es = new EventSource(streamUrl);
+            sseOk = true;
+            es.onmessage = function(e) {
+                try {
+                    const d = JSON.parse(e.data);
+                    if (d.error) { es.close(); startPolling(); return; }
+                    const done = applyStatus(d);
+                    if (done) es.close();
+                } catch(_) {}
+            };
+            es.onerror = function() {
+                es.close();
+                if (!sseOk) startPolling();
+            };
+        } catch(_) {
+            sseOk = false;
+        }
+    }
+
+    // Polling fallback
+    function startPolling() {
+        async function pollStatus() {
+            try {
+                const r = await apiFetch(window.location.pathname + '/poll');
+                const d = await r.json();
+                const done = applyStatus(d);
+                if (!done) setTimeout(pollStatus, 2500);
+            } catch(_) {
+                setTimeout(pollStatus, 5000);
+            }
+        }
+        setTimeout(pollStatus, 1500);
+    }
+
+    if (!sseOk) startPolling();
+}
+</script>
+{% endblock %}

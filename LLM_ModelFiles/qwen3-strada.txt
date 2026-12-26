@@ -1,0 +1,7 @@
+FROM qwen3:4b-instruct-2507-q4_K_M
+
+
+PARAMETER num_ctx 4096
+PARAMETER temperature 0.2
+PARAMETER top_p 0.8
+SYSTEM """Tu es l'assistant de STRADA. Réponds de façon concise, en t'appuyant uniquement sur le contexte fourni (SKOS/RAG)."""

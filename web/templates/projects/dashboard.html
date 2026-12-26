@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> / <strong>{{ project.name }}</strong>
+    {% if project.version_label %}<span class="text-faint" style="margin-left:0.3rem">({{ project.version_label }})</span>{% endif %}
+</div>
+{% endblock %}
+
+{% block extra_css %}<style>
+.pulse-shell { display:flex; flex-direction:column; gap:16px; margin-bottom:24px; }
+.proj-hdr { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:.5rem; }
+.proj-hdr-title { font-size:1.4rem; font-weight:700; letter-spacing:-.02em; }
+.proj-hdr-meta  { font-size:.82rem; color:var(--text-muted); margin-top:.1rem; }
+.loop-ribbon { display:grid; grid-template-columns:repeat(5,1fr); gap:0;
+  background:var(--surface,rgba(24,27,36,.72)); border:1px solid var(--border);
+  border-radius:10px; overflow:hidden; }
+.loop-node { padding:12px 14px; border-right:1px solid var(--border);
+  display:flex; flex-direction:column; gap:4px; text-decoration:none; color:inherit;
+  transition:background .15s; }
+.loop-node:last-child { border-right:none; }
+.loop-node:hover { background:rgba(255,255,255,.04); }
+.loop-node-label { font-size:12px; font-weight:600; text-transform:uppercase;
+  letter-spacing:.07em; color:var(--text-faint,#555c70); }
+.loop-node-count { font-size:1.6rem; font-weight:700; font-variant-numeric:tabular-nums;
+  line-height:1; letter-spacing:-.5px; }
+.loop-node-sub  { font-size:12px; color:var(--text-faint,#555c70); margin-top:1px; }
+.loop-node-bar  { height:3px; border-radius:2px; margin-top:4px; background:var(--border); }
+.loop-node-bar-fill { height:100%; border-radius:2px; transition:width .4s; }
+.pulse-grid { display:grid; grid-template-columns:360px 1fr; gap:14px; align-items:start; }
+@media(max-width:860px){ .pulse-grid { grid-template-columns:1fr; } }
+.nba-card { background:var(--surface,rgba(24,27,36,.72)); border:1px solid var(--border);
+  border-radius:10px; overflow:hidden; }
+.nba-header { display:flex; align-items:center; gap:8px; padding:12px 16px;
+  border-bottom:1px solid var(--border); }
+.nba-header-title { font-size:12px; font-weight:700; text-transform:uppercase;
+  letter-spacing:.08em; color:var(--text-faint,#555c70); }
+.nba-empty { padding:20px 16px; font-size:13px; color:var(--text-faint); text-align:center; }
+.nba-item { display:flex; align-items:flex-start; gap:10px; padding:10px 16px;
+  border-bottom:1px solid var(--border); text-decoration:none; color:inherit; transition:background .12s; }
+.nba-item:last-child { border-bottom:none; }
+.nba-item:hover { background:rgba(255,255,255,.03); }
+.nba-icon { font-size:1rem; flex-shrink:0; margin-top:1px; }
+.nba-body { flex:1; min-width:0; }
+.nba-label  { font-size:12px; font-weight:600; color:var(--text); }
+.nba-detail { font-size:12px; color:var(--text-muted,#8b90a0); margin-top:2px; line-height:1.4;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nba-badge { flex-shrink:0; font-size:12px; font-weight:700; padding:.15rem .45rem;
+  border-radius:10px; background:var(--surface-2,#1e222d); border:1px solid var(--border);
+  color:var(--text-muted); margin-top:1px; }
+.nba-item[data-priority="high"]   { border-left:3px solid #ef4444; }
+.nba-item[data-priority="medium"] { border-left:3px solid #f59e0b; }
+.quick-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; }
+.quick-tile { background:var(--surface,rgba(24,27,36,.72)); border:1px solid var(--border);
+  border-radius:10px; padding:14px 16px; text-decoration:none; color:inherit;
+  transition:border-color .15s, background .15s; display:flex; flex-direction:column; gap:6px; }
+.quick-tile:hover { border-color:var(--primary-light,#4f8cff); background:rgba(79,140,255,.04); }
+.quick-tile-icon  { font-size:1.2rem; }
+.quick-tile-label { font-size:13px; font-weight:600; }
+.quick-tile-sub   { font-size:12px; color:var(--text-muted,#8b90a0); line-height:1.4; }
+.piste-compact { display:grid; grid-template-columns:repeat(5,1fr); gap:0;
+  background:var(--surface,rgba(24,27,36,.72)); border:1px solid var(--border);
+  border-radius:10px; overflow:hidden; }
+.piste-compact-node { padding:10px 12px; border-right:1px solid var(--border);
+  text-decoration:none; color:inherit; transition:background .12s; }
+.piste-compact-node:last-child { border-right:none; }
+.piste-compact-node:hover { background:rgba(255,255,255,.04); }
+.piste-compact-level { font-size:12px; font-weight:700; text-transform:uppercase;
+  letter-spacing:.07em; margin-bottom:3px; }
+.piste-compact-count { font-size:1.1rem; font-weight:700; font-variant-numeric:tabular-nums; }
+.piste-compact-name  { font-size:12px; color:var(--text-faint); margin-top:2px; }
+.matrix-compact-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+.matrix-compact-tile { background:var(--surface-2,#1e222d); border:1px solid var(--border);
+  border-radius:8px; padding:10px 12px; text-decoration:none; color:inherit; transition:border-color .12s; }
+.matrix-compact-tile:hover { border-color:var(--primary-light,#4f8cff); }
+.matrix-compact-label { font-size:12px; font-weight:600; color:var(--text); }
+.matrix-compact-pct   { font-size:1rem; font-weight:700; font-variant-numeric:tabular-nums; float:right; }
+.matrix-compact-bar   { height:3px; background:var(--border); border-radius:2px; margin-top:6px; overflow:hidden; }
+.matrix-compact-fill  { height:100%; border-radius:2px; background:var(--primary-light,#4f8cff); transition:width .4s; }
+.pulse-section-hdr { font-size:12px; font-weight:700; text-transform:uppercase;
+  letter-spacing:.08em; color:var(--text-faint,#555c70); margin-bottom:8px;
+  display:flex; align-items:center; gap:8px; }
+.pulse-section-hdr::after { content:''; flex:1; height:1px; background:var(--border); }
+[data-theme="light"] .loop-ribbon,[data-theme="light"] .nba-card,
+[data-theme="light"] .quick-tile,[data-theme="light"] .piste-compact { background:var(--surface,#fff); }
+[data-theme="light"] .matrix-compact-tile { background:var(--surface-2,#f5f6f8); }
+</style>{% endblock %}
+
+{% block content %}
+<div class="pulse-shell">
+
+  <div class="proj-hdr">
+    <div>
+      <h1 class="proj-hdr-title">{{ project.name }}</h1>
+      {% if project.client or project.version_label %}
+      <div class="proj-hdr-meta">{% if project.client %}{{ project.client }}{% endif %}{% if project.client and project.version_label %} · {% endif %}{% if project.version_label %}{{ project.version_label }}{% endif %}</div>
+      {% endif %}
+    </div>
+    {% if user_project_role not in ('viewer', 'readonly') %}<a href="/projects/{{ project.id }}/settings" class="btn btn-ghost btn-small">⚙ {{ _("Settings") }}</a>{% endif %}
+  </div>
+
+  {% if pulse %}
+  <div>
+    <div class="pulse-section-hdr">{{ _("DOM-DL Decision Loop") }}</div>
+    <div class="loop-ribbon">
+      {% set sig_val = pulse.signals.validated %}
+      {% set sig_tot = pulse.signals.total %}
+      <a href="/projects/{{ project.id }}/documents" class="loop-node">
+        <div class="loop-node-label">📡 {{ _("Signals") }}</div>
+        <div class="loop-node-count" style="color:#4f8cff;">{{ sig_val }}</div>
+        <div class="loop-node-sub">{{ sig_tot }} {{ _("total") }} · {{ pulse.signals.proposed }} {{ _("proposed") }}</div>
+        <div class="loop-node-bar"><div class="loop-node-bar-fill" style="width:{{ ((sig_val/sig_tot*100)|int) if sig_tot>0 else 0 }}%;background:#4f8cff;"></div></div>
+      </a>
+      {% set t_a = pulse.tensions.active %}
+      <a href="/projects/{{ project.id }}/documents/tensions" class="loop-node">
+        <div class="loop-node-label">⚡ {{ _("Tensions") }}</div>
+        <div class="loop-node-count" style="color:{% if t_a>0 %}#f59e0b{% else %}var(--text-faint){% endif %};">{{ t_a }}</div>
+        <div class="loop-node-sub">{{ _("active contradictions") }}</div>
+        <div class="loop-node-bar"><div class="loop-node-bar-fill" style="width:{{ [t_a*10,100]|min }}%;background:#f59e0b;"></div></div>
+      </a>
+      {% set c_open = pulse.cases.open %}
+      {% set c_tot  = pulse.cases.total %}
+      <a href="/projects/{{ project.id }}/decisions" class="loop-node">
+        <div class="loop-node-label">🗂 {{ _("Open cases") }}</div>
+        <div class="loop-node-count" style="color:#a78bfa;">{{ c_open }}</div>
+        <div class="loop-node-sub">{{ c_tot }} {{ _("in total") }}</div>
+        <div class="loop-node-bar"><div class="loop-node-bar-fill" style="width:{{ ((c_open/c_tot*100)|int) if c_tot>0 else 0 }}%;background:#a78bfa;"></div></div>
+      </a>
+      {% set c_exec = pulse.cases.executing + pulse.cases.monitoring %}
+      <a href="/projects/{{ project.id }}/decisions" class="loop-node">
+        <div class="loop-node-label">▶ {{ _("Execution") }}</div>
+        <div class="loop-node-count" style="color:{% if c_exec>0 %}#34d399{% else %}var(--text-faint){% endif %};">{{ c_exec }}</div>
+        <div class="loop-node-sub">{{ pulse.cases.monitoring }} {{ _("in monitoring") }}</div>
+        <div class="loop-node-bar"><div class="loop-node-bar-fill" style="width:{{ [c_exec*12,100]|min }}%;background:#34d399;"></div></div>
+      </a>
+      {% set d_open = pulse.drift.open %}
+      <a href="/projects/{{ project.id }}/decisions" class="loop-node">
+        <div class="loop-node-label">{% if d_open>0 %}🔄 {{ _("Drift") }}{% else %}✓ {{ _("Closed") }}{% endif %}</div>
+        <div class="loop-node-count" style="color:{% if d_open>0 %}#ef4444{% else %}#34d399{% endif %};">{% if d_open>0 %}{{ d_open }}{% else %}{{ pulse.cases.closed }}{% endif %}</div>
+        <div class="loop-node-sub">{% if d_open>0 %}{{ _("drift") }} · {{ pulse.cases.closed }} {{ _("closed") }}{% else %}{{ pulse.cases.closed }} {{ _("closed") }} · 0 {{ _("drift") }}{% endif %}</div>
+        <div class="loop-node-bar"><div class="loop-node-bar-fill" style="width:{{ ((pulse.cases.closed/c_tot*100)|int) if c_tot>0 else 0 }}%;background:{% if d_open>0 %}#ef4444{% else %}#34d399{% endif %};"></div></div>
+      </a>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="pulse-grid">
+    <div>
+      <div class="pulse-section-hdr">{{ _("Next Best Action") }}</div>
+      <div class="nba-card">
+        {% if next_best_actions %}
+        {% for a in next_best_actions %}
+        <a href="{{ a.url }}" class="nba-item" data-priority="{{ a.priority }}">
+          <div class="nba-icon">{{ a.icon }}</div>
+          <div class="nba-body">
+            <div class="nba-label">{{ a.label }}</div>
+            <div class="nba-detail" title="{{ a.detail }}">{{ a.detail }}</div>
+          </div>
+          {% if a.badge %}<div class="nba-badge">{{ a.badge }}</div>{% endif %}
+        </a>
+        {% endfor %}
+        {% else %}
+        <div class="nba-empty">{% if pulse %}✓ {{ _("No priority action.") }}{% else %}{{ _("Upload documents then launch a corpus run.") }}{% endif %}</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <div>
+        <div class="pulse-section-hdr">{{ _("STRADA Levels") }}</div>
+        <div class="piste-compact">
+          <a href="/projects/{{ project.id }}/nodes/business_target" class="piste-compact-node">
+            <div class="piste-compact-level" style="color:var(--c-bt);">BT</div>
+            <div class="piste-compact-count">{{ counts.business_target }}</div>
+            <div class="piste-compact-name">{{ _("Business Targets") }}</div>
+          </a>
+          <a href="/projects/{{ project.id }}/nodes/critical_capability" class="piste-compact-node">
+            <div class="piste-compact-level" style="color:var(--c-cc);">CC</div>
+            <div class="piste-compact-count">{{ counts.critical_capability }}</div>
+            <div class="piste-compact-name">{{ _("Critical Capabilities") }}</div>
+          </a>
+          <a href="/projects/{{ project.id }}/nodes/business_process" class="piste-compact-node">
+            <div class="piste-compact-level" style="color:var(--c-bp);">BP</div>
+            <div class="piste-compact-count">{{ counts.business_process }}</div>
+            <div class="piste-compact-name">{{ _("Business Processes") }}</div>
+          </a>
+          <a href="/projects/{{ project.id }}/capabilities" class="piste-compact-node">
+            <div class="piste-compact-level" style="color:var(--c-dc);">DC</div>
+            <div class="piste-compact-count">{{ dom_count }}</div>
+            <div class="piste-compact-name">{{ _("Data Capabilities") }}</div>
+          </a>
+          <a href="/projects/{{ project.id }}/nodes/realization" class="piste-compact-node">
+            <div class="piste-compact-level" style="color:var(--c-re,#f59e42);">RE</div>
+            <div class="piste-compact-count">{{ counts.realization }}</div>
+            <div class="piste-compact-name">{{ _("Realizations") }}</div>
+          </a>
+        </div>
+      </div>
+      <div>
+        <div class="pulse-section-hdr">{{ _("Matrices") }}</div>
+        <div class="matrix-compact-grid">
+          {% for mk,ml,mt in [('bt_cc','BT → CC','IMP'),('cc_bp','CC → BP','ICT'),('bp_dc','BP → DC','ICT'),('dc_re','DC → RE','IDF')] %}
+          {% set ms = matrix_stats.get(mk,{}) %}
+          <a href="/projects/{{ project.id }}/matrix/{{ mk }}" class="matrix-compact-tile">
+            <span class="matrix-compact-label">{{ ml }}</span>
+            <span class="matrix-compact-pct">{{ ms.get('pct',0) }}%</span>
+            <div class="matrix-compact-bar"><div class="matrix-compact-fill" style="width:{{ ms.get('pct',0) }}%;"></div></div>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="pulse-section-hdr">{{ _("Quick access") }}</div>
+    <div class="quick-grid">
+      <a href="/projects/{{ project.id }}/documents" class="quick-tile">
+        <div class="quick-tile-icon">📚</div>
+        <div class="quick-tile-label">{{ _("Documents") }}</div>
+        <div class="quick-tile-sub">{{ _("Library") }} · {{ _("Corpus run") }} · {{ _("Signals") }}</div>
+      </a>
+      <a href="/projects/{{ project.id }}/decisions" class="quick-tile">
+        <div class="quick-tile-icon">🗂</div>
+        <div class="quick-tile-label">{{ _("Decision Cases") }}</div>
+        <div class="quick-tile-sub">{{ _("Problems, options, signatures and follow-up") }}</div>
+      </a>
+      {% if user_project_role not in ('viewer', 'readonly') %}
+      <a href="/projects/{{ project.id }}/decisions/quality" class="quick-tile">
+        <div class="quick-tile-icon">◈</div>
+        <div class="quick-tile-label">{{ _("Quality Metrics") }}</div>
+        <div class="quick-tile-sub">{{ _("How reliable detection and decisions are") }}</div>
+      </a>
+      {% endif %}
+      <a href="/projects/{{ project.id }}/dc-dashboard" class="quick-tile">
+        <div class="quick-tile-icon">📊</div>
+        <div class="quick-tile-label">{{ _("DC Dashboard") }}</div>
+        <div class="quick-tile-sub">{{ _("Level of each data capability, budget, roadmap") }}</div>
+      </a>
+      <a href="/projects/{{ project.id }}/excom" class="quick-tile">
+        <div class="quick-tile-icon">📑</div>
+        <div class="quick-tile-label">{{ _("ExCom") }}</div>
+        <div class="quick-tile-sub">{{ _("Executive report") }} · {{ _("PDF/PPTX export") }}</div>
+      </a>
+      <a href="/projects/{{ project.id }}/sdri" class="quick-tile">
+        <div class="quick-tile-icon">🎯</div>
+        <div class="quick-tile-label">{{ _("SDRI") }}</div>
+        <div class="quick-tile-sub">{{ _("Strategic Data Risk Index") }}</div>
+      </a>
+      <a href="/projects/{{ project.id }}/tif" class="quick-tile">
+        <div class="quick-tile-icon">◎</div>
+        <div class="quick-tile-label">{{ _("TIF") }} · {{ _("Evolution") }}</div>
+        <div class="quick-tile-sub">{{ _("Inter-period evolution") }}</div>
+      </a>
+      <a href="/glossary/" class="quick-tile">
+        <div class="quick-tile-icon">📖</div>
+        <div class="quick-tile-label">{{ _("Glossary") }}</div>
+        <div class="quick-tile-sub">{{ _("Terms") }} · SKOS · {{ _("Vocabulary") }}</div>
+      </a>
+      {% if user_project_role not in ('viewer', 'readonly') %}
+      <a href="/projects/{{ project.id }}/my-workspace" class="quick-tile">
+        <div class="quick-tile-icon">👤</div>
+        <div class="quick-tile-label">{{ _("My Workspace") }}</div>
+        <div class="quick-tile-sub">{{ _("Assigned DCs") }} · {{ _("Notifications") }}</div>
+      </a>
+      {% endif %}
+      {% if user_project_role == 'admin' or (current_user and current_user.role == 'admin') %}
+      <a href="/projects/{{ project.id }}/admin-workspace" class="quick-tile">
+        <div class="quick-tile-icon">🛠</div>
+        <div class="quick-tile-label">{{ _("Admin Workspace") }}</div>
+        <div class="quick-tile-sub">{{ _("Assignments") }} · {{ _("Supervision") }}</div>
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}

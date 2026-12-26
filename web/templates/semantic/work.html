@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% from "analyst/_macros.html" import styles %}
+{% from "semantic/_proposal_stage.html" import stage_label with context %}
+{% block title %}{{ _("My vocabulary work") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}?overview=1">{{ project.name }}</a> / <strong>{{ _("My vocabulary work") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+<style>
+.sw-links { display:flex; flex-wrap:wrap; gap:0.4rem; margin:0.4rem 0 0.8rem; }
+.sw-row { display:grid; grid-template-columns:1fr auto; gap:0.6rem; padding:0.5rem 0; border-bottom:1px solid var(--border); font-size:0.82rem; }
+.sw-row.ib-done { opacity:0.45; }
+.sw-row form { display:flex; gap:0.3rem; align-items:center; flex-wrap:wrap; }
+.sw-row select { max-width:16rem; font-size:0.76rem; }
+.sw-meta { font-size:0.75rem; color:var(--text-muted); }
+</style>
+{% set ms_names = {
+  'skos_half': _('SKOS mappings on half of the active capabilities'),
+  'skos_most': _('SKOS mappings on 80 %% of the active capabilities').replace('%%', '%'),
+  'anchored': _('95 %% of the capability signals anchored').replace('%%', '%'),
+  'grounded': _('90 %% of the signals grounded in the glossary').replace('%%', '%'),
+  'related': _('Half of the terms related to another'),
+  'precision': _('Detection precision of 70 %% measured on enough rejections').replace('%%', '%'),
+} %}
+<div class="page-header"><div>
+  <h1>{{ _("My vocabulary work") }}</h1>
+  <p class="aj-muted" style="margin:0.2rem 0 0;">{{ _("What the semantic layer needs: signals to put on the right capability, capabilities without a mapping to the organisation's vocabulary, natives to complete, terms without relations. Every line opens the place where it is fixed.") }}</p>
+</div></div>
+<nav class="sw-links" aria-label="{{ _('Semantic work') }}">
+  <a class="btn btn-secondary btn-sm" href="/glossary/">{{ _("Glossary") }}</a>
+  <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/dc-matrix">{{ _("Alignment: DC mapping and SKOS review") }}</a>
+  <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/whatif/natives">{{ _("Natives") }}</a>
+  <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/calibration">{{ _("Calibration") }}</a>
+  <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/lexicon">{{ _("Unrecognised terms") }}</a>
+  <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/settings?tab=glossary">{{ _("Project glossary settings") }}</a>
+</nav>
+{% if notice %}<div class="alert alert-success" role="status">{{ notice }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+<span data-arbitration-root hidden></span>
+
+<div class="aj-grid">
+  <div class="aj-tile"><div class="aj-num">{{ H.anchored if H.anchored is not none else '—' }} %</div><div class="aj-lbl">{{ _("capability signals anchored") }}</div><div class="aj-sub">{{ _("%(n)s still without anchor", n=H.unanchored) }}</div></div>
+  <div class="aj-tile"><div class="aj-num">{{ H.grounded if H.grounded is not none else '—' }} %</div><div class="aj-lbl">{{ _("signals grounded in the glossary") }}</div></div>
+  <a class="aj-tile" href="/projects/{{ project.id }}/dc-matrix"><div class="aj-num">{{ H.skos_covered }} / {{ H.active }}</div><div class="aj-lbl">{{ _("active capabilities with a validated SKOS mapping") }}</div>
+    <div class="aj-sub">{{ _("average discount %(d)s — unmapped capabilities weigh ×1.5 in the SDRI", d=H.discount if H.discount is not none else '—') }}</div></a>
+  <div class="aj-tile"><div class="aj-num">{{ H.terms_related if H.terms_related is not none else '—' }} %</div><div class="aj-lbl">{{ _("terms related to another") }}</div><div class="aj-sub">{{ _("of %(n)s terms", n=H.terms) }}</div></div>
+  <a class="aj-tile" href="/projects/{{ project.id }}/calibration"><div class="aj-num">{% if H.calibration.enough %}{{ H.calibration.precision }} %{% else %}—{% endif %}</div><div class="aj-lbl">{{ _("detection precision") }}</div>
+    <div class="aj-sub">{{ _("%(d)s arbitrations, %(r)s rejections", d=H.calibration.decided, r=H.calibration.rejected) }}</div></a>
+</div>
+
+<section class="aj-section"><h2>{{ _("Milestones of the semantic layer") }}</h2>
+  <div class="aj-ms">{% for m in milestones %}<span class="aj-badge{{ ' on' if m.reached }}">{{ '★' if m.reached else '☆' }} {{ ms_names[m.key] }}{% if not m.reached %} · {% if m.value is none %}{{ _("not measured yet") }}{% else %}{{ m.value }} / {{ m.target }}{% endif %}{% endif %}</span>{% endfor %}</div>
+</section>
+
+{% if H.trend %}
+<section class="aj-section"><h2>{{ _("Trend over the last runs") }}</h2>
+  <table class="data-table" style="font-size:0.8rem;"><thead><tr><th>{{ _("Run") }}</th><th>{{ _("Signals kept") }}</th><th>{{ _("Grounded") }}</th><th>{{ _("Capability signals anchored") }}</th></tr></thead><tbody>
+  {% for r in H.trend %}<tr><td>{{ r.run }}</td><td>{{ r.kept }}</td><td>{{ r.grounded if r.grounded is not none else '—' }}{{ ' %' if r.grounded is not none }}</td><td>{{ r.anchored if r.anchored is not none else '—' }}{{ ' %' if r.anchored is not none }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endif %}
+
+<section class="aj-section"><h2>{{ _("Runs to align before arbitration") }} · {{ W.runs | length }}</h2>
+  <p class="aj-muted" style="margin-top:0;">{{ _("The analyst arbitrates once the anchors of a run are settled: a signal validated on the wrong capability counts there until it is moved. Align these runs first.") }}</p>
+  {% for r in W.runs %}
+  <div class="sw-row">
+    <div><strong>{{ r.run }}</strong> · {{ _("%(n)s signals waiting for arbitration", n=r.waiting) }}
+      <div class="sw-meta">{% if r.state == 'not_checked' %}{{ _("Anchors never checked (run before v0.75)") }}{% else %}{{ _("%(f)s anchors to check, %(d)s new DC proposals", f=r.flags, d=r.new_dc) }}{% endif %}</div></div>
+    <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/documents/analysis/{{ r.id }}/review">{{ _("Open the review") }}</a>
+  </div>
+  {% else %}<p class="aj-muted">✓ {{ _("Every run waiting for arbitration is aligned.") }}</p>{% endfor %}
+</section>
+
+<section class="aj-section"><h2>{{ _("Anchors to check") }} · {{ W.flags_total }}</h2>
+  <p class="aj-muted" style="margin-top:0;">{{ _("The anchor check compares the nature and intent of each signal with the specification of its DC (definition, scope and boundaries), never its name. Move the signal to a better-fitting capability, or keep its anchor.") }}</p>
+  {% for f in W.flags %}
+  <div class="sw-row" data-row>
+    <div><div class="sw-meta">#{{ f.id }} · {{ f.ppsd or '—' }} · {{ f.anchor }}{% if f.name %} · {{ f.name }}{% endif %} · <a href="/projects/{{ project.id }}/documents/analysis/{{ f.run_id }}/review#sig-{{ f.id }}">{{ _("in its run") }}</a></div>
+      {{ f.desc }}<div class="sw-meta">{% if f.verdict == 'to_check' %}⚠ {{ _("Anchor to check") }}{% else %}? {{ _("DC to identify") }}{% endif %} — {{ f.reason }}</div></div>
+    {% if can_align %}
+    <div style="display:flex; flex-direction:column; gap:0.2rem;">
+      {% for c in f.candidates %}
+      <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ f.id }}/re-anchor">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="/projects/{{ project.id }}/vocabulary-work">
+        {% if c.id.startswith('n:') %}<input type="hidden" name="native_ids" value="{{ c.id[2:] }}">{% else %}<input type="hidden" name="anchor_ids" value="{{ c.id }}">{% endif %}
+        <button class="btn btn-secondary btn-sm" type="submit">↪ {{ c.label }}{% if c.section %} · {{ c.section }}{% endif %}</button>
+      </form>
+      {% endfor %}
+      <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ f.id }}/anchor-check/keep">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="/projects/{{ project.id }}/vocabulary-work">
+        <button class="btn btn-secondary btn-sm" type="submit">✓ {{ _("Keep %(anchor)s", anchor=f.anchor) }}</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% else %}<p class="aj-muted">✓ {{ _("No anchor to check.") }}</p>{% endfor %}
+</section>
+
+<section class="aj-section"><h2>{{ _("Kept signals without a capability") }} · {{ W.unanchored_total }}</h2>
+  <p class="aj-muted" style="margin-top:0;">{{ _("These signals proposed a capability outside the taxonomy and count for no capability in the analyses. Put each on the DC anchor it is about, or on the native capability the organisation runs.") }}</p>
+  {% for s in W.unanchored %}
+  <div class="sw-row" data-row>
+    <div><div class="sw-meta">#{{ s.id }} · {{ s.dimension }}{% if s.name %} · {{ _("proposed:") }} {{ s.name }}{% endif %}</div>{{ s.description }}</div>
+    {% if can_align %}
+    <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ s.id }}/re-anchor">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="/projects/{{ project.id }}/vocabulary-work">
+      <select name="anchor_ids" aria-label="{{ _('DC anchor') }}"><option value="">{{ _("DC anchor…") }}</option>
+        {% for c in W.anchor_choices if c.id in s.candidates %}<option value="{{ c.id }}">★ {{ c.label }}</option>{% endfor %}
+        {% for c in W.anchor_choices %}<option value="{{ c.id }}">{{ c.label }}</option>{% endfor %}</select>
+      {% if W.native_choices %}<select name="native_ids" aria-label="{{ _('Native capability') }}"><option value="">{{ _("or native…") }}</option>
+        {% for n in W.native_choices %}<option value="{{ n.id }}">{{ n.label }}</option>{% endfor %}</select>{% endif %}
+      <button class="btn btn-primary btn-sm" type="submit">{{ _("Anchor") }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% else %}<p class="aj-muted">✓ {{ _("Every kept signal is on a capability.") }}</p>{% endfor %}
+</section>
+
+{% if W.waiting %}
+<section class="aj-section"><h2>{{ _("New capability proposals waiting") }} · {{ W.waiting_total }}</h2>
+  <ul class="aj-list">{% for s in W.waiting %}<li><a href="/projects/{{ project.id }}/documents/analysis/{{ s.run_id }}/review#sig-{{ s.id }}">#{{ s.id }} {{ s.name or s.description[:80] }}</a> <span class="aj-muted">· {{ _("signal on an existing DC, or native DC, from its review") }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="aj-section"><h2>{{ _("Active capabilities without a validated SKOS mapping") }} · {{ W.unmapped_total }}</h2>
+  {% if W.unmapped %}<p class="aj-muted" style="margin-top:0;">{{ _("Generate a scaffold, then accept, amend or reject each proposal in the SKOS review.") }} <a href="/projects/{{ project.id }}/dc-matrix">{{ _("Open the SKOS review") }}</a></p>
+  <p style="font-size:0.8rem; margin:0;">{% for c in W.unmapped %}{{ c.label }}{% if not loop.last %} · {% endif %}{% endfor %}{% if W.unmapped_total > W.unmapped | length %} …{% endif %}</p>
+  {% else %}<p class="aj-muted">✓ {{ _("Every active capability has a validated mapping.") }}</p>{% endif %}
+</section>
+
+{% if W.natives %}
+<section class="aj-section"><h2>{{ _("Natives whose components are not recorded") }} · {{ W.natives | length }}</h2>
+  <ul class="aj-list">{% for n in W.natives %}<li><a href="/projects/{{ project.id }}/whatif/natives">{{ n.native }}</a> <span class="aj-muted">· {{ n.anchor }} · {{ n.missing | join(', ') }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="aj-section"><h2>{{ _("Terms without any relation") }} · {{ W.lonely_total }}</h2>
+  <p class="aj-muted" style="margin-top:0;">{{ _("A term without relation is found only on its exact words: retrieval cannot widen to its broader, narrower or related terms.") }}</p>
+  <p style="font-size:0.8rem;">{% for t in W.lonely %}<a href="/glossary/term/{{ t.id }}">{{ t.term }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% if proposals is none %}
+  <a class="btn btn-secondary btn-sm" href="?propose=1">{{ _("Propose relations from the definitions") }}</a>
+  {% elif proposals %}
+  <table class="data-table" style="font-size:0.8rem;"><thead><tr><th>{{ _("Term") }}</th><th>{{ _("Relation") }}</th><th>{{ _("Term") }}</th><th>{{ _("Confidence") }}</th><th>{{ _("Found in") }}</th><th></th></tr></thead><tbody>
+  {% for p in proposals %}<tr><td>{{ p.source }}</td><td>{{ p.relation_type }}</td><td>{{ p.target }}</td><td>{{ p.confidence }}</td><td class="aj-muted">{{ p.context }}</td>
+    <td>{% if can_align %}<form method="POST" action="/projects/{{ project.id }}/vocab/relations/accept"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="source_id" value="{{ p.source_id }}"><input type="hidden" name="target_id" value="{{ p.target_id }}"><input type="hidden" name="relation_type" value="{{ p.relation_type }}">
+      <button class="btn btn-primary btn-sm" type="submit">{{ _("Accept") }}</button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="aj-muted">{{ _("The definitions name no other term of the project's glossary domains.") }}</p>{% endif %}
+</section>
+
+{% if W.translations %}
+<section class="aj-section"><h2>{{ _("Missing translations") }}</h2>
+  <p style="font-size:0.8rem; margin:0;">{% for t in W.translations %}{{ t.lang }} {{ t.pct }} %{% if not loop.last %} · {% endif %}{% endfor %}
+  · <a href="/projects/{{ project.id }}/settings?tab=glossary">{{ _("Translate from the project glossary settings") }}</a></p>
+</section>
+{% endif %}
+<script nonce="{{ csp_nonce() }}" src="/static/js/analyst.js"></script>
+
+<!-- V75-8: proposals to change the DOM reference — the author decides, in an OWL release -->
+<section class="aj-section"><h2>{{ _("Proposals to the DOM model") }} · {{ ref_proposals | length }}</h2>
+  <p class="aj-muted">{{ _("The reference relations come from the DOM model and are the same for every project: nobody changes them here. Propose a change on a reference row of the DC-DC relations tab, or a missing relation there; the author decides in an OWL release.") }}
+    <a href="/projects/{{ project.id }}/dc-matrix#tab-propagation">{{ _("DC-DC relations →") }}</a></p>
+  {% if ref_proposals %}
+  <table class="data-table" style="width:100%;font-size:0.8rem;">
+    <thead><tr><th>{{ _("Change") }}</th><th>{{ _("DCs") }}</th><th>{{ _("Reason") }}</th><th>{{ _("Status") }}</th></tr></thead>
+    <tbody>{% for r in ref_proposals %}<tr><td><a href="/projects/{{ project.id }}/reference-proposals/{{ r.id }}">{{ r.change }}</a></td><td>{{ r.source_label }}{% if r.target_label %} → {{ r.target_label }}{% endif %}</td><td>{{ r.reason }}</td><td>{{ stage_label(ref_stages[r.id]) }}{% if r.decision_note %}<br><span class="aj-muted">{{ r.decision_note }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if can_align %}
+  <form method="post" action="/projects/{{ project.id }}/reference-proposals/export" style="margin-top:0.5rem;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-secondary btn-sm" type="submit">{{ _("Export for the author (CSV)") }}</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  <h3 id="shared-proposals" style="font-size:0.85rem;margin:0.9rem 0 0.3rem;">{{ _("Shared by the engineers of other projects") }} · {{ ref_shared | length }}</h3>
+  {% if ref_shared %}
+  <table class="data-table" style="width:100%;font-size:0.8rem;">
+    <thead><tr><th>{{ _("Change") }}</th><th>{{ _("DCs") }}</th><th>{{ _("Reason") }}</th><th>{{ _("Opinions") }}</th><th>{{ _("Status") }}</th></tr></thead>
+    <tbody>{% for r in ref_shared %}<tr><td><a href="/projects/{{ project.id }}/reference-proposals/{{ r.id }}">{{ r.change }}</a></td><td>{{ r.dcs }}</td><td>{{ r.reason }}</td>
+      <td>✓ {{ r.confirm }} · ✗ {{ r.contest }}{% if is_engineer and not r.mine and r.stage not in ('accepted', 'declined') %}<br><strong>{{ _("Your opinion is awaited") }}</strong>{% endif %}</td>
+      <td>{{ stage_label(r.stage) }}{% if r.decision_note %}<br><span class="aj-muted">{{ r.decision_note }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="aj-muted">{{ _("None yet.") }}</p>{% endif %}
+  {% if ref_evidence.removed or ref_evidence.added %}
+  <h3 style="font-size:0.85rem;margin:0.7rem 0 0.3rem;">{{ _("Field evidence from the projects") }}</h3>
+  <ul class="aj-muted" style="font-size:0.8rem;">
+    {% for e in ref_evidence.removed %}<li>{{ _("Removed in %(n)s projects", n=e.projects) }}: {{ e.source_label }} — {{ e.type }} → {{ e.target_label }}</li>{% endfor %}
+    {% for e in ref_evidence.added %}<li>{{ _("Added in %(n)s projects", n=e.projects) }}: {{ e.source_label }} — {{ e.type }} → {{ e.target_label }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

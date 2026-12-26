@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "diagnosis/_macros.html" import styles, head, banners, sev with context %}
+{% block title %}{{ _("Rules") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/diagnosis">{{ _("Diagnosis") }}</a> / <strong>{{ _("Rules") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'rules') }}
+{{ banners(error, notice) }}
+{% set texts = {
+  'D-01': _('Attained readiness below the required readiness. Required: the BP → DC targets, or the level of an obligation when no target sets one.'),
+  'D-02': _('A capability needed at a level has an enabler contributing at least the threshold, and the enabler is below its start threshold for it. The start threshold is the project refinement of the relation if any, else one level below the target level and at least Basic; Basic only, below the full-rule contribution.'),
+  'D-03': _('A “typically weak” hypothesis left unknown on a capability that is required, or that enables a required one at the threshold or above.'),
+  'D-04': _('A hypothesis refuted with evidence while the levels say the opposite.'),
+  'D-05': _('An obligation with a due date whose target capabilities have no approved realization bringing the level before that date. Critical when the date is within the given number of days.'),
+  'D-06': _('A declared PPSD target above what the required readiness needs (satisficing, DOM-DL P3).'),
+  'D-07': _('Capabilities that enable one another at the threshold or above, all weak: they are built together, in increments.'),
+  'D-08': _('A realization plan makes a capability wait for the end of its enabler although the enabler reaches the start threshold earlier, by more than the given slack: the tunnel effect.'),
+  'D-09': _('A capability required on a path from a business target of high impact still uses the generic readiness profile: a suggestion to adapt it to the priorities of the programme.')} %}
+{% set pnames = {'threshold_pct': _('Contribution threshold (%)'), 'full_rule_pct': _('Full-rule contribution (%)'), 'soon_days': _('Critical within (days)'), 'slack_days': _('Slack (days)'), 'min_impact': _('Minimum path impact (1-5)')} %}
+<p class="rd-muted">{{ _("Each rule is explicit and versioned. A change creates a new version with its why; findings keep the version that produced them. Only a project administrator changes the rules.") }}</p>
+{% for it in rules %}{% set r = it.r %}
+<section class="rd-card">
+  <h2>{{ r.rule_id }} · {{ it.title }} <span class="dg-tag">v{{ r.version }}</span>{% if not r.enabled %} <span class="dg-tag">{{ _("disabled") }}</span>{% endif %}</h2>
+  <p class="rd-muted" style="margin-top:0;">{{ texts[r.rule_id] }}</p>
+  <p class="rd-muted">{{ _("Why this version") }}: {{ r.why }}</p>
+  {% if is_admin %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/rules/{{ r.rule_id }}" class="rd-form dg-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Enabled") }}<select name="enabled"><option value="1" {% if r.enabled %}selected{% endif %}>{{ _("Yes") }}</option><option value="0" {% if not r.enabled %}selected{% endif %}>{{ _("No") }}</option></select></label>
+    <label>{{ _("Severity") }}<select name="severity"><option value="">{{ _("Decided by the rule") }}</option>
+      {% for s in SEVERITIES %}<option value="{{ s }}" {% if r.severity == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    {% for k, v in it.params | dictsort %}<label>{{ pnames.get(k, k) }}<input type="number" name="p_{{ k }}" value="{{ v }}" style="width:7rem;"></label>{% endfor %}
+    <label style="flex:1 1 18rem;">{{ _("Why the change") }}<input type="text" name="why" required></label>
+    <button class="btn btn-secondary btn-sm" type="submit">{{ _("Save a new version") }}</button>
+  </form>
+  {% else %}
+  <p class="rd-muted">{% for k, v in it.params | dictsort %}{{ pnames.get(k, k) }}: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if it.history | length > 1 %}
+  <details class="dg-more"><summary>{{ _("Earlier versions") }}</summary>
+    {% for h in it.history[1:] %}<div class="rd-muted">v{{ h.version }} · {{ h.created_at.strftime('%Y-%m-%d') }} · {{ h.params }} · {{ h.why }}</div>{% endfor %}
+  </details>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

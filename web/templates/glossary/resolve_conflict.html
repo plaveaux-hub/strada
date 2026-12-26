@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Term Conflict — Business Glossary — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/glossary/">{{ _("Business Glossary") }}</a> / <strong>{{ _("Conflict detected") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="conflict-page">
+    <div class="conflict-card">
+        <div class="conflict-icon">⚠️</div>
+        <h1>{{ _("A similar term already exists") }}</h1>
+        <p class="conflict-detail">
+            {{ _("You tried to create") }} <strong>"{{ new_term }}"</strong>{{ _(", but a term with the same name already exists in the glossary.") }}
+        </p>
+
+        <div class="existing-term-card">
+            <div class="existing-header">
+                <h3>{{ existing.term }}
+                    {% if existing.abbreviation %}
+                    <span class="term-abbr">({{ existing.abbreviation }})</span>
+                    {% endif %}
+                </h3>
+                <span class="status-pill status-{{ existing.status }}">{{ existing.status }}</span>
+            </div>
+            {% if existing_def %}
+            <p class="existing-def">{{ existing_def.definition[:200] }}{% if existing_def.definition|length > 200 %}…{% endif %}</p>
+            {% else %}
+            <p class="existing-def text-muted">{{ _("No definition available.") }}</p>
+            {% endif %}
+            <div class="existing-meta">
+                {% if existing.domain %}<span class="domain-badge">{{ existing.domain }}</span>{% endif %}
+                <span class="text-muted text-sm">{{ _('Created %(date)s', date=existing.created_at.strftime('%Y-%m-%d') if existing.created_at else '—') }}</span>
+            </div>
+        </div>
+
+        <div class="conflict-actions">
+            <a href="/glossary/term/{{ existing.id }}" class="btn btn-primary">
+                {{ _("📄 View existing term") }}
+            </a>
+            <a href="/glossary/term/{{ existing.id }}/edit?lang={{ lang }}" class="btn btn-secondary">
+                {{ _("✏️ Edit existing term") }}
+            </a>
+            <a href="/glossary/new" class="btn btn-secondary">
+                {{ _("← Back to create form") }}
+            </a>
+        </div>
+    </div>
+</div>
+
+<style>
+.conflict-page { max-width:600px; margin:2rem auto; }
+.conflict-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); padding:2rem; text-align:center; }
+.conflict-icon { font-size:3rem; margin-bottom:1rem; }
+.conflict-card h1 { font-size:1.3rem; margin-bottom:0.75rem; }
+.conflict-detail { color:var(--text-muted); margin-bottom:1.5rem; font-size:0.95rem; }
+.existing-term-card { background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-md); padding:1.25rem; margin-bottom:1.5rem; text-align:left; }
+.existing-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; }
+.existing-header h3 { margin:0; font-size:1.05rem; }
+.existing-def { font-size:0.88rem; line-height:1.5; color:var(--text); margin-bottom:0.75rem; }
+.existing-meta { display:flex; gap:0.5rem; align-items:center; }
+.conflict-actions { display:flex; flex-direction:column; gap:0.5rem; }
+.conflict-actions .btn { justify-content:center; }
+
+.term-abbr { color:var(--text-muted); font-weight:400; }
+.status-pill { padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem; text-transform:uppercase; }
+.status-pill.status-draft { background:rgba(251,191,36,0.15); color:var(--warning); }
+.status-pill.status-validated { background:rgba(52,211,153,0.15); color:var(--success); }
+.status-pill.status-archived { background:var(--surface-2); color:var(--text-faint); }
+.domain-badge { background:var(--govern-bg); color:var(--govern); padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem; }
+.text-muted { color:var(--text-muted); }
+.text-sm { font-size:0.82rem; }
+</style>
+{% endblock %}

@@ -1,0 +1,481 @@
+{% extends "base.html" %}
+{% block title %}Import {{ level_label }} — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <strong>{{ _("Import %(level_label)s", level_label=level_label) }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ _("Import %(level_label)s", level_label=level_label) }}</h1>
+    <p class="page-subtitle">{{ _("Import from Excel with flexible column mapping and hierarchy detection") }}</p>
+</div>
+
+<!-- ═══════════════════════════════════════════ -->
+<!-- IMPORT WIZARD                               -->
+<!-- ═══════════════════════════════════════════ -->
+<div class="import-wizard" id="importWizard">
+
+    <!-- Step indicators -->
+    <div class="wizard-steps">
+        <div class="wz-step active" id="stepInd1"><span class="wz-num">1</span> {{ _("Upload") }}</div>
+        <div class="wz-step" id="stepInd2"><span class="wz-num">2</span> {{ _("Map Columns") }}</div>
+        <div class="wz-step" id="stepInd3"><span class="wz-num">3</span> {{ _("Preview") }}</div>
+        <div class="wz-step" id="stepInd4"><span class="wz-num">4</span> {{ _("Result") }}</div>
+    </div>
+
+    <!-- ── STEP 1: Upload ── -->
+    <div class="wz-panel" id="step1">
+        <h2>{{ _("Select Excel File") }}</h2>
+        <p class="wz-hint">{{ _("Supported formats: .xlsx, .xls, .csv") }}</p>
+        <div class="upload-zone" id="uploadZone" data-on-click='[["el","fileInput","click"]]'>
+            <div class="upload-icon">📄</div>
+            <div class="upload-text">{{ _("Click to select or drag & drop an Excel file") }}</div>
+            <div class="upload-formats">{{ _(".xlsx &nbsp; .xls &nbsp; .csv") }}</div>
+            <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" data-on-change='[["call","handleUpload",[{"$":"el"}],0]]'>
+        </div>
+        <div id="uploadProgress" class="upload-progress hidden">
+            <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+            <span id="uploadStatus">{{ _("Uploading...") }}</span>
+        </div>
+    </div>
+
+    <!-- ── STEP 2: Map Columns ── -->
+    <div class="wz-panel hidden" id="step2">
+        <h2>{{ _("Configure Column Mapping") }}</h2>
+
+        <!-- Sheet selector -->
+        <div class="mapping-section">
+            <label class="map-label">{{ _("Worksheet") }}</label>
+            <select id="sheetSelect" class="map-select" data-on-change='[["call","selectSheet",[{"$":"value"}],0]]'></select>
+        </div>
+
+        <!-- Data preview table -->
+        <div class="mapping-section">
+            <label class="map-label">{{ _("Data Preview") }}</label>
+            <div class="preview-table-wrap">
+                <table class="preview-table" id="previewTable"></table>
+            </div>
+        </div>
+
+        <!-- Column mapping -->
+        <div class="mapping-grid">
+            <div class="mapping-section">
+                <label class="map-label required">{{ _("Name Column") }}</label>
+                <select id="mapName" class="map-select"></select>
+                <span class="map-hint">{{ _("The column containing the item name (required)") }}</span>
+            </div>
+            <div class="mapping-section">
+                <label class="map-label">{{ _("Description Column") }}</label>
+                <select id="mapDesc" class="map-select"><option value="">{{ _("(none)") }}</option></select>
+                <span class="map-hint">{{ _("Optional description or details") }}</span>
+            </div>
+            <div class="mapping-section">
+                <label class="map-label">{{ _("External ID Column") }}</label>
+                <select id="mapRef" class="map-select"><option value="">{{ _("(none)") }}</option></select>
+                <span class="map-hint">{{ _("Optional unique identifier for cross-referencing") }}</span>
+            </div>
+            {% if level in ('critical_capability', 'business_process') %}
+            <div class="mapping-section">
+                <label class="map-label" for="mapDummy">{{ _("Dummy Column") }}</label>
+                <select id="mapDummy" class="map-select"><option value="">{{ _("(none)") }}</option></select>
+                <span class="map-hint">{{ _("Optional: rows marked yes / x / true stand for elements not modelled yet (dummies)") }}</span>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Hierarchy strategy -->
+        <div class="mapping-section">
+            <label class="map-label">{{ _("Hierarchy Strategy") }}</label>
+            <div class="strategy-cards" id="strategyCards">
+                {% for key, desc in hierarchy_strategies.items() %}
+                <div class="strategy-card {{ 'active' if key == 'flat' }}" data-strategy="{{ key }}" data-on-click='[["call","selectStrategy",[{{ (((key)|string))|tojson }}],0]]'>
+                    <div class="strat-name">{{ key | replace('_', ' ') | title }}</div>
+                    <div class="strat-desc">{{ desc }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Strategy-specific options -->
+        <div class="mapping-section hidden" id="optIndent">
+            <label class="map-label">{{ _("Level/Depth Column") }}</label>
+            <select id="mapLevel" class="map-select"></select>
+            <span class="map-hint">{{ _("Column with numeric depth (1 = root, 2 = child, 3 = grandchild)") }}</span>
+        </div>
+        <div class="mapping-section hidden" id="optParentName">
+            <label class="map-label">{{ _("Parent Name Column") }}</label>
+            <select id="mapParentName" class="map-select"></select>
+            <span class="map-hint">{{ _("Column containing the parent's name") }}</span>
+        </div>
+        <div class="mapping-section hidden" id="optParentId">
+            <label class="map-label">{{ _("Parent ID Column") }}</label>
+            <select id="mapParentId" class="map-select"></select>
+            <span class="map-hint">{{ _("Column referencing the parent's external ID") }}</span>
+        </div>
+        <div class="mapping-section hidden" id="optMultiCol">
+            <label class="map-label">{{ _("Level Columns (deepest hierarchy first is leftmost)") }}</label>
+            <div id="multiColSelectors"></div>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","addLevelColumn",[],0]]'>{{ _("+ Add Level Column") }}</button>
+        </div>
+
+        <!-- Duplicate strategy -->
+        <div class="mapping-section">
+            <label class="map-label">{{ _("Duplicate Handling") }}</label>
+            <div class="dup-options">
+                <label class="dup-option"><input type="radio" name="dupStrategy" value="skip" checked> <strong>{{ _("Skip") }}</strong> {{ _("— ignore rows that match existing items") }}</label>
+                <label class="dup-option"><input type="radio" name="dupStrategy" value="update"> <strong>{{ _("Update") }}</strong> {{ _("— overwrite existing items with new data") }}</label>
+            </div>
+        </div>
+
+        <div class="wz-actions">
+            <button class="btn btn-ghost" data-on-click='[["call","goStep",[1],0]]'>{{ _("← Back") }}</button>
+            <button class="btn btn-primary" data-on-click='[["call","runPreview",[],0]]'>{{ _("Preview Import →") }}</button>
+        </div>
+    </div>
+
+    <!-- ── STEP 3: Preview ── -->
+    <div class="wz-panel hidden" id="step3">
+        <h2>{{ _("Import Preview") }}</h2>
+        <div class="preview-stats" id="previewStats"></div>
+        <div class="preview-tree" id="previewTree"></div>
+        <div class="wz-actions">
+            <button class="btn btn-ghost" data-on-click='[["call","goStep",[2],0]]'>{{ _("← Back to Mapping") }}</button>
+            <button class="btn btn-primary" id="btnExecute" data-on-click='[["call","executeImport",[],0]]'>{{ _("Execute Import") }}</button>
+        </div>
+    </div>
+
+    <!-- ── STEP 4: Result ── -->
+    <div class="wz-panel hidden" id="step4">
+        <h2>{{ _("Import Complete") }}</h2>
+        <div id="resultContent"></div>
+        <div class="wz-actions">
+            <a href="/projects/{{ project.id }}/nodes/{{ level }}" class="btn btn-primary">{{ _("View %(level_label)s", level_label=level_label) }}</a>
+            <button class="btn btn-ghost" data-on-click='[["call","resetWizard",[],0]]'>{{ _("Import Another File") }}</button>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ -->
+<!-- IMPORT HISTORY                              -->
+<!-- ═══════════════════════════════════════════ -->
+{% if batches %}
+<div class="import-history">
+    <h2 class="section-title">{{ _("Import History") }}</h2>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>{{ _("File") }}</th>
+                <th>{{ _("Sheet") }}</th>
+                <th>{{ _("Imported") }}</th>
+                <th>{{ _("Skipped") }}</th>
+                <th>{{ _("Date") }}</th>
+                <th>{{ _("Status") }}</th>
+                <th>{{ _("Actions") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for b in batches %}
+            <tr class="{{ 'row-inactive' if b.status == 'rolled_back' }}">
+                <td>{{ b.id }}</td>
+                <td><strong>{{ b.filename }}</strong></td>
+                <td>{{ b.sheet_name or '—' }}</td>
+                <td>{{ b.imported_count }}</td>
+                <td>{{ b.skipped_count }}</td>
+                <td>{{ b.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                <td>
+                    {% if b.status == 'rolled_back' %}
+                    <span class="audit-action-badge action-deleted">{{ _("rolled back") }}</span>
+                    {% else %}
+                    <span class="audit-action-badge action-created">{{ _("completed") }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if b.status == 'completed' %}
+                    <form method="POST" action="/projects/{{ project.id }}/import/{{ level }}/rollback/{{ b.id }}"
+                          data-on-submit='[["confirm",{{ ("This will delete all " ~ ((b.imported_count)|string) ~ " items created by this import. Continue?")|tojson }}]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn btn-small btn-danger">{{ _("Rollback") }}</button>
+                    </form>
+                    {% else %}
+                    <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<!-- ═══════════════════════════════════════════ -->
+<!-- JAVASCRIPT                                  -->
+<!-- ═══════════════════════════════════════════ -->
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Please select a Name Column": _("Please select a Name Column")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID = {{ project.id }};
+const LEVEL = "{{ level }}";
+let fileData = null;  // inspection result
+let currentSheet = null;
+
+function goStep(n) {
+    document.querySelectorAll('.wz-panel').forEach(p => p.classList.add('hidden'));
+    document.getElementById('step' + n).classList.remove('hidden');
+    document.querySelectorAll('.wz-step').forEach((s, i) => {
+        s.classList.toggle('active', i < n);
+        s.classList.toggle('current', i === n - 1);
+    });
+}
+
+// ── Upload ──
+function handleUpload(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    const prog = document.getElementById('uploadProgress');
+    prog.classList.remove('hidden');
+    document.getElementById('uploadStatus').textContent = 'Uploading ' + file.name + '...';
+    document.getElementById('progressFill').style.width = '30%';
+
+    const fd = new FormData();
+    fd.append('file', file);
+
+    apiFetch(`/projects/${PROJECT_ID}/import/${LEVEL}/upload`, { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('progressFill').style.width = '100%';
+            if (data.error) {
+                document.getElementById('uploadStatus').textContent = 'Error: ' + data.error;
+                return;
+            }
+            fileData = data;
+            document.getElementById('uploadStatus').textContent =
+                `✓ ${file.name} — ${data.sheet_names.length} sheet(s) found`;
+            setTimeout(() => setupMapping(), 500);
+        })
+        .catch(e => {
+            document.getElementById('uploadStatus').textContent = 'Upload failed: ' + e;
+        });
+}
+
+// ── Mapping setup ──
+function setupMapping() {
+    const sel = document.getElementById('sheetSelect');
+    sel.innerHTML = '';
+    fileData.sheet_names.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = `${name} (${fileData.sheets[name].total_rows} rows, ${fileData.sheets[name].columns.length} cols)`;
+        sel.appendChild(opt);
+    });
+    selectSheet(fileData.sheet_names[0]);
+    goStep(2);
+}
+
+function selectSheet(name) {
+    if (!fileData) return;
+    currentSheet = name;
+    const sheet = fileData.sheets[name];
+    const cols = sheet.columns;
+
+    // Populate column selectors
+    ['mapName', 'mapDesc', 'mapRef', 'mapLevel', 'mapParentName', 'mapParentId', 'mapDummy'].forEach(id => {
+        const s = document.getElementById(id);
+        if (!s) return;
+        const hasNone = id !== 'mapName';
+        s.innerHTML = hasNone ? '<option value="">(none)</option>' : '';
+        cols.forEach(c => {
+            const o = document.createElement('option');
+            o.value = c; o.textContent = c;
+            s.appendChild(o);
+        });
+    });
+    // Auto-select first col for name
+    if (cols.length > 0) document.getElementById('mapName').value = cols[0];
+    if (cols.length > 1) document.getElementById('mapDesc').value = cols[1];
+
+    // Preview table
+    renderPreviewTable(cols, sheet.sample_rows);
+}
+
+function renderPreviewTable(cols, rows) {
+    let html = '<thead><tr>';
+    cols.forEach(c => html += `<th>${c}</th>`);
+    html += '</tr></thead><tbody>';
+    rows.forEach(r => {
+        html += '<tr>';
+        r.forEach(v => html += `<td>${v || '<span class="text-muted">—</span>'}</td>`);
+        html += '</tr>';
+    });
+    html += '</tbody>';
+    document.getElementById('previewTable').innerHTML = html;
+}
+
+// ── Strategy ──
+function selectStrategy(key) {
+    document.querySelectorAll('.strategy-card').forEach(c => c.classList.remove('active'));
+    document.querySelector(`[data-strategy="${key}"]`).classList.add('active');
+
+    ['optIndent', 'optParentName', 'optParentId', 'optMultiCol'].forEach(id =>
+        document.getElementById(id).classList.add('hidden'));
+
+    if (key === 'indent_column') document.getElementById('optIndent').classList.remove('hidden');
+    else if (key === 'parent_ref_name') document.getElementById('optParentName').classList.remove('hidden');
+    else if (key === 'parent_ref_id') document.getElementById('optParentId').classList.remove('hidden');
+    else if (key === 'multi_column') {
+        document.getElementById('optMultiCol').classList.remove('hidden');
+        if (document.getElementById('multiColSelectors').children.length === 0) {
+            addLevelColumn(); addLevelColumn();
+        }
+    }
+}
+
+function addLevelColumn() {
+    if (!fileData) return;
+    const container = document.getElementById('multiColSelectors');
+    const n = container.children.length;
+    const cols = fileData.sheets[currentSheet].columns;
+    const div = document.createElement('div');
+    div.className = 'multi-col-row';
+    div.innerHTML = `<span class="multi-col-label">Level ${n + 1}:</span>
+        <select class="map-select multi-col-sel">
+            ${cols.map(c => `<option value="${c}">${c}</option>`).join('')}
+        </select>
+        <button class="btn btn-ghost btn-small" data-on-click='[["up","parent",null,[["el",null,"remove"]]]]' aria-label="Remove">×</button>`;
+    container.appendChild(div);
+}
+
+// ── Build mapping config ──
+function buildMapping() {
+    const strategy = document.querySelector('.strategy-card.active').dataset.strategy;
+    const m = {
+        hierarchy_strategy: strategy,
+        name_column: document.getElementById('mapName').value,
+        description_column: document.getElementById('mapDesc').value,
+        external_ref_column: document.getElementById('mapRef').value,
+    };
+    const dummySel = document.getElementById('mapDummy');
+    if (dummySel && dummySel.value) m.dummy_column = dummySel.value;
+    if (strategy === 'indent_column') m.level_column = document.getElementById('mapLevel').value;
+    if (strategy === 'parent_ref_name') m.parent_name_column = document.getElementById('mapParentName').value;
+    if (strategy === 'parent_ref_id') m.parent_id_column = document.getElementById('mapParentId').value;
+    if (strategy === 'multi_column') {
+        m.level_columns = [...document.querySelectorAll('.multi-col-sel')].map(s => s.value);
+    }
+    return m;
+}
+
+// ── Preview ──
+function runPreview() {
+    if (!fileData) { goStep(1); return; }
+    const mapping = buildMapping();
+    if (!mapping.name_column && mapping.hierarchy_strategy !== 'multi_column') {
+        alert(_t('Please select a Name Column'));
+        return;
+    }
+    goStep(3);
+    document.getElementById('previewTree').innerHTML = '<div class="wz-loading">Generating preview...</div>';
+
+    apiFetch(`/projects/${PROJECT_ID}/import/${LEVEL}/preview`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            tmp_path: fileData.tmp_path,
+            sheet_name: currentSheet,
+            mapping: mapping,
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.error) {
+            document.getElementById('previewTree').innerHTML = `<div class="wz-error">${escHtml(String(data.error))}</div>`;
+            return;
+        }
+        document.getElementById('previewStats').innerHTML =
+            `<span><strong>${data.total_rows}</strong> rows in file</span>
+             <span><strong>${data.preview_nodes.length}</strong> items detected (showing up to 30)</span>
+             <span><strong>${data.existing_count}</strong> existing items in project</span>`;
+
+        let html = '<div class="preview-node-list">';
+        data.preview_nodes.forEach(n => {
+            const indent = n.depth * 24;
+            html += `<div class="preview-node" style="padding-left:${indent + 8}px">
+                <span class="pn-depth">${'│ '.repeat(n.depth)}${n.depth > 0 ? '├─ ' : ''}</span>
+                <span class="pn-name">${escHtml(n.name || '')}</span>
+                ${n.description ? `<span class="pn-desc">${escHtml(n.description)}</span>` : ''}
+            </div>`;
+        });
+        html += '</div>';
+        document.getElementById('previewTree').innerHTML = html;
+    })
+    .catch(e => {
+        document.getElementById('previewTree').innerHTML = `<div class="wz-error">Preview failed: ${escHtml(String(e))}</div>`;
+    });
+}
+
+// ── Execute ──
+function executeImport() {
+    if (!fileData) { goStep(1); return; }
+    const btn = document.getElementById('btnExecute');
+    btn.disabled = true;
+    btn.textContent = 'Importing...';
+
+    const dupStrategy = document.querySelector('input[name="dupStrategy"]:checked').value;
+
+    apiFetch(`/projects/${PROJECT_ID}/import/${LEVEL}/execute`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            tmp_path: fileData.tmp_path,
+            filename: fileData.filename,
+            sheet_name: currentSheet,
+            mapping: buildMapping(),
+            duplicate_strategy: dupStrategy,
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        goStep(4);
+        if (data.error) {
+            document.getElementById('resultContent').innerHTML =
+                `<div class="result-card result-error">
+                    <div class="result-icon">✗</div>
+                    <div class="result-msg">Import failed: ${escHtml(data.error)}</div>
+                </div>`;
+            return;
+        }
+        let html = `<div class="result-card result-success">
+            <div class="result-icon">✓</div>
+            <div class="result-msg">
+                <strong>${data.imported}</strong> items imported successfully<br>
+                <span class="text-muted">${data.skipped} duplicates skipped · Batch #${data.batch_id}</span>
+            </div>
+        </div>`;
+        if (data.errors && data.errors.length > 0) {
+            html += '<div class="result-errors"><strong>Warnings:</strong><ul>';
+            data.errors.forEach(e => html += `<li>${e}</li>`);
+            html += '</ul></div>';
+        }
+        document.getElementById('resultContent').innerHTML = html;
+    })
+    .catch(e => {
+        goStep(4);
+        document.getElementById('resultContent').innerHTML =
+            `<div class="result-card result-error"><div class="result-icon">✗</div>
+             <div class="result-msg">Import failed: ${e}</div></div>`;
+    });
+}
+
+function resetWizard() {
+    fileData = null;
+    currentSheet = null;
+    document.getElementById('fileInput').value = '';
+    document.getElementById('uploadProgress').classList.add('hidden');
+    goStep(1);
+}
+</script>
+{% endblock %}

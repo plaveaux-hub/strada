@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "semantic/_proposal_stage.html" import stage_label with context %}
+{% block title %}{{ _("Proposals to the DOM model") }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ _("Proposals to the DOM model") }}</h1>
+    <p class="page-subtitle">{{ _("Nobody here changes the DOM reference relations: semantic engineers, analysts and admins propose changes with their evidence; the author of the model decides them in an OWL release. Loaded OWL: %(v)s", v=owl_version or '—') }}</p>
+  </div>
+</div>
+
+<div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:1rem;">
+  <form method="post" action="/admin/reference-proposals/export">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-secondary" type="submit">{{ _("Export the open proposals (CSV for the author)") }}</button>
+  </form>
+  <form method="post" action="/admin/reference-proposals/pool-pack">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-secondary" type="submit">{{ _("Download the pool pack to review") }}</button>
+  </form>
+  <form method="post" action="/admin/reference-proposals/pool-pack">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="mark" value="1">
+    <button class="btn btn-primary" type="submit">{{ _("Reviewed: mark as pooled and download") }}</button>
+  </form>
+</div>
+<p style="font-size:0.78rem;color:var(--text-muted);margin-top:-0.4rem;">{{ _("The pool pack carries only DOM ids, the relation, the change, the reason written for the pool and the number of projects — never excerpts, signal texts, project, organisation or person names. A proposal without a reason for the pool is left out.") }}</p>
+
+<div class="card" style="padding:1rem;max-width:none;">
+  <h2 style="font-size:0.95rem;margin:0 0 0.5rem;">{{ _("Proposals") }} ({{ rows | length }})</h2>
+  <table class="data-table" style="width:100%;font-size:0.8rem;">
+    <thead><tr><th>{{ _("Change") }}</th><th>{{ _("DCs") }}</th><th>{{ _("Reason") }}</th><th>{{ _("Project") }}</th><th>{{ _("Projects saying the same") }}</th><th>{{ _("Status") }}</th><th>{{ _("Author's decision") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.change }}</td>
+      <td>{{ r.source_label }}{% if r.target_label %} → {{ r.target_label }}{% endif %}</td>
+      <td>{{ r.reason }}{% if r.pool_reason %}<br><span style="color:var(--text-muted);">{{ _("For the pool") }}: {{ r.pool_reason }}</span>{% endif %}</td>
+      <td>{{ projects.get(r.project_id, '—') }}<br><span style="color:var(--text-muted);">{{ r.proposer or '' }} · {{ r.created_at }}</span></td>
+      <td>{{ r.projects }}{% if r.contest %}<br><span style="color:var(--danger);">{{ ngettext("%(num)s project contests", "%(num)s projects contest", r.contest) }}</span>{% for c in r.contests %}<br><span style="color:var(--text-muted);">« {{ c }} »</span>{% endfor %}{% endif %}</td>
+      <td>{{ stage_label(r.stage) }}{% if r.owl_version_closed %}<br><span style="color:var(--text-muted);">{{ _("in OWL %(v)s", v=r.owl_version_closed) }}</span>{% endif %}</td>
+      <td>{% if r.status in ('proposed', 'sent', 'pooled') %}
+        <form method="post" action="/admin/reference-proposals/{{ r.id }}/decision" style="display:flex;gap:0.3rem;flex-wrap:wrap;">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+          <input type="text" name="note" placeholder="{{ _('Note (OWL release…)') }}" style="width:9rem;">
+          <button class="btn btn-sm" name="decision" value="accepted" type="submit" {% if not r.ready %}disabled title="{{ _('A CDO of the project has not validated it yet.') }}"{% endif %}>{{ _("Accepted") }}</button>
+          <button class="btn btn-sm btn-ghost" name="decision" value="declined" type="submit">{{ _("Declined") }}</button>
+        </form>
+        {% else %}{{ r.decision_note or '' }}{% endif %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" style="color:var(--text-muted);">{{ _("No proposal yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card" style="padding:1rem;max-width:none;margin-top:1rem;">
+  <h2 style="font-size:0.95rem;margin:0 0 0.5rem;">{{ _("Field evidence from the projects") }}</h2>
+  <p style="font-size:0.78rem;color:var(--text-muted);margin:0 0 0.5rem;">{{ _("Reference relations removed, and relations added, in at least %(n)s projects of this installation. Nothing is proposed automatically: a semantic engineer turns it into a proposal, or not.", n=evidence.min_projects) }}</p>
+  {% for title, items in ((_("Removed from the reference in several projects"), evidence.removed), (_("Added in several projects"), evidence.added)) %}
+  <h3 style="font-size:0.85rem;margin:0.6rem 0 0.3rem;">{{ title }}</h3>
+  <table class="data-table" style="width:100%;font-size:0.8rem;">
+    <thead><tr><th>{{ _("Relation") }}</th><th>{{ _("Projects") }}</th><th>{{ _("Their reasons") }}</th></tr></thead>
+    <tbody>{% for e in items %}<tr><td>{{ e.source_label }} — {{ e.type }} → {{ e.target_label }}</td><td>{{ e.projects }}</td><td>{{ e.reasons | join(' · ') }}</td></tr>{% else %}<tr><td colspan="3" style="color:var(--text-muted);">—</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endfor %}
+</div>
+{% endblock %}

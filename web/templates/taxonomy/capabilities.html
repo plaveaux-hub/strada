@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Data Capabilities — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ _("Data Capabilities") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ _("Data Capabilities Settings") }}</h1>
+    <p class="page-subtitle">{{ _("Activate capabilities to include them in the BP → DC matrix. Use the") }} <strong>?</strong> {{ _("button to view the full DOM card.") }}</p>
+</div>
+
+<div style="overflow-x:auto;">
+<table class="data-table cap-table" id="cap-table">
+    <thead>
+        <tr>
+            <th class="cap-th-l0">L0</th>
+            <th class="cap-th-l1">L1</th>
+            <th class="cap-th-l2">L2</th>
+            <th class="cap-th-def">{{ _("Definition") }}</th>
+            <th class="cap-th-btn" style="width:36px;"></th>
+            <th class="cap-th-chk">{{ _("Check") }}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% set ns = namespace(cur_macro='', cur_l1='') %}
+        {% for row in table_rows %}
+
+        {% if row.type == 'L1' %}
+        {# ── L0 macro row (only first L1 per macro) ── #}
+        {% if row.macro != ns.cur_macro %}
+        {% set ns.cur_macro = row.macro %}
+        <tr class="cap-row-l0" data-macro="{{ row.macro_id }}">
+            <td class="cap-cell-l0">
+                <span class="cap-l0-name">{{ row.macro }}</span>
+            </td>
+            <td></td>
+            <td></td>
+            <td class="cell-muted">{{ row.definition|truncate(60) if row.definition else '' }}</td>
+            <td class="text-center">
+                <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["call","openDomInfo",[{{ (((row.macro_id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('View macro-process details') }}" aria-label="Info {{ row.macro }}">?</button>
+            </td>
+            <td class="text-center">
+                <input type="checkbox" class="cap-check cap-check-l0"
+                       data-macro="{{ row.macro_id }}"
+                       data-on-change='[["call","onCapL0Change",[{"$":"el"}],0]]'
+                       title="Activate/deactivate entire {{ row.macro }}">
+            </td>
+        </tr>
+        {% endif %}
+
+        {# ── L1 row ── #}
+        <tr class="cap-row-l1" data-l1="{{ row.l1_id }}" data-macro="{{ row.macro_id }}">
+            <td></td>
+            <td class="cap-cell-l1">
+                <div class="flex gap-sm" style="align-items:center;">
+                    {% if row.l3_count > 0 %}
+                    <button class="mx-hdr-btn mx-hdr-toggle cap-l1-toggle"
+                            data-l1="{{ row.l1_id }}"
+                            data-on-click='[["call","toggleCapL1",[{"$":"el"}],0]]' title="{{ _('Show/hide L2 sub-capabilities') }}" aria-label="{{ _('Toggle L2') }}">+</button>
+                    {% endif %}
+                    <span>{{ row.l1_name }}</span>
+                </div>
+            </td>
+            <td></td>
+            <td class="cell-muted">{{ row.definition|truncate(80) if row.definition else '' }}</td>
+            <td class="text-center">
+                <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["call","openDomInfo",[{{ (((row.node_id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('View details') }}" aria-label="{{ _('Info') }}">?</button>
+            </td>
+            <td class="text-center">
+                <input type="checkbox" class="cap-check cap-check-l1"
+                       data-node-id="{{ row.node_id }}"
+                       data-l1="{{ row.l1_id }}"
+                       data-macro="{{ row.macro_id }}"
+                       {{ 'checked' if row.active else '' }}
+                       data-on-change='[["call","onCapL1Change",[{"$":"el"}],0]]'
+                       title="Activate {{ row.l1_name }}">
+            </td>
+        </tr>
+
+        {% else %}
+        {# ── L2 row (hidden by default, shown on +) ── #}
+        <tr class="cap-row-l2 hidden" data-l2="{{ row.l2_id }}" data-l1="{{ row.l1_id }}" data-macro="{{ row.macro_id }}">
+            <td></td>
+            <td></td>
+            <td class="cap-cell-l2">{{ row.l2_name }}</td>
+            <td class="cell-muted" style="font-size:0.78rem;">{{ row.definition|truncate(100) if row.definition else '' }}</td>
+            <td class="text-center">
+                <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["call","openDomInfo",[{{ (((row.node_id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('View details') }}" aria-label="{{ _('Info') }}">?</button>
+            </td>
+            <td class="text-center">
+                <input type="checkbox" class="cap-check cap-check-l2"
+                       data-node-id="{{ row.node_id }}"
+                       data-l2="{{ row.l2_id }}"
+                       data-l1="{{ row.l1_id }}"
+                       data-macro="{{ row.macro_id }}"
+                       {{ 'checked' if row.active else '' }}
+                       data-on-change='[["call","onCapL2Change",[{"$":"el"}],0]]'
+                       title="Activate {{ row.l2_name }}">
+            </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Save failed": _("Save failed"), "Network error": _("Network error")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+/* ═══ Collapsible L2 rows ═══ */
+function toggleCapL1(btn) {
+    const l1Id = btn.dataset.l1;
+    const expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+    document.querySelectorAll('.cap-row-l2[data-l1="' + l1Id + '"]').forEach(tr => {
+        tr.classList.toggle('hidden', !expanding);
+    });
+}
+
+/* ═══ Checkbox cascade ═══ */
+
+// L0 (macro) → check/uncheck all L1 + L2 of this macro
+function onCapL0Change(cb) {
+    const macroId = cb.dataset.macro;
+    const checked = cb.checked;
+    document.querySelectorAll('.cap-check-l1[data-macro="' + macroId + '"]').forEach(c => {
+        if (c.checked !== checked) {
+            c.checked = checked;
+            persistToggle(c.dataset.nodeId, checked);
+        }
+    });
+    document.querySelectorAll('.cap-check-l2[data-macro="' + macroId + '"]').forEach(c => {
+        if (c.checked !== checked) {
+            c.checked = checked;
+            persistToggle(c.dataset.nodeId, checked);
+        }
+    });
+}
+
+// L1 → uncheck: uncheck all its L2 children; check: auto-check parent L0
+function onCapL1Change(cb) {
+    const l1Id = cb.dataset.l1;
+    const macroId = cb.dataset.macro;
+    const checked = cb.checked;
+    persistToggle(cb.dataset.nodeId, checked);
+
+    if (!checked) {
+        // Uncheck all L2 children
+        document.querySelectorAll('.cap-check-l2[data-l1="' + l1Id + '"]').forEach(c => {
+            if (c.checked) {
+                c.checked = false;
+                persistToggle(c.dataset.nodeId, false);
+            }
+        });
+    }
+    syncCapL0(macroId);
+}
+
+// L2 → check: auto-check parent L1 + L0
+function onCapL2Change(cb) {
+    const l1Id = cb.dataset.l1;
+    const macroId = cb.dataset.macro;
+    const checked = cb.checked;
+    persistToggle(cb.dataset.nodeId, checked);
+
+    if (checked) {
+        const l1cb = document.querySelector('.cap-check-l1[data-l1="' + l1Id + '"]');
+        if (l1cb && !l1cb.checked) {
+            l1cb.checked = true;
+            persistToggle(l1cb.dataset.nodeId, true);
+        }
+    } else {
+        // If all L2 siblings unchecked, uncheck parent L1
+        const siblings = document.querySelectorAll('.cap-check-l2[data-l1="' + l1Id + '"]');
+        const anyChecked = [...siblings].some(c => c.checked);
+        if (!anyChecked) {
+            const l1cb = document.querySelector('.cap-check-l1[data-l1="' + l1Id + '"]');
+            if (l1cb && l1cb.checked) {
+                l1cb.checked = false;
+                persistToggle(l1cb.dataset.nodeId, false);
+            }
+        }
+    }
+    syncCapL0(macroId);
+}
+
+function syncCapL0(macroId) {
+    const l1cbs = document.querySelectorAll('.cap-check-l1[data-macro="' + macroId + '"]');
+    const anyChecked = [...l1cbs].some(c => c.checked);
+    const l0cb = document.querySelector('.cap-check-l0[data-macro="' + macroId + '"]');
+    if (l0cb) l0cb.checked = anyChecked;
+}
+
+/* ═══ Persist changes immediately via AJAX ═══ */
+function persistToggle(nodeId, active) {
+    apiFetch('/projects/{{ project.id }}/capabilities/ajax-toggle', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({node_id: nodeId, active: active})
+    }).then(r => {
+        if (r.ok) {
+            showToast((active ? 'Activated' : 'Deactivated'), active ? 'success' : 'info', 1500);
+        } else {
+            showToast(_t('Save failed'), 'error');
+        }
+    }).catch(() => showToast(_t('Network error'), 'error'));
+}
+
+/* ═══ Init: sync L0 checkboxes on load ═══ */
+(function() {
+    const macros = new Set();
+    document.querySelectorAll('.cap-check-l1[data-macro]').forEach(c => macros.add(c.dataset.macro));
+    macros.forEach(m => syncCapL0(m));
+})();
+</script>
+{% endblock %}

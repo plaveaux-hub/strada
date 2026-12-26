@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STRADA Training — Admin Guide</title>
+<link href="/static/vendor/inter/inter.css" rel="stylesheet">
+<style>
+:root {
+  --accent: #4f8cff;
+  --bg: #0c0d12; --surface: #14161e; --surface-2: #1a1d28;
+  --border: #282d3e; --text: #e4e6ed; --text-muted: #8b90a0; --text-faint: #6e7390;
+  --radius: 12px; --persona-color: #4f8cff;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+.topbar {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0.75rem 2rem; border-bottom:1px solid var(--border);
+  background:var(--surface); position:sticky; top:0; z-index:10;
+}
+.back { color:var(--text-muted); text-decoration:none; font-size:0.82rem; display:flex; align-items:center; gap:0.35rem; }
+.back:hover { color:var(--text); }
+.topbar-title { font-size:0.85rem; font-weight:600; color:var(--text-muted); }
+.persona-pill {
+  background:rgba(79,140,255,.15); color:var(--persona-color);
+  border:1px solid rgba(79,140,255,.25); border-radius:20px;
+  font-size:0.75rem; font-weight:700; padding:0.25rem 0.75rem;
+  text-transform:uppercase; letter-spacing:0.05em;
+}
+.hero {
+  padding:3rem 2rem 2rem; max-width:800px; margin:0 auto;
+  border-bottom:1px solid var(--border);
+}
+.hero-label { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--persona-color); margin-bottom:0.5rem; }
+.hero h1 { font-size:1.8rem; font-weight:800; letter-spacing:-0.02em; margin-bottom:0.5rem; }
+.hero-meta { font-size:0.85rem; color:var(--text-muted); display:flex; gap:1.5rem; flex-wrap:wrap; margin-bottom:1rem; }
+.hero-meta span { display:flex; align-items:center; gap:0.35rem; }
+.hero-desc { font-size:0.92rem; color:var(--text-muted); line-height:1.65; max-width:640px; }
+.content { max-width:800px; margin:0 auto; padding:2rem; }
+.step {
+  display:flex; gap:1.25rem; margin-bottom:2rem;
+  padding-bottom:2rem; border-bottom:1px solid var(--border);
+}
+.step:last-child { border-bottom:none; }
+.step-num {
+  width:36px; height:36px; border-radius:50%; flex-shrink:0;
+  background:rgba(79,140,255,.15); border:1.5px solid rgba(79,140,255,.35);
+  display:flex; align-items:center; justify-content:center;
+  font-size:0.82rem; font-weight:800; color:var(--persona-color);
+}
+.step-body { flex:1; min-width:0; }
+.step-title { font-size:1rem; font-weight:700; margin-bottom:0.4rem; }
+.step-desc { font-size:0.87rem; color:var(--text-muted); line-height:1.6; margin-bottom:0.6rem; }
+.step-path {
+  display:inline-flex; align-items:center; gap:0.3rem;
+  background:var(--surface-2); border:1px solid var(--border);
+  border-radius:6px; padding:0.3rem 0.7rem;
+  font-size:0.78rem; font-family:monospace; color:var(--text-muted);
+}
+.step-note {
+  margin-top:0.6rem; padding:0.6rem 0.85rem;
+  background:rgba(79,140,255,.06); border-left:2px solid var(--persona-color);
+  border-radius:0 6px 6px 0; font-size:0.82rem; color:var(--text-muted); line-height:1.5;
+}
+.step-note strong { color:var(--text); }
+.step-actions {
+  margin-top:0.75rem; display:flex; flex-wrap:wrap; gap:0.5rem;
+}
+.action-tag {
+  background:var(--surface-2); border:1px solid var(--border);
+  border-radius:5px; padding:0.2rem 0.6rem;
+  font-size:0.75rem; color:var(--text-muted);
+}
+.action-tag.do { border-color:rgba(52,211,153,.3); color:#34d399; background:rgba(52,211,153,.06); }
+.action-tag.see { border-color:rgba(79,140,255,.3); color:#4f8cff; background:rgba(79,140,255,.06); }
+.action-tag.warn { border-color:rgba(239,68,68,.3); color:#ef4444; background:rgba(239,68,68,.06); }
+.section-header { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-faint); margin:2rem 0 1.25rem; padding-top:0.5rem; border-top:1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/training" class="back">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 2L4 7l5 5"/></svg>
+    {{ _("All guides") }}
+  </a>
+  <span class="topbar-title">STRADA Training</span>
+  <span class="persona-pill">STRADA Admin</span>
+</div>
+
+<div class="hero">
+  <div class="hero-label">{{ _("Persona — STRADA Administrator") }}</div>
+  <h1>{{ _("Alex Strada") }}</h1>
+  <div class="hero-meta">
+    <span>
+      <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="2" width="10" height="10" rx="2"/><path d="M5 7h4M7 5v4"/></svg>
+      {{ _("Login:") }} <strong style="color:var(--persona-color);font-family:monospace">{{ _("admin.strada / Training2026!") }}</strong>
+    </span>
+    <span>
+      <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="5"/><path d="M7 4v3l2 2"/></svg>
+      {{ _("~30 min") }}
+    </span>
+    <span>{{ _("8 steps") }}</span>
+  </div>
+  <p class="hero-desc">{{ _("You are Alex, the STRADA platform administrator. Your role is to configure the application, manage users and global settings, ensure the DOM taxonomy is loaded, and monitor the AI pipeline. You are responsible for the technical health of STRADA — not for project-level analytical decisions.") }}</p>
+</div>
+
+<div class="content">
+
+  <div class="section-header">{{ _("Platform setup") }}</div>
+
+  <div class="step">
+    <div class="step-num">1</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Explore the Admin Settings panel") }}</div>
+      <div class="step-desc">Log in as <code>admin.strada</code>, then navigate to <strong>{{ _("Settings → Admin") }}</strong>{{ _(". This panel is only visible to STRADA administrators. Explore General (figures, storage paths), Administration (AI backend and model, local AI tuning, search index) and Database (health of the database).") }}</div>
+      <div class="step-path">{{ _("Settings → Admin → General") }}</div>
+      <div class="step-note"><strong>{{ _("Key action:") }}</strong> {{ _("Check which AI backend is active. With Anthropic, a key is needed and a model is chosen; with Ollama, the documents stay on your machine and no key is needed. Without a working backend, the AI features stay idle.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Observe") }}</span>
+        <span class="action-tag do">{{ _("Set API key if missing") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">2</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Check DOM Taxonomy status") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>DOM Taxonomy</strong> {{ _("in the top navigation. Verify that the 4 macro-processes (GOVERN, MANAGE, BUILD, RUN) are loaded with their L2 and L3 capabilities. This taxonomy is the backbone of all STRADA analysis — without it, no project can activate Data Capabilities.") }}</div>
+      <div class="step-path">{{ _("Top nav → DOM Taxonomy") }}</div>
+      <div class="step-note"><strong>{{ _("Expected:") }}</strong> {{ _("14 L2 capabilities and 84 L3 sub-capabilities visible. If the tree is empty, the OWL taxonomy file has not been imported. See the admin import function in Settings.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Read the taxonomy tree") }}</span>
+        <span class="action-tag see">{{ _("Click a DC to see its 15 sections") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">3</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Review user accounts") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Settings → Users") }}</strong>{{ _(". You should see the 5 training accounts. Review their roles and status. As STRADA admin, you can create, deactivate, or promote any user.") }}</div>
+      <div class="step-path">{{ _("Settings → Users") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Verify 5 training users exist") }}</span>
+        <span class="action-tag do">{{ _("Optionally change a theme or display name") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("Application health") }}</div>
+
+  <div class="step">
+    <div class="step-num">4</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Check the API usage widget") }}</div>
+      <div class="step-desc">{{ _("Look at the top navigation bar. The small widget showing") }} <em>{{ _("rpm / req / tok↑") }}</em> {{ _("is the live Anthropic API usage monitor, refreshed every 10 seconds. As admin, you also see the reset button (↺) to clear the counter.") }}</div>
+      <div class="step-path">{{ _("Topbar → API usage widget (top right)") }}</div>
+      <div class="step-note"><strong>{{ _("Purpose:") }}</strong> {{ _("Lets you monitor AI consumption in real time and detect runaway corpus runs or stuck analysis jobs. The counter is project-wide — all users share it.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Read rpm / req / tok values") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">5</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Inspect the Audit Log") }}</div>
+      <div class="step-desc">{{ _("Navigate to the training project and open") }} <strong>{{ _("Settings → Audit Log") }}</strong>{{ _(". Every mutation in STRADA is logged here — user logins, signal validations, matrix score changes, member additions. Review the entries created by the seed script.") }}</div>
+      <div class="step-path">{{ _("Project → Settings → Audit Log") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Filter by actor or action type") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("Project administration") }}</div>
+
+  <div class="step">
+    <div class="step-num">6</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Open the training project dashboard") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Projects") }}</strong> {{ _("and open") }} <em>{{ _("Datacom Group — Data Transformation") }}</em>{{ _(". As STRADA admin, you have full access to all projects regardless of project-level membership. Explore the dashboard summary: activated DCs, signal count, SDRI score.") }}</div>
+      <div class="step-path">{{ _("Projects → Datacom Group") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Dashboard KPI ribbon") }}</span>
+        <span class="action-tag see">{{ _("Active DC list") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">7</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Review project members and roles") }}</div>
+      <div class="step-desc">{{ _("Inside the project, navigate to") }} <strong>{{ _("Settings → Members") }}</strong>{{ _(". Verify that the 5 training users are members with the right roles: two admins, an analyst, a semantic engineer and a reader. Open the form that adds a member, then cancel.") }}</div>
+      <div class="step-path">{{ _("Project → Settings → Members") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Review role assignments") }}</span>
+        <span class="action-tag do">{{ _("Explore add-member form (do not save)") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">8</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Explore the Signal Quality Dashboard") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Project Settings → Signal Quality") }}</strong>{{ _(". This AI-06 dashboard shows precision, recall and F1 metrics for the AI detection pipeline, broken down by DC, document type and PPSD dimension. It lets you calibrate the pipeline over time.") }}</div>
+      <div class="step-path">{{ _("Project → Settings → Signal Quality") }}</div>
+      <div class="step-note"><strong>{{ _("Note:") }}</strong> {{ _("Metrics require at least one completed corpus run with validated and rejected signals. The training seed provides 5 validated signals — enough to see initial metrics.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Precision / Recall / F1 tab") }}</span>
+        <span class="action-tag see">{{ _("Breakdown by DC and PPSD") }}</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

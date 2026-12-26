@@ -1,0 +1,1289 @@
+{% extends "base.html" %}
+{% block title %}{{ dom_node.label_en if dom_node else dc_anchor_id }} — DC Detail{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.3rem;">
+      <a href="/projects/{{ project.id }}/dc-dashboard" style="color:inherit;">{{ _("DC Dashboard") }}</a>
+      <span style="margin:0 0.4rem;">›</span>
+      <span>{{ dc_anchor_id }}</span>
+      <span style="margin:0 0.4rem;">·</span>
+      <a href="/projects/{{ project.id }}/structure/dc-bp?q={{ dc_anchor_id | urlencode }}" style="color:inherit;">{{ _("Business processes relying on it") }}</a>
+      <span style="margin:0 0.4rem;">·</span>
+      <a href="/projects/{{ project.id }}/readiness/dc/{{ dc_anchor_id }}" style="color:inherit;">{{ _("Readiness") }}</a>
+    </div>
+    <h1 class="page-title">{{ dom_node.label_en if dom_node else dc_anchor_id }}</h1>
+    {% if dom_node and dom_node.definition_en %}
+    <p class="page-subtitle" style="max-width:600px;">
+      {{ dom_node.definition_en[:200] }}{% if dom_node.definition_en|length > 200 %}…{% endif %}
+    </p>
+    {% endif %}
+  </div>
+  {% if is_writer is defined and is_writer %}
+  <div style="display:flex;gap:0.5rem;align-items:flex-start;flex-shrink:0;">
+    <a href="/projects/{{ project.id }}/documents/signal-dashboard?dc_anchor_id={{ dc_anchor_id }}"
+       class="btn btn-secondary btn-sm" style="font-size:0.78rem;"
+       title="{{ _('Add a signal on this DC') }}">
+      {{ _("📡 Add signal") }}
+    </a>
+    <button class="ai-btn" id="ppsd-scan-btn"
+            data-on-click='[["call","launchPPSDScan",[],0]]'
+            title="{{ _('Scan all project documents for PPSD signals on this DC') }}">
+        <svg width="14" height="14" viewBox="0 0 100 80" style="color:var(--strada-accent);display:block;flex-shrink:0">
+            <use href="#strada-logo"/>
+        </svg>
+        {{ _("Scan for PPSD signals") }}
+    </button>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["dc_anchor",{{ (dc_anchor_id)|string|tojson }},{{ ("DC: " ~ ((dom_node.label_en if dom_node else dc_anchor_id)|string))|tojson }}],0]]'
+            title="{{ _('Annotations for this DC') }}" style="font-size:0.78rem;">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+      {{ _("Annotate") }}
+      <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+  </div>
+  {% endif %}
+</div>
+
+{% if is_writer is defined and is_writer %}
+{% set do_state = state.do_cycle.state if state.do_cycle else 'not_started' %}
+{% set guide_map = {
+    'not_started':            ('🎯', _('Initialise PPSD baseline'), _('To initialise this DC: (1) upload reference documents in the Document Library, (2) run a Corpus Run on the baseline CollectionRun, (3) detected strong signals will appear in green — validate them with "Update now" to write the 4 PPSD indicators and start the DO Cycle.')),
+    'impact_assessed':        ('📊', 'Complete the impact analysis', 'Impact is assessed. Now document observed signals and complete scoring in the matrices.'),
+    'analysis_completed':     ('💰', 'Define Budget & Roadmap', 'Analysis is complete. Now fill in the required budget and roadmap milestones for this DC.'),
+    'evidences_demonstrated': ('📋', 'Establish the action plan', 'Evidence is documented. Formalise the plan that will be submitted to ExCom.'),
+    'plan_established':       ('✅', 'Ready for ExCom submission', 'The plan is established. You can now submit this DC to the executive committee.'),
+    'plan_transmitted':       ('🏆', 'DC submitted — cycle complete', 'This DC has been submitted to ExCom. The DO cycle is complete.'),
+} %}
+{% if do_state in guide_map %}
+{% set g_icon, g_title, g_text = guide_map[do_state] %}
+<div style="background:var(--primary)0d;border:1px solid var(--primary-light)33;border-radius:var(--radius-md);
+            padding:0.75rem 1rem;margin-bottom:1.25rem;display:flex;gap:0.75rem;align-items:flex-start;">
+  <span style="font-size:1.2rem;flex-shrink:0;">{{ g_icon }}</span>
+  <div>
+    <div style="font-weight:600;font-size:0.83rem;color:var(--primary-light);margin-bottom:0.2rem;">
+      {{ _("Next step — %(g_title)s", g_title=g_title) }}
+    </div>
+    <div style="font-size:0.78rem;color:var(--text-muted);">{{ g_text }}</div>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+<!-- ── State indicators ──────────────────────────────────────────────────── -->
+<div style="display:grid; grid-template-columns:repeat(3,minmax(170px,1fr)); gap:0.75rem; margin-bottom:1.5rem;">
+
+  {% if anchor_picture and anchor_picture.mode == 'natives' %}
+  <!-- V75-2: an anchor with native capabilities has no level of its own — each native carries its levels -->
+  <div class="card" style="padding:0.9rem 1rem; max-width:none; width:auto; grid-column:1 / -1;">
+    <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.4rem;">{{ _("Native capabilities on this anchor") }}</div>
+    <p style="font-size:0.76rem; color:var(--text-muted); margin:0 0 0.5rem;">{{ _("The organisation runs this capability through the native capabilities below. The anchor has no level of its own: each native carries its levels, its commitments and its realizations.") }}</p>
+    {% set _nl = {'leading': _('Leading'), 'on_par': _('On Par'), 'basic': _('Basic'), 'absent': _('Absent')} %}
+    {% set _ns = {'met': _('Met'), 'partially_met': _('Partially met'), 'not_met': _('Not met'), 'unknown': _('Not assessed')} %}
+    <table style="width:100%; font-size:0.76rem; border-collapse:collapse;">
+      <thead><tr style="color:var(--text-muted); text-align:left;">
+        <th>{{ _("Native capability") }}</th><th>{{ _("Coverage") }}</th>
+        {% for dim in ['people','process','system','data'] %}<th>{{ dim }}</th>{% endfor %}<th>{{ _("Realizations") }}</th><th>{{ _("Trajectory") }}</th></tr></thead>
+      <tbody>
+      {% for x in anchor_picture.natives %}
+      <tr style="border-top:1px solid var(--border);">
+        <td><a href="/projects/{{ project.id }}/whatif/natives#native-{{ x.native.id }}">{{ x.native.name }}</a></td>
+        <td>{% if x.share is not none %}{{ (x.share * 100) | round | int }} %{% else %}{{ _("to review") }}{% endif %}{% if x.perimeter %}<br><span style="color:var(--text-muted);">{{ x.perimeter }}</span>{% endif %}</td>
+        {% for dim in ['people','process','system','data'] %}{% set lv = x.levels.get(dim) %}
+        <td>{% if x.components is not none and dim not in x.components %}<span style="color:var(--text-muted);">{{ _("not covered") }}</span>
+            {% elif lv %}{{ _nl.get(lv.current_level, '—') }} → {{ _nl.get(lv.target_level, '—') }}<br><span style="color:var(--text-muted);">{{ _ns.get(x.status.get(dim), '') }}</span>
+            {% else %}<span style="color:var(--text-muted);">—</span>{% endif %}</td>
+        {% endfor %}
+        <td>{{ x.links | length }}</td>
+        <td>{% if user_project_role in ('admin', 'analyst') %}<button class="btn btn-sm" type="button"
+              data-on-click='[["call","projectNative",[{{ x.native.id }}],0]]'>{{ _("AI projection") }}</button>{% endif %}</td>
+      </tr>
+      <tr id="native-proj-{{ x.native.id }}" style="display:none;"><td colspan="8" class="native-proj-out" style="font-size:0.76rem; padding:0.4rem 0.2rem;"></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <script nonce="{{ csp_nonce() }}">
+  (function() {
+    // V75-7b — TIF projection of one native DC (its own history, signals and tensions)
+    const T = {{ {"wait": _("Projecting…"), "failed": _("Projection failed"), "pattern": _("Pattern"),
+                  "confidence": _("Confidence"), "risk": _("Risk if no action"), "conditions": _("Conditions"),
+                  "proposal": _("A proposal for the analyst to judge, not a forecast.")} | tojson }};
+    const PROJECT = {{ project.id | tojson }};
+    window.projectNative = async function(nativeId) {
+      const row = document.getElementById('native-proj-' + nativeId);
+      if (!row) return;
+      const out = row.querySelector('.native-proj-out');
+      row.style.display = '';
+      out.textContent = T.wait;
+      try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT}/tif/projections/generate`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({dc_anchor_id: 'n:' + nativeId, horizon_periods: 2})});
+        const d = await r.json();
+        if (!r.ok) { out.textContent = T.failed + ' — ' + (d.detail || d.error || r.status); return; }
+        const cond = (d.conditions || []).map(c => '<li>' + escHtml(String(c)) + '</li>').join('');
+        out.innerHTML = '<div><strong>' + escHtml(T.pattern) + '</strong> ' + escHtml(String(d.pattern || '—'))
+          + ' · <strong>' + escHtml(T.confidence) + '</strong> ' + escHtml(String(d.confidence || '—')) + '</div>'
+          + '<p style="margin:0.3rem 0;">' + escHtml(String(d.narrative || '')) + '</p>'
+          + (cond ? '<div><strong>' + escHtml(T.conditions) + '</strong><ul style="margin:0.2rem 0 0.2rem 1rem;">' + cond + '</ul></div>' : '')
+          + (d.risk_if_no_action ? '<div><strong>' + escHtml(T.risk) + '</strong> ' + escHtml(String(d.risk_if_no_action)) + '</div>' : '')
+          + '<div style="color:var(--text-muted);">' + escHtml(T.proposal) + '</div>';
+      } catch (e) { out.textContent = T.failed; }
+    };
+  })();
+  </script>
+  {% endif %}
+
+
+  {% if dc_ruptures %}
+  <!-- V75-3: ruptures (risks taken) and recoveries (risks handled), with their effect on the realizations -->
+  <div class="card" style="padding:0.9rem 1rem; max-width:none; width:auto; grid-column:1 / -1;">
+    <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.4rem;">{{ _("Ruptures and recoveries") }}</div>
+    <ul style="list-style:none; margin:0; padding:0; font-size:0.78rem;">
+    {% for t in dc_ruptures %}
+      {% set _pos = t.kind in ('recovery', 'enablement') %}
+      <li style="border-left:3px solid {{ 'var(--success)' if _pos else ('var(--text-faint)' if t.status == 'resolved' else 'var(--danger)') }}; padding:0.3rem 0.6rem; margin-bottom:0.3rem;">
+        <strong>{% if t.kind == 'rupture' %}⬇ {{ _("Rupture") }}{% elif t.kind == 'rupture_exposure' %}⚠ {{ _("Realization exposed") }}{% elif t.kind == 'recovery' %}⬆ {{ _("Recovery") }}{% else %}✔ {{ _("Realization enabled") }}{% endif %}</strong>
+        {% if t.occurred_on %}<span style="color:var(--text-muted);"> · {{ t.occurred_on }}</span>{% endif %}
+        {% if t.status == 'resolved' %}<span style="color:var(--text-muted);"> · {{ _("recovered") }}</span>{% endif %}
+        <div>{{ t.reason or '' }}</div>
+        {% if t.re_node_id %}<a href="/projects/{{ project.id }}/nodes/realization/{{ t.re_node_id }}">{{ _("Realization") }} #{{ t.re_node_id }}</a>{% endif %}
+        {% if t.kind == 'rupture' and t.status == 'active' and is_writer %}
+        <form method="POST" action="/projects/{{ project.id }}/documents/tensions/{{ t.id }}/expected-recovery" style="display:inline-flex; gap:0.3rem; align-items:center; margin-top:0.2rem;">
+          <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="back" value="/projects/{{ project.id }}/dc-dashboard/{{ dc_anchor_id }}">
+          <label style="font-size:0.75rem; color:var(--text-muted);">{{ _("Recovery expected by") }} <input type="date" name="expected_recovery_on" value="{{ t.expected_recovery_on or '' }}"></label>
+          <button type="submit" class="btn btn-tiny btn-ghost">{{ _("Save") }}</button>
+        </form>
+        {% endif %}
+      </li>
+    {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <!-- PPSD card: where we stand today, the level wanted by management, why — and the gap between the two -->
+  <div class="card" style="padding:0.9rem 1rem; max-width:none; width:auto; grid-column:1 / -1;">
+    <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.6rem;">{{ _("Current and target levels") }}</div>
+    {% set _lvl_labels = {'leading': _('Leading'), 'on_par': _('On Par'), 'basic': _('Basic'), 'absent': _('Absent')} %}
+    {% set _st_labels = {'met': _('Met'), 'partially_met': _('Partially met'), 'not_met': _('Not met'), 'unknown': _('Not assessed')} %}
+    {% set _st_colors = {'met':'var(--success)','partially_met':'var(--warning)','not_met':'var(--danger)'} %}
+    {% set _notes = state.ppsd_notes if state.ppsd_notes is defined else {} %}
+    <div style="display:grid; grid-template-columns:64px minmax(110px,0.8fr) minmax(160px,2fr) minmax(110px,0.8fr) minmax(160px,2fr) 110px; gap:0.3rem 0.5rem; align-items:center; font-size:0.76rem;">
+      <span></span>
+      <span style="color:var(--text-muted);" title="{{ _('Where the organisation stands today on this dimension, as assessed by the analyst') }}">{{ _("Current level") }}</span>
+      <span style="color:var(--text-muted);">{{ _("Why") }}</span>
+      <span style="color:var(--text-muted);" title="{{ _('The level wanted by management for the future') }}">{{ _("Target level") }}</span>
+      <span style="color:var(--text-muted);">{{ _("Why") }}</span>
+      <span style="color:var(--text-muted);" title="{{ _('Computed from the gap between the current level and the target level') }}">{{ _("Target reached?") }}</span>
+      {% for dim in ['people','process','system','data'] %}
+      {% set val = state.ppsd.get(dim, 'unknown') %}
+      {% set cur = state.current.get(dim) if state.current is defined else none %}
+      {% set lvl = state.commitment.get(dim) if state.commitment is defined else none %}
+      {% set nt = _notes.get(dim, {}) %}
+      <span style="color:var(--text-muted);">{{ dim | capitalize }}</span>
+      {% if is_writer is defined and is_writer %}
+      <select class="form-control dc-level" data-dim="{{ dim }}" data-which="current" aria-label="{{ _('Current level') }} — {{ dim }}" style="font-size:0.75rem; padding:0.15rem 0.3rem;">
+        <option value="" {% if not cur %}selected{% endif %}>{{ _("Not set") }}</option>
+        {% for k in ['leading','on_par','basic','absent'] %}<option value="{{ k }}" {% if cur == k %}selected{% endif %}>{{ _lvl_labels[k] }}</option>{% endfor %}
+      </select>
+      <input class="form-control dc-level-note" data-dim="{{ dim }}" data-which="current" value="{{ nt.get('current', '') }}" placeholder="{{ _('Why this assessment?') }}" style="font-size:0.75rem; padding:0.15rem 0.4rem; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:6px;">
+      <select class="form-control dc-level" data-dim="{{ dim }}" data-which="target" aria-label="{{ _('Target level') }} — {{ dim }}" style="font-size:0.75rem; padding:0.15rem 0.3rem;">
+        <option value="" {% if not lvl %}selected{% endif %}>{{ _("Not set") }}</option>
+        {% for k in ['leading','on_par','basic','absent'] %}<option value="{{ k }}" {% if lvl == k %}selected{% endif %}>{{ _lvl_labels[k] }}</option>{% endfor %}
+      </select>
+      <input class="form-control dc-level-note" data-dim="{{ dim }}" data-which="target" value="{{ nt.get('target', '') }}" placeholder="{{ _('Why this target?') }}" style="font-size:0.75rem; padding:0.15rem 0.4rem; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:6px;">
+      {% else %}
+      <span style="font-weight:600;">{{ _lvl_labels.get(cur, _('Not set')) }}</span>
+      <span style="color:var(--text-muted);">{{ nt.get('current', '') or '—' }}</span>
+      <span style="font-weight:600;">{{ _lvl_labels.get(lvl, _('Not set')) }}</span>
+      <span style="color:var(--text-muted);">{{ nt.get('target', '') or '—' }}</span>
+      {% endif %}
+      <span style="font-weight:600; color:{{ _st_colors.get(val, 'var(--text-muted)') }};">{{ _st_labels.get(val, _('Not assessed')) }}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Budget card -->
+  <div class="card" style="padding:0.9rem 1rem;">
+    <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.6rem;">{{ _("Budget") }}</div>
+    {% set bstate = state.budget.state %}
+    {% set bc = {'funded':'var(--success)','partial':'var(--warning)','unfunded':'var(--danger)'}.get(bstate,'var(--text-muted)') %}
+    <div style="font-size:1.1rem; font-weight:700; color:{{ bc }}; margin-bottom:0.4rem;">
+      {{ bstate | replace('_',' ') | title }}
+    </div>
+    {% if state.budget.allocated %}
+    <div style="font-size:0.78rem; color:var(--text-muted);">{{ _("Allocated") }}: {{ '{:,.0f}'.format(state.budget.allocated) }} {{ state.budget.currency or 'EUR' }}</div>
+    {% endif %}
+    {% if state.budget.note %}
+    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.3rem;">{{ state.budget.note[:120] }}</div>
+    {% endif %}
+  </div>
+
+  <!-- Roadmap card -->
+  <div class="card" style="padding:0.9rem 1rem;">
+    <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.6rem;">{{ _("Roadmap") }}</div>
+    {% set rstate = state.roadmap.state %}
+    {% set rc = {'completed':'var(--success)','in_progress':'var(--primary-light)','planned':'var(--text-muted)','delayed':'var(--danger)','on_hold':'var(--warning)'}.get(rstate,'var(--text-muted)') %}
+    <div style="font-size:1.1rem; font-weight:700; color:{{ rc }}; margin-bottom:0.4rem;">
+      {{ rstate | replace('_',' ') | title }}
+    </div>
+    {% if state.roadmap.note %}
+    <div style="font-size:0.75rem; color:var(--text-muted);">{{ state.roadmap.note[:120] }}</div>
+    {% endif %}
+  </div>
+
+  <!-- DO Cycle card -->
+  <div class="card" style="padding:0.9rem 1rem;">
+    <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.6rem;">{{ _("DO Cycle") }}</div>
+    {% set dstate = state.do_cycle.state %}
+    {% set dpct   = state.do_cycle.progress_pct | int %}
+    <div style="font-size:0.85rem; font-weight:600; color:var(--text); margin-bottom:0.5rem;">
+      {{ dstate | replace('_',' ') | title }}
+    </div>
+    <div style="height:6px; background:var(--surface-2); border-radius:3px; overflow:hidden;">
+      <div style="height:100%; width:{{ dpct }}%; background:var(--strada-accent); border-radius:3px;"></div>
+    </div>
+    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">{{ _("%(dpct)s%% complete", dpct=dpct) }}</div>
+  </div>
+</div>
+
+<!-- ── Contributive budget (F-01) ──────────────────────────────────────────── -->
+{% if budget_table and budget_table.rows %}
+<div class="card" style="padding:0.9rem 1rem; margin-bottom:1rem;">
+  <div style="display:flex; justify-content:space-between; align-items:baseline; gap:0.5rem; margin-bottom:0.5rem;">
+    <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">{{ _("Contributive budget") }}</div>
+    <div style="font-size:0.75rem; color:var(--text-faint);">{{ _("Share of each realization that changes this DC (set on the DC → RE link)") }}</div>
+  </div>
+  {% for cur, t in budget_table.totals.items() %}
+  <table class="data-table" style="font-size:0.8rem; margin-bottom:0.6rem;">
+    <thead><tr>
+      <th>{{ cur }}</th>
+      <th style="text-align:right;" title="{{ _('Every realization not cancelled') }}">{{ _("Allocated") }}</th>
+      <th style="text-align:right;" title="{{ _('Approved onwards') }}">{{ _("Committed") }}</th>
+      <th style="text-align:right;" title="{{ _('Build: delivered realizations. Run: actuals recorded to date.') }}">{{ _("Consumed") }}</th>
+    </tr></thead>
+    <tbody>
+      <tr><td>{{ _("Build budget") }}</td>
+          <td style="text-align:right;">{{ '{:,.0f}'.format(t.build.allocated) }}</td>
+          <td style="text-align:right;">{{ '{:,.0f}'.format(t.build.committed) }}</td>
+          <td style="text-align:right;">{{ '{:,.0f}'.format(t.build.consumed) }}</td></tr>
+      <tr><td>{{ _("Running cost") }} <span style="color:var(--text-faint);">({{ _("per year · actuals to date") }})</span></td>
+          <td style="text-align:right;">{{ '{:,.0f}'.format(t.run.allocated) }}</td>
+          <td style="text-align:right;">{{ '{:,.0f}'.format(t.run.committed) }}</td>
+          <td style="text-align:right;">{{ '{:,.0f}'.format(t.run.consumed) }}</td></tr>
+    </tbody>
+  </table>
+  {% endfor %}
+  {% if budget_table.mixed_currencies %}
+  <div style="font-size:0.75rem; color:var(--warning); margin-bottom:0.5rem;">⚠ {{ _("Several currencies: amounts are not converted, one table per currency.") }}</div>
+  {% endif %}
+  <details>
+    <summary style="font-size:0.78rem; cursor:pointer; color:var(--text-muted);">{{ _("By realization") }} ({{ budget_table.rows | length }})</summary>
+    <table class="data-table" style="font-size:0.78rem; margin-top:0.4rem;">
+      <thead><tr><th>{{ _("Realization") }}</th><th>{{ _("Lifecycle") }}</th><th style="text-align:right;">{{ _("Share") }}</th>
+        <th style="text-align:right;">{{ _("Build") }}</th><th style="text-align:right;">{{ _("Run / year") }}</th><th style="text-align:right;">{{ _("Run actuals") }}</th></tr></thead>
+      <tbody>
+      {% for r in budget_table.rows %}
+      <tr {% if r.lifecycle == 'cancelled' %}style="opacity:0.5;"{% endif %}>
+        <td><a href="/projects/{{ project.id }}/nodes/realization/{{ r.re_node_id }}">{{ r.re_name or ('#' ~ r.re_node_id) }}</a></td>
+        <td>{{ (r.lifecycle or '—') | replace('_', ' ') }}</td>
+        <td style="text-align:right;" title="{{ _('set on the link') if r.share_source == 'explicit' else _('equal split') }}">{{ r.share_pct }}%{% if r.share_source == 'equal' %} <span style="color:var(--text-faint);">=</span>{% endif %}</td>
+        <td style="text-align:right;">{{ '{:,.0f}'.format(r.build) if r.build is not none else '—' }}</td>
+        <td style="text-align:right;">{{ '{:,.0f}'.format(r.run_per_year) if r.run_per_year is not none else '—' }}</td>
+        <td style="text-align:right;">{{ '{:,.0f}'.format(r.run_actuals) if r.run_actuals is not none else '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</div>
+{% endif %}
+
+<!-- ── Accountability ─────────────────────────────────────────────────────── -->
+{% if state.accountability.accountable or state.accountability.responsible %}
+<div class="card" style="padding:0.9rem 1rem; margin-bottom:1rem;">
+  <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.5rem;">{{ _("Accountability") }}</div>
+  <div style="display:flex; gap:1.5rem; flex-wrap:wrap;">
+    {% for entry in state.accountability.accountable %}
+    <span style="font-size:0.82rem;">
+      <span style="background:rgba(15,155,126,0.12); color:var(--success); border-radius:4px; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:700; margin-right:0.3rem;">A</span>
+      {{ entry.name }}
+    </span>
+    {% endfor %}
+    {% for entry in state.accountability.responsible %}
+    <span style="font-size:0.82rem;">
+      <span style="background:rgba(59,111,232,0.12); color:var(--primary-light); border-radius:4px; padding:0.1rem 0.4rem; font-size:0.75rem; font-weight:700; margin-right:0.3rem;">R</span>
+      {{ entry.name }}
+    </span>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Validated Signals ──────────────────────────────────────────────────── -->
+{% if signals %}
+<div style="margin-bottom:1.5rem;">
+  <h3 style="font-size:0.85rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.6rem;">
+    {{ _("Validated Signals (%(signals)s)", signals=signals | length) }}
+  </h3>
+  <div style="display:flex; flex-direction:column; gap:0.4rem;">
+    {% for sig in signals %}
+    {% set dc = {'reinforcement':'var(--success)','degradation':'var(--danger)'}.get(sig.direction,'var(--text-muted)') %}
+    <div class="card" style="padding:0.6rem 0.9rem; border-left:3px solid {{ dc }};">
+      <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.2rem;">
+        <span style="font-size:0.75rem; color:{{ dc }}; font-weight:700;">
+          {% if sig.direction == 'reinforcement' %}↑{% elif sig.direction == 'degradation' %}↓{% else %}~{% endif %}
+          {{ sig.direction }}
+        </span>
+        <span style="font-size:0.75rem; color:var(--text-muted);">{{ sig.ppsd_dimension | upper }}</span>
+        <span style="font-size:0.75rem; color:var(--text-muted); margin-left:auto;">{{ sig.created_at.strftime('%Y-%m-%d') if sig.created_at else '' }}</span>
+      </div>
+      <div style="font-size:0.82rem; color:var(--text); line-height:1.4;">
+        {{ sig.description[:180] }}{% if sig.description | length > 180 %}…{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ── History ────────────────────────────────────────────────────────────── -->
+{% if history %}
+{# v0.40 — PPSD Trajectory: chart + table, user-selectable #}
+<div style="margin-bottom:1.5rem;">
+  <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+    <h3 style="font-size:0.85rem;color:var(--text-muted);text-transform:uppercase;
+               letter-spacing:0.06em;margin:0;">PPSD Trajectory</h3>
+    <div style="display:flex;gap:0.3rem;margin-left:auto;">
+      {# Axis selector #}
+      <button id="traj-btn-date" data-on-click='[["call","setTrajAxis",["date"],0]]'
+              style="font-size:0.75rem;padding:0.2rem 0.55rem;border-radius:5px;border:1.5px solid var(--strada-accent,#5B4FD3);
+                     background:var(--strada-accent,#5B4FD3);color:#fff;cursor:pointer;font-weight:600;">
+        {{ _("Chronological") }}
+      </button>
+      <button id="traj-btn-run" data-on-click='[["call","setTrajAxis",["run"],0]]'
+              style="font-size:0.75rem;padding:0.2rem 0.55rem;border-radius:5px;border:1.5px solid var(--border);
+                     background:transparent;color:var(--text-muted);cursor:pointer;">
+        {{ _("Per cycle") }}
+      </button>
+      {# View toggle: chart / table #}
+      <button id="traj-btn-chart" data-on-click='[["call","setTrajView",["chart"],0]]'
+              style="font-size:0.75rem;padding:0.2rem 0.55rem;border-radius:5px;border:1.5px solid var(--border);
+                     background:var(--surface-2);color:var(--text);cursor:pointer;margin-left:0.5rem;">
+        {{ _("▦ Chart") }}
+      </button>
+      <button id="traj-btn-table" data-on-click='[["call","setTrajView",["table"],0]]'
+              style="font-size:0.75rem;padding:0.2rem 0.55rem;border-radius:5px;border:1.5px solid var(--border);
+                     background:transparent;color:var(--text-muted);cursor:pointer;">
+        {{ _("≡ Table") }}
+      </button>
+    </div>
+  </div>
+
+  {# Chart view #}
+  <div id="traj-chart-view" style="background:var(--surface);border:1px solid var(--border);
+       border-radius:var(--radius-md);padding:1rem 1.25rem;">
+    <canvas id="ppsd-trajectory-chart" height="180"></canvas>
+    <div id="traj-no-data" style="display:none;text-align:center;padding:2rem;
+         font-size:0.82rem;color:var(--text-muted);">
+      {{ _("No PPSD history recorded yet. Validate signals to populate the trajectory.") }}
+    </div>
+    <div style="margin-top:0.5rem;font-size:0.75rem;color:var(--text3,#9498ae);text-align:center;">
+      ● Filled point = strong signal (direct assertion) &nbsp;·&nbsp; ○ Open point = manual update or weak signal
+      {% if tif_projs %}
+      &nbsp;·&nbsp; <span style="color:var(--text-muted);">{{ _("▲ Triangle = TIF projection (%(tif_projs)s)", tif_projs=tif_projs | length) }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {# Table view (hidden by default) #}
+  <div id="traj-table-view" style="display:none;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>{{ _("Date") }}</th>
+          <th>{{ _("Dimension") }}</th>
+          <th>{{ _("Previous") }}</th>
+          <th>{{ _("New value") }}</th>
+          <th>{{ _("Changed by") }}</th>
+          <th>{{ _("Source") }}</th>
+          <th>{{ _("Note") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in history %}
+        {% set _sig_ids = h.signal_ids | default('') %}
+        <tr>
+          <td style="font-size:0.78rem;white-space:nowrap;">{{ h.changed_at | format_date }}</td>
+          <td style="font-size:0.78rem;">{{ h.dimension }}{% if h.ppsd_sub %}/{{ h.ppsd_sub }}{% endif %}</td>
+          <td style="font-size:0.78rem;color:var(--text-muted);">{{ h.previous_value or '—' }}</td>
+          <td style="font-size:0.82rem;font-weight:600;">{{ h.new_value }}</td>
+          <td style="font-size:0.75rem;color:var(--text-muted);">{{ h.changed_by or '—' }}</td>
+          <td style="font-size:0.75rem;">
+            {% if _sig_ids and _sig_ids != '[]' %}
+            <span style="color:var(--strada-accent,#5B4FD3);font-weight:600;">{{ _("Signal") }}</span>
+            {% else %}
+            <span style="color:var(--text3,#9498ae);">{{ _("Manual") }}</span>
+            {% endif %}
+          </td>
+          <td style="font-size:0.75rem;color:var(--text-muted);">{{ h.change_reason or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+// ── Current level / target level editing (the status is computed by the server) ──
+(function() {
+  const url = {{ ('/api/v1/projects/' ~ project.id ~ '/dc-dashboard/' ~ dc_anchor_id ~ '/commitment') | tojson }};
+  async function save(el, body, reload) {
+    el.disabled = true;
+    try {
+      const r = await apiFetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      if (!r.ok) { console.error('level save failed', await r.json().catch(() => ({}))); el.style.outline = '2px solid var(--danger)'; return; }
+      el.style.outline = '';
+      if (reload) window.location.reload();
+    } finally { el.disabled = false; }
+  }
+  const noteOf = (dim, which) => document.querySelector('.dc-level-note[data-dim="' + dim + '"][data-which="' + which + '"]');
+  const levelOf = (dim, which) => document.querySelector('.dc-level[data-dim="' + dim + '"][data-which="' + which + '"]');
+  document.querySelectorAll('.dc-level').forEach(el => el.addEventListener('change', () =>
+    save(el, {ppsd_sub: el.dataset.dim, which: el.dataset.which, level: el.value || null,
+              analyst_note: noteOf(el.dataset.dim, el.dataset.which).value}, true)));
+  document.querySelectorAll('.dc-level-note').forEach(el => el.addEventListener('change', () =>
+    save(el, {ppsd_sub: el.dataset.dim, which: el.dataset.which,
+              level: levelOf(el.dataset.dim, el.dataset.which).value || null, analyst_note: el.value}, false)));
+})();
+</script>
+
+<script nonce="{{ csp_nonce() }}">
+// ── PPSD Trajectory Chart (v0.40) ────────────────────────────────────────────
+(function() {
+  const _RAW   = {{ trajectory_data_json | json_script }};
+  const _PROJS = {{ tif_projs_json | json_script }};   // ANA-07: TIF projections
+  const _SCALE = _RAW.status_scale || {"0":"—","1":"Not met","2":"Partially met","3":"Met"};
+  let   _chart = null;
+  let   _axis  = 'date';   // 'date' | 'run'
+  let   _view  = 'chart';  // 'chart' | 'table'
+
+  // ANA-07: commitment status → numeric score
+  const _MAT = {"met":3,"partially_met":2,"not_met":1,"unknown":0};
+  // ANA-07: pattern keyword → Y-offset hint
+  const _PATTERN_DELTA = {"growth":1,"improvement":1,"stable":0,"decline":-1,"degradation":-1,"risk":-1};
+
+  // ANA-07: dim colors — must match state_service.py
+  const _DIM_COLORS = {
+    people:  "#a78bfa", process: "#f59e42",
+    system:  "#4f8cff", data:    "#34d399",
+  };
+  const _DIMS = ["people","process","system","data"];
+
+  function _buildDatasets(src) {
+    return src.datasets.map(ds => {
+      const pointBgColor = (ds.strong_flags || []).map(f =>
+          f ? ds.borderColor : 'transparent'
+      );
+      const pointRadius  = (ds.strong_flags || []).map(f => f ? 7 : 4);
+      return {
+        label:            ds.label,
+        data:             ds.data,
+        borderColor:      ds.borderColor,
+        backgroundColor:  ds.backgroundColor,
+        tension:          ds.tension || 0.3,
+        pointStyle:       'circle',
+        pointRadius:      pointRadius,
+        pointBackgroundColor: pointBgColor,
+        pointBorderColor: ds.borderColor,
+        pointBorderWidth: 2,
+        spanGaps:         true,
+      };
+    });
+  }
+
+  // ANA-07: build projection overlay datasets
+  function _buildProjDatasets(src) {
+    if (!_PROJS || !_PROJS.length || _axis !== 'date') return [];
+    const projDatasets = [];
+
+    _PROJS.forEach((proj, pi) => {
+      if (!proj.horizon_date) return;
+      const hDate = proj.horizon_date.slice(0, 10);
+      const ps    = proj.projected_state || {};
+
+      // Determine target score per dim from projected_state
+      // Support two formats: {ppsd:"partially_met"} or {pattern:"growth"}
+      const globalPpsd  = _MAT[ps.ppsd] || null;
+      const pattern     = (ps.pattern || "").toLowerCase();
+      const patDelta    = _PATTERN_DELTA[pattern] || 0;
+
+      // Last known score per dim from history datasets
+      const lastScores = {};
+      src.datasets.forEach(ds => {
+        const dimLabel = ds.label.toLowerCase();
+        const vals = ds.data.filter(v => v !== null && v !== undefined);
+        lastScores[dimLabel] = vals.length ? vals[vals.length - 1] : 2;
+      });
+
+      _DIMS.forEach(dim => {
+        const color = _DIM_COLORS[dim];
+        // Target score: explicit PPSD if available, else apply pattern delta to last score
+        const last   = lastScores[dim] || 2;
+        const target = globalPpsd !== null
+            ? globalPpsd
+            : Math.max(1, Math.min(3, last + patDelta));
+
+        // Build bridge dataset: [lastLabel → hDate]
+        const labels  = src.labels || [];
+        const lastIdx = labels.length - 1;
+        const data    = new Array(labels.length).fill(null);
+
+        // Find last non-null value in existing dataset
+        const existDs = src.datasets.find(d => d.label.toLowerCase() === dim);
+        let anchorScore = last;
+        let anchorIdx   = lastIdx;
+        if (existDs) {
+          for (let i = existDs.data.length - 1; i >= 0; i--) {
+            if (existDs.data[i] !== null && existDs.data[i] !== undefined) {
+              anchorScore = existDs.data[i];
+              anchorIdx   = i;
+              break;
+            }
+          }
+        }
+
+        // Projection dataset: single point at horizon_date
+        // We add it as an extra label
+        projDatasets.push({
+          label:       `${dim.charAt(0).toUpperCase()+dim.slice(1)} proj.${pi+1}`,
+          data:        [...new Array(labels.length).fill(null), target],
+          borderColor: color,
+          backgroundColor: color + '22',
+          borderDash:  [6, 4],
+          borderWidth: 1.5,
+          pointStyle:  'triangle',
+          pointRadius: 8,
+          pointBackgroundColor: color + 'aa',
+          pointBorderColor: color,
+          pointBorderWidth: 2,
+          spanGaps:    false,
+          tension:     0,
+          _isProjection: true,
+          _horizonDate: hDate,
+          _accuracy: proj.accuracy_score,
+        });
+      });
+    });
+
+    return projDatasets;
+  }
+
+  function _render() {
+    const src  = _axis === 'date' ? _RAW.by_date : _RAW.by_run;
+    const canvas = document.getElementById('ppsd-trajectory-chart');
+    const noData = document.getElementById('traj-no-data');
+
+    const hasData = src.labels && src.labels.length > 0 &&
+                    src.datasets && src.datasets.some(d => d.data.some(v => v !== null));
+
+    if (!hasData) {
+      canvas.style.display = 'none';
+      if (noData) noData.style.display = 'block';
+      return;
+    }
+    canvas.style.display = 'block';
+    if (noData) noData.style.display = 'none';
+
+    if (_chart) { _chart.destroy(); _chart = null; }
+
+    // ANA-07: merge projection labels and datasets
+    const projDs      = _buildProjDatasets(src);
+    const extraLabels = projDs.length
+        ? [...new Set(projDs.map(d => d._horizonDate).filter(Boolean))]
+        : [];
+    const mergedLabels   = [...(src.labels || []), ...extraLabels];
+    const baseDatasets   = _buildDatasets(src);
+    // Extend base datasets with null for projection labels
+    baseDatasets.forEach(ds => {
+      extraLabels.forEach(() => ds.data.push(null));
+    });
+    const allDatasets = [...baseDatasets, ...projDs];
+
+    _chart = new Chart(canvas.getContext('2d'), {
+      type: 'line',
+      data: {
+        labels:   mergedLabels,
+        datasets: allDatasets,
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          x: {
+            ticks: { font: { size: 11 }, maxRotation: 30 },
+            grid:  { color: 'rgba(0,0,0,0.04)' },
+          },
+          y: {
+            min: 0, max: 3,
+            ticks: {
+              stepSize: 1,
+              font: { size: 11 },
+              callback: v => _SCALE[String(v)] || v,
+            },
+            grid: { color: 'rgba(0,0,0,0.06)' },
+          },
+        },
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: {
+              font: { size: 11 }, boxWidth: 12, padding: 12,
+              filter: item => !item.text.includes(' proj.'),  // hide proj legend clutter
+            },
+          },
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                const ds    = ctx.dataset;
+                const val   = ctx.parsed.y;
+                const label = _SCALE[String(val)] || String(val);
+                if (ds._isProjection) {
+                  const acc = ds._accuracy != null ? ` (accuracy: ${Math.round(ds._accuracy*100)}%)` : '';
+                  return ` ▲ ${ds.label}: ${label}${acc} — TIF projection`;
+                }
+                const flag  = ds.pointRadius && ctx.dataIndex < ds.pointRadius.length
+                              ? ds.pointRadius[ctx.dataIndex] === 7
+                              : false;
+                return ` ${ds.label}: ${label}${flag ? '  ⬛ Strong signal' : ''}`;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  window.setTrajAxis = function(axis) {
+    _axis = axis;
+    ['date','run'].forEach(a => {
+      const btn = document.getElementById('traj-btn-' + a);
+      if (!btn) return;
+      if (a === axis) {
+        btn.style.background = 'var(--strada-accent,#5B4FD3)';
+        btn.style.color      = '#fff';
+        btn.style.borderColor= 'var(--strada-accent,#5B4FD3)';
+      } else {
+        btn.style.background = 'transparent';
+        btn.style.color      = 'var(--text-muted)';
+        btn.style.borderColor= 'var(--border)';
+      }
+    });
+    _render();
+  };
+
+  window.setTrajView = function(view) {
+    _view = view;
+    document.getElementById('traj-chart-view').style.display = view === 'chart' ? 'block' : 'none';
+    document.getElementById('traj-table-view').style.display = view === 'table' ? 'block' : 'none';
+    ['chart','table'].forEach(v => {
+      const btn = document.getElementById('traj-btn-' + v);
+      if (!btn) return;
+      if (v === view) {
+        btn.style.background = 'var(--surface-2)';
+        btn.style.color      = 'var(--text)';
+        btn.style.borderColor= 'var(--border)';
+        btn.style.fontWeight = '600';
+      } else {
+        btn.style.background = 'transparent';
+        btn.style.color      = 'var(--text-muted)';
+        btn.style.fontWeight = 'normal';
+      }
+    });
+    if (view === 'chart') _render();
+  };
+
+  // Chart.js must be loaded — same CDN as TIF dashboard
+  function _init() {
+    if (typeof Chart === 'undefined') {
+      setTimeout(_init, 120);
+      return;
+    }
+    _render();
+  }
+  document.addEventListener('DOMContentLoaded', _init);
+})();
+</script>
+{% else %}
+<div class="empty-state" style="margin-top:1rem;">{{ _("No state history recorded yet.") }}</div>
+{% endif %}
+
+<!-- ── Signal Tensions for this DC ─────────────────────────────────────── -->
+{% if tensions_dc %}
+<div class="card" style="margin-top:1.5rem; padding:1rem 1.25rem;">
+  <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.75rem;">
+    <h3 style="font-size:0.9rem; font-weight:700; color:var(--danger); margin:0;">
+      {{ _("⚡ Signal Tensions (%(tensions_dc)s active)", tensions_dc=tensions_dc | length) }}
+    </h3>
+    <a href="/projects/{{ project.id }}/documents/tensions"
+       style="font-size:0.75rem; color:var(--strada-accent); margin-left:auto;">
+      {{ _("Full tension dashboard →") }}
+    </a>
+  </div>
+  {% for t in tensions_dc %}
+  {% if t.direction_a == 'degradation' or t.direction_b == 'degradation' %}{% set _bc = 'var(--danger)' %}
+  {% else %}{% set _bc = 'var(--warning)' %}{% endif %}
+  <div style="border:1px solid var(--border); border-left:3px solid {{ _bc }};
+              border-radius:var(--radius-sm); padding:0.65rem 0.85rem; margin-bottom:0.5rem;">
+    <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.3rem; flex-wrap:wrap;">
+      <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted);">
+        #{{ t.signal_a_id }}
+        <span style="color:{% if t.direction_a == 'degradation' %}var(--danger){% else %}var(--success){% endif %};">
+          {{ t.direction_a }}
+        </span>
+      </span>
+      {% if t.kind == 'expired_promise' %}
+      <span style="font-size:0.75rem; font-weight:700; color:#b45309;"
+            title="{{ _('Expired promise: its period is over, on a realization that relies on this DC') }}">
+        ⌛ {{ _("Realization") }} #{{ t.re_node_id }} {{ t.re_node_name or '' }}
+      </span>
+      {% else %}
+      <span style="font-size:0.75rem; color:var(--text-faint);">↔</span>
+      <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted);">
+        #{{ t.signal_b_id }}
+        <span style="color:{% if t.direction_b == 'degradation' %}var(--danger){% else %}var(--success){% endif %};">
+          {{ t.direction_b }}
+        </span>
+      </span>
+      {% endif %}
+      {% if t.detected_at %}
+      <span style="font-size:0.75rem; color:var(--text-faint); margin-left:auto;">
+        {{ t.detected_at | format_date }}
+      </span>
+      {% endif %}
+    </div>
+    {% if t.reason %}
+    <p style="font-size:0.78rem; color:var(--text-muted); margin:0 0 0.4rem; font-style:italic;">
+      {{ t.reason[:180] }}
+    </p>
+    {% endif %}
+    <!-- Analyst actions -->
+    <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+      <button data-on-click='[["call","dcTensionAction",[{{ (t.tension_id)|tojson }},"acknowledge"],0]]'
+              class="btn btn-ghost btn-sm" style="font-size:0.75rem; padding:0.15rem 0.5rem;">
+        {{ _("✓ Acknowledge") }}
+      </button>
+      <button data-on-click='[["call","dcTensionAction",[{{ (t.tension_id)|tojson }},"escalate"],0]]'
+              class="btn btn-ghost btn-sm" style="font-size:0.75rem; padding:0.15rem 0.5rem; color:var(--warning);">
+        {{ _("↑ Escalate") }}
+      </button>
+      <button data-on-click='[["call","dcTensionAction",[{{ (t.tension_id)|tojson }},"resolve"],0]]'
+              class="btn btn-ghost btn-sm" style="font-size:0.75rem; padding:0.15rem 0.5rem; color:var(--success);">
+        {{ _("✔ Resolve") }}
+      </button>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Resolved from DC dashboard": _("Resolved from DC dashboard")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+async function dcTensionAction(id, action) {
+  const note = prompt(`${action.charAt(0).toUpperCase() + action.slice(1)} tension #${id}\nAnalyst note (optional):`);
+  if (note === null) return; // cancelled
+  const user = {{ (current_user.display_name or current_user.username) | tojson }};
+  const bodies = {
+    acknowledge: { acknowledged_by: user, analyst_note: note || null },
+    escalate:    { escalated_by: user, analyst_note: note || null },
+    resolve:     { resolved_by: user, resolution_note: note || _t('Resolved from DC dashboard') },
+  };
+  const res = await apiFetch(`/api/v1/projects/{{ project.id }}/tensions/${id}/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(bodies[action]),
+  });
+  if (res.ok) window.location.reload();
+  else {
+    const err = await res.json();
+    alert('Error: ' + (err.detail || JSON.stringify(err)));
+  }
+}
+</script>
+{% endif %}
+
+<!-- ── TIF: Metrics + Projections ──────────────────────────────────────────── -->
+<div class="card" style="margin-top:1.5rem; padding:1rem 1.25rem;" id="tif-proj-card">
+  <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.75rem;flex-wrap:wrap;">
+    <h3 style="font-size:0.9rem; font-weight:700; margin:0; color:var(--strada-accent);">
+      {{ _("◎ TIF — Temporal Intelligence") }}
+    </h3>
+    <div style="margin-left:auto;display:flex;gap:0.5rem;">
+      <a href="/projects/{{ project.id }}/tif"
+         style="font-size:0.75rem;color:var(--text-muted);text-decoration:none;">
+        TIF overview →
+      </a>
+    </div>
+  </div>
+
+  {# ── TIF KPIs from server ── #}
+  {% if tif_summary and tif_summary.has_metrics %}
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0.5rem;margin-bottom:0.85rem;">
+    <div style="background:var(--surface-2);border-radius:6px;padding:0.6rem 0.75rem;">
+      <div style="font-size:1.1rem;font-weight:800;color:{% if tif_summary.predictive_accuracy and tif_summary.predictive_accuracy >= 0.7 %}var(--success){% elif tif_summary.predictive_accuracy %}var(--warning){% else %}var(--text-muted){% endif %};">
+        {% if tif_summary.predictive_accuracy is not none %}{{ (tif_summary.predictive_accuracy*100)|round(0)|int }}%{% else %}—{% endif %}
+      </div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">{{ _("Accuracy") }}</div>
+    </div>
+    <div style="background:var(--surface-2);border-radius:6px;padding:0.6rem 0.75rem;">
+      <div style="font-size:1.1rem;font-weight:800;color:{% if tif_summary.stability_index and tif_summary.stability_index >= 0.7 %}var(--success){% elif tif_summary.stability_index %}var(--warning){% else %}var(--text-muted){% endif %};">
+        {% if tif_summary.stability_index is not none %}{{ (tif_summary.stability_index*100)|round(0)|int }}%{% else %}—{% endif %}
+      </div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">{{ _("Stability") }}</div>
+    </div>
+    <div style="background:{% if tif_summary.silent_drift %}rgba(239,68,68,0.08){% else %}var(--surface-2){% endif %};border-radius:6px;padding:0.6rem 0.75rem;{% if tif_summary.silent_drift %}border:1px solid rgba(239,68,68,0.25);{% endif %}">
+      <div style="font-size:1.1rem;font-weight:800;color:{% if tif_summary.silent_drift %}var(--danger){% else %}var(--success){% endif %};">
+        {% if tif_summary.silent_drift %}⚠{% else %}✓{% endif %}
+      </div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">{{ _("Drift") }}</div>
+    </div>
+    <div style="background:var(--surface-2);border-radius:6px;padding:0.6rem 0.75rem;">
+      <div style="font-size:1.1rem;font-weight:800;color:var(--strada-accent);">{{ tif_summary.open_projections }}</div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">{{ _("Projections") }}</div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ── TIF Phase 2 readiness indicator (F-02) ── #}
+  {% set ppsd_history_count = history | selectattr('dimension', 'equalto', 'ppsd') | list | length %}
+  {% set tif2_min_points = 6 %}
+  {% if ppsd_history_count < tif2_min_points %}
+  <div style="background:rgba(91,79,211,0.06);border:1px solid rgba(91,79,211,0.2);border-radius:8px;
+              padding:0.6rem 0.85rem;margin-bottom:0.75rem;display:flex;align-items:center;gap:0.6rem;">
+    <span style="font-size:1.1rem;">🔮</span>
+    <div>
+      <div style="font-size:0.78rem;font-weight:700;color:var(--strada-accent);">
+        {{ _("TIF Phase 2 — %(ppsd_history_count)s/%(tif2_min_points)s trajectory points", ppsd_history_count=ppsd_history_count, tif2_min_points=tif2_min_points) }}
+      </div>
+      <div style="font-size:0.75rem;color:var(--text-muted);">
+        LLM narrative projections require {{ tif2_min_points - ppsd_history_count }} more validated PPSD update{{ "s" if (tif2_min_points - ppsd_history_count) > 1 }} to unlock.
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ── TIF Phase 2: EWMA + Pattern analytics (ANA-07 / TIF-P2) ── #}
+  <div id="tif-analytics-panel" style="margin-bottom:0.75rem; display:none;">
+    <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;
+                color:var(--text-muted);margin-bottom:0.4rem;">{{ _("Trajectory Analytics (EWMA)") }}</div>
+    <div id="tif-analytics-content" style="font-size:0.78rem;"></div>
+  </div>
+
+  <script nonce="{{ csp_nonce() }}">
+  (function() {
+    const DC_ID   = '{{ dc_anchor_id }}';
+    const PROJ_ID = '{{ project.id }}';
+
+    async function loadTifAnalytics() {
+      try {
+        const r = await apiFetch(
+          `/api/v1/projects/${PROJ_ID}/tif/projections/${encodeURIComponent(DC_ID)}/analytics`
+        );
+        if (!r.ok) return;
+        const d = await r.json();
+        if (!d.ok) return;
+
+        const panel   = document.getElementById('tif-analytics-panel');
+        const content = document.getElementById('tif-analytics-content');
+        if (!panel || !content) return;
+
+        const pat  = d.pattern   || {};
+        const ewma = d.ewma_summary || {};
+        const cpts = d.changepoints || [];
+
+        // Pattern badge
+        const patColors = {
+          improvement_continuous: '#34d399', improvement_volatile: '#fbbf24',
+          stagnation: '#94a3b8', degradation_continuous: '#ef4444',
+          degradation_volatile: '#f59e42', recovery: '#38bdf8',
+          first_assessment: '#a78bfa', mixed: '#94a3b8',
+        };
+        const patColor = patColors[pat.pattern] || '#94a3b8';
+        const confBadge = {high:'rgba(52,211,153,.15)', medium:'rgba(251,191,36,.15)', low:'rgba(148,163,184,.12)'}[pat.confidence] || '';
+        const confColor = {high:'#34d399', medium:'#fbbf24', low:'var(--text-faint)'}[pat.confidence] || '';
+
+        let html = `<div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+          <span style="font-size:0.75rem;font-weight:700;padding:0.15rem 0.5rem;border-radius:4px;
+                       background:${patColor}22;color:${patColor};border:1px solid ${patColor}44;">
+            ${(pat.pattern||'?').replace(/_/g,' ')}
+          </span>
+          <span style="font-size:0.75rem;padding:0.1rem 0.35rem;border-radius:4px;
+                       background:${confBadge};color:${confColor};">
+            ${pat.confidence||'?'} confidence
+          </span>
+          <span style="font-size:0.75rem;color:var(--text-muted);">${escHtml(pat.evidence||'')}</span>
+        </div>`;
+
+        // EWMA dim trends
+        const trendIcons = {improving:'↑', stable:'→', degrading:'↓', insufficient:'?'};
+        const trendColors = {improving:'#34d399', stable:'var(--text-muted)', degrading:'#ef4444', insufficient:'var(--text-faint)'};
+        const dimKeys = Object.keys(ewma);
+        if (dimKeys.length) {
+          html += `<div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.4rem;">`;
+          dimKeys.forEach(dim => {
+            const e = ewma[dim];
+            const ic = trendIcons[e.trend] || '?';
+            const tc = trendColors[e.trend] || 'var(--text-muted)';
+            html += `<span style="font-size:0.75rem;padding:0.1rem 0.4rem;border-radius:4px;
+                                  background:var(--surface-2);color:${tc};" title="EWMA=${e.latest_ewma}">
+              ${ic} ${dim} <span style="color:var(--text-faint);">${e.smoothed}</span>
+            </span>`;
+          });
+          html += `</div>`;
+        }
+
+        // Changepoints
+        if (cpts.length) {
+          html += `<div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem;">
+            ⚡ ${cpts.length} changepoint${cpts.length > 1 ? 's' : ''} detected:
+            ${cpts.slice(0,3).map(c =>
+              `<span style="color:${c.delta > 0 ? '#34d399' : '#ef4444'};">
+                ${c.date} ${c.dimension} ${c.delta > 0 ? '+' : ''}${c.delta.toFixed(1)}
+              </span>`
+            ).join(', ')}
+          </div>`;
+        }
+
+        content.innerHTML = html;
+        panel.style.display = 'block';
+      } catch(e) { /* silent — analytics are non-critical */ }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', loadTifAnalytics);
+    } else {
+      loadTifAnalytics();
+    }
+  })();
+  </script>
+
+  {# ── Server-rendered projections ── #}
+  {% if tif_projs %}
+  <div style="margin-bottom:0.75rem;">
+  {% for p in tif_projs %}
+  <div style="display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0;border-bottom:1px solid var(--border);flex-wrap:wrap;" id="proj-row-{{ p.id }}">
+    <span style="font-size:0.75rem;color:var(--text-muted);">{{ p.projected_at }}</span>
+    {% if p.realized %}
+    <span style="font-size:0.75rem;background:rgba(52,211,153,0.15);color:var(--success);border-radius:4px;padding:0.1rem 0.4rem;">
+      {% if p.accuracy_score is not none %}{{ _('✓ Realized — %(score)s%%', score=(p.accuracy_score*100)|round(0)|int) }}{% else %}{{ _('✓ Realized') }}{% endif %}
+    </span>
+    {% else %}
+    <span style="font-size:0.75rem;background:rgba(79,140,255,0.12);color:var(--strada-accent);border-radius:4px;padding:0.1rem 0.4rem;">
+      {{ _('Open H+%(periods)s', periods=p.horizon_periods) }}{% if p.horizon_date %} → {{ p.horizon_date }}{% endif %}
+    </span>
+    {% endif %}
+    <span style="font-size:0.75rem;color:var(--text);">
+      {% for dim, val in p.projected_state.items() %}{{ dim }}: <strong>{{ val }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}
+    </span>
+    {% if not p.realized %}
+    <button data-on-click='[["call","realizeDCProjection",[{{ (p.id)|tojson }}],0]]' class="btn btn-ghost btn-sm"
+            style="font-size:0.75rem;padding:0.1rem 0.4rem;margin-left:auto;">{{ _("Mark realized") }}</button>
+    {% endif %}
+  </div>
+  {% endfor %}
+  </div>
+  {% else %}
+  <div id="dc-proj-list" style="margin-bottom:0.75rem;">
+    <p style="font-size:0.75rem;color:var(--text-muted);margin:0;">{{ _("No projections yet.") }}</p>
+  </div>
+  {% endif %}
+
+  <!-- Quick projection form -->
+  <details style="border-top:1px solid var(--border); padding-top:0.75rem; margin-top:0.25rem;">
+    <summary style="font-size:0.78rem; font-weight:600; cursor:pointer; color:var(--text-muted);">
+      {{ _("+ Add projection for this DC") }}
+    </summary>
+    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.5rem; margin-top:0.6rem;">
+      <div>
+        <label style="font-size:0.75rem; color:var(--text-muted);">{{ _("Horizon (quarters)") }}</label>
+        <input id="dc-proj-horizon" class="form-control" type="number" min="1" max="12" value="2"
+               style="font-size:0.8rem; padding:0.3rem 0.5rem;">
+      </div>
+      <div>
+        <label style="font-size:0.75rem; color:var(--text-muted);">{{ _("Projected commitment status") }}</label>
+        <select id="dc-proj-ppsd" class="form-control" style="font-size:0.8rem; padding:0.3rem 0.5rem;">
+          <option value="unknown">{{ _("Not assessed") }}</option>
+          <option value="not_met">{{ _("Not met") }}</option>
+          <option value="partially_met" selected>{{ _("Partially met") }}</option>
+          <option value="met">{{ _("Met") }}</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size:0.75rem; color:var(--text-muted);">{{ _("Budget projected") }}</label>
+        <select id="dc-proj-budget" class="form-control" style="font-size:0.8rem; padding:0.3rem 0.5rem;">
+          <option value="unknown">{{ _("Unknown") }}</option>
+          <option value="unfunded">{{ _("Unfunded") }}</option>
+          <option value="partial">{{ _("Partial") }}</option>
+          <option value="funded" selected>{{ _("Funded") }}</option>
+        </select>
+      </div>
+      <div style="grid-column:span 3;">
+        <label style="font-size:0.75rem; color:var(--text-muted);">{{ _("Projection basis") }}</label>
+        <input id="dc-proj-basis" class="form-control" placeholder="{{ _('Signals and assumptions...') }}"
+               style="font-size:0.8rem; padding:0.3rem 0.5rem;">
+      </div>
+    </div>
+    <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top:0.5rem;">
+      <button class="btn btn-primary btn-sm" data-on-click='[["call","saveDCProjection",[],0]]' style="font-size:0.75rem;">
+        {{ _("Save") }}
+      </button>
+    </div>
+    <div id="dc-proj-msg" style="font-size:0.75rem; margin-top:0.25rem;"></div>
+  </details>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Mark realized": _("Mark realized")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Realized commitment status (met/partially_met/not_met):": _("Realized commitment status (met/partially_met/not_met):"), "Realized budget state (unfunded/partial/funded):": _("Realized budget state (unfunded/partial/funded):"), "Failed to realize projection.": _("Failed to realize projection.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const _DC_ANCHOR = '{{ dc_anchor_id }}';
+const _PROJ_PROJECT = {{ project.id }};
+
+async function loadDCProjections() {
+    try {
+        const r = await apiFetch(`/api/v1/projects/${_PROJ_PROJECT}/tif/projections?dc_anchor_id=${encodeURIComponent(_DC_ANCHOR)}&limit=10`);
+        const d = await r.json();
+        const projs = d.data || [];
+        const wrap = document.getElementById('dc-proj-list');
+        if (!projs.length) {
+            wrap.innerHTML = '<p style="font-size:0.75rem;color:var(--text-muted);margin:0;">No projections yet.</p>';
+            return;
+        }
+        wrap.innerHTML = projs.map(p => {
+            const state = p.projected_state || {};
+            const realized = p.realized_state;
+            const acc = p.accuracy_score != null ? ` — accuracy: ${(p.accuracy_score*100).toFixed(0)}%` : '';
+            const badge = realized
+                ? `<span style="font-size:0.75rem;background:rgba(52,211,153,0.15);color:var(--success);border-radius:4px;padding:0.1rem 0.4rem;">Realized${acc}</span>`
+                : `<span style="font-size:0.75rem;background:rgba(79,140,255,0.12);color:var(--strada-accent);border-radius:4px;padding:0.1rem 0.4rem;">Open — H+${p.horizon_periods}</span>`;
+            return `<div style="display:flex;align-items:center;gap:0.5rem;padding:0.3rem 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">
+                <span style="font-size:0.75rem;color:var(--text-muted);">${p.projected_at?.slice(0,10)}</span>
+                ${badge}
+                <span style="font-size:0.75rem;color:var(--text);">Commitment: ${(state.ppsd || '—').replace('_',' ')} · Budget: ${state.budget || '—'}</span>
+                ${!realized ? `<button data-on-click="${dataOn([["call","realizeDCProjection",[((p.id))],0]])}" class="btn btn-ghost btn-sm" style="font-size:0.75rem;padding:0.1rem 0.4rem;margin-left:auto;">${_t('Mark realized')}</button>` : ''}
+            </div>`;
+        }).join('');
+    } catch(e) { console.warn('DC projections load failed:', e); }
+}
+
+async function saveDCProjection() {
+    const horizon = parseInt(document.getElementById('dc-proj-horizon').value) || 2;
+    const ppsd    = document.getElementById('dc-proj-ppsd').value;
+    const budget  = document.getElementById('dc-proj-budget').value;
+    const basis   = document.getElementById('dc-proj-basis').value.trim();
+    const msg     = document.getElementById('dc-proj-msg');
+
+    const r = await apiFetch(`/api/v1/projects/${_PROJ_PROJECT}/tif/projections`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+            dc_anchor_id: _DC_ANCHOR,
+            horizon_periods: horizon,
+            projected_state: {ppsd, budget, roadmap: 'unknown', do_cycle: 'unknown'},
+            projection_basis: basis || null,
+        }),
+    });
+    const d = await r.json();
+    if (r.ok) {
+        msg.style.color = 'var(--success)';
+        msg.textContent = `Projection #${d.data.id} saved.`;
+        loadDCProjections();
+    } else {
+        msg.style.color = 'var(--danger)';
+        msg.textContent = d.detail || JSON.stringify(d);
+    }
+}
+
+async function realizeDCProjection(id) {
+    const ppsd   = prompt(_t('Realized commitment status (met/partially_met/not_met):')) || 'unknown';
+    const budget = prompt(_t('Realized budget state (unfunded/partial/funded):')) || 'unknown';
+    if (!ppsd) return;
+    const r = await apiFetch(`/api/v1/projects/${_PROJ_PROJECT}/tif/projections/${id}/realize`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({realized_state: {ppsd, budget, roadmap: 'unknown', do_cycle: 'unknown'}}),
+    });
+    if (r.ok) loadDCProjections();
+    else alert(_t('Failed to realize projection.'));
+}
+
+document.addEventListener('DOMContentLoaded', loadDCProjections);
+</script>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Scan for PPSD Signals": _("Scan for PPSD Signals"), "Select corpus": _("Select corpus"), "All documents (no corpus filter)": _("All documents (no corpus filter)"), "\u26a0 No parsed documents in this corpus. Parse documents first.": _("\u26a0 No parsed documents in this corpus. Parse documents first."), "Cancel": _("Cancel"), "Launch scan": _("Launch scan")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Unknown error": _("Unknown error"), "Launch scan": _("Launch scan")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// ── PPSD Signal Scan — corpus selection modal ─────────────────────────────────
+
+const _PPSD_DC    = {{ dc_anchor_id | tojson }};
+const _PPSD_PROJ  = {{ project.id }};
+
+async function launchPPSDScan() {
+    const btn = document.getElementById('ppsd-scan-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Loading…'; }
+    try {
+        const resp = await apiFetch(
+            `/projects/${_PPSD_PROJ}/documents/scan-dc/${encodeURIComponent(_PPSD_DC)}/corpus-options`
+        );
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Failed');
+        _showScanModal(data);
+    } catch(e) {
+        alert('Error: ' + e.message);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 100 80" style="color:var(--strada-accent);display:block;flex-shrink:0"><use href="#strada-logo"/></svg> Scan for PPSD signals';
+        }
+    }
+}
+
+function _showScanModal(data) {
+    document.getElementById('ppsd-scan-modal-overlay')?.remove();
+    const runs = data.corpus_runs || [];
+    const allCount = data.all_doc_count || 0;
+
+    const runOptions = runs.map(cr => {
+        const badge = cr.is_baseline ? ' 🏷 baseline' : '';
+        const status = cr.status !== 'active' ? ` (${cr.status})` : '';
+        return `<label class="ppsd-cr-opt" data-on-click="${dataOn([["call","_ppsdSelectRun",[{"$":"el"}],0]])}">
+            <input type="radio" name="ppsd_cr" value="${cr.id}" style="display:none">
+            <div class="ppsd-cr-label">${escHtml(cr.period_label)}${badge}${status}</div>
+            <div class="ppsd-cr-meta">${cr.run_type} · ${cr.doc_count} parsed document${cr.doc_count !== 1 ? 's' : ''}</div>
+        </label>`;
+    }).join('');
+
+    const overlay = document.createElement('div');
+    overlay.id = 'ppsd-scan-modal-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:900;background:rgba(14,16,30,.45);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;animation:annFadeIn .18s ease;';
+    overlay.onclick = e => { if (e.target === overlay) overlay.remove(); };
+
+    overlay.innerHTML = `
+    <style>
+    .ppsd-cr-opt { display:block;padding:.6rem .85rem;border:1.5px solid var(--border);border-radius:9px;cursor:pointer;transition:all .15s;user-select:none; }
+    .ppsd-cr-opt:hover { border-color:rgba(var(--strada-accent-rgb,91,79,211),.35);background:rgba(var(--strada-accent-rgb,91,79,211),.03); }
+    .ppsd-cr-opt.selected { border-color:var(--strada-accent,#5B4FD3);background:rgba(var(--strada-accent-rgb,91,79,211),.07); }
+    .ppsd-cr-label { font-size:.82rem;font-weight:600;color:var(--text1); }
+    .ppsd-cr-meta  { font-size:0.75rem;color:var(--text3);margin-top:.15rem; }
+    </style>
+    <div style="background:var(--modal-bg,rgba(255,255,255,.94));backdrop-filter:blur(28px) saturate(180%);
+                border:1px solid var(--modal-border,rgba(255,255,255,.9));border-radius:18px;
+                box-shadow:0 32px 64px rgba(0,0,0,.18);padding:1.75rem;min-width:440px;max-width:95vw;
+                animation:modalIn .2s cubic-bezier(.4,0,.2,1);">
+        <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1.1rem;">
+            <div style="width:38px;height:38px;border-radius:10px;background:rgba(var(--strada-accent-rgb,91,79,211),.1);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <svg width="16" height="16" viewBox="0 0 100 80" style="color:var(--strada-accent,#5B4FD3)"><use href="#strada-logo"/></svg>
+            </div>
+            <div>
+                <div style="font-size:.95rem;font-weight:800;color:var(--text1);">${_t('Scan for PPSD Signals')}</div>
+                <div style="font-size:0.75rem;color:var(--text3);margin-top:.1rem;">DC: ${escHtml(_PPSD_DC)}</div>
+            </div>
+            <button data-on-click='[["el","ppsd-scan-modal-overlay","remove"]]'
+                    style="margin-left:auto;width:28px;height:28px;border-radius:7px;border:none;cursor:pointer;background:var(--surface-2);display:flex;align-items:center;justify-content:center;color:var(--text2);">
+                <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 2l9 9M11 2L2 11"/></svg>
+            </button>
+        </div>
+        <div style="font-size:.8rem;color:var(--text2);margin-bottom:1rem;line-height:1.5;">
+            Choose which corpus of documents to scan. The AI will detect signals for this DC
+            across all 4 PPSD dimensions (People, Process, System, Data).
+        </div>
+        <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);margin-bottom:.5rem;">${_t('Select corpus')}</div>
+        <div style="display:flex;flex-direction:column;gap:.4rem;max-height:260px;overflow-y:auto;margin-bottom:.9rem;" id="ppsd-cr-list">
+            ${runOptions}
+            <label class="ppsd-cr-opt" data-on-click="${dataOn([["call","_ppsdSelectRun",[{"$":"el"}],0]])}">
+                <input type="radio" name="ppsd_cr" value="" style="display:none">
+                <div class="ppsd-cr-label">${_t('All documents (no corpus filter)')}</div>
+                <div class="ppsd-cr-meta">${allCount} parsed document${allCount !== 1 ? 's' : ''} across all periods</div>
+            </label>
+        </div>
+        <div id="ppsd-scan-warning" style="display:none;font-size:0.75rem;color:#E8920F;background:rgba(232,145,15,.08);border:1px solid rgba(232,145,15,.25);border-radius:7px;padding:.5rem .75rem;margin-bottom:.9rem;">
+            ${_t('⚠ No parsed documents in this corpus. Parse documents first.')}
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:.6rem;">
+            <button data-on-click='[["el","ppsd-scan-modal-overlay","remove"]]' class="btn btn-ghost">${_t('Cancel')}</button>
+            <button id="ppsd-launch-btn" data-on-click="${dataOn([["call","_ppsdLaunch",[],0]])}" class="btn btn-primary" disabled>${_t('Launch scan')}</button>
+        </div>
+    </div>`;
+
+    document.body.appendChild(overlay);
+    document.addEventListener('keydown', _ppsdEsc);
+
+    // Auto-select first option
+    const first = overlay.querySelector('.ppsd-cr-opt');
+    if (first) _ppsdSelectRun(first);
+}
+
+function _ppsdEsc(e) {
+    if (e.key === 'Escape') {
+        document.getElementById('ppsd-scan-modal-overlay')?.remove();
+        document.removeEventListener('keydown', _ppsdEsc);
+    }
+}
+
+function _ppsdSelectRun(el) {
+    document.querySelectorAll('.ppsd-cr-opt').forEach(o => o.classList.remove('selected'));
+    el.classList.add('selected');
+    const radio = el.querySelector('input[type=radio]');
+    if (radio) radio.checked = true;
+
+    const meta = el.querySelector('.ppsd-cr-meta');
+    const count = meta ? parseInt(meta.textContent) : 1;
+    const warning = document.getElementById('ppsd-scan-warning');
+    const btn = document.getElementById('ppsd-launch-btn');
+    const empty = (count === 0);
+    if (warning) warning.style.display = empty ? 'block' : 'none';
+    if (btn) btn.disabled = empty;
+}
+
+async function _ppsdLaunch() {
+    const selected = document.querySelector('input[name="ppsd_cr"]:checked');
+    const crId = selected ? (selected.value ? parseInt(selected.value) : null) : null;
+
+    const btn = document.getElementById('ppsd-launch-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Launching…'; }
+
+    try {
+        const resp = await apiFetch(
+            `/projects/${_PPSD_PROJ}/documents/scan-dc/${encodeURIComponent(_PPSD_DC)}`,
+            { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ collection_run_id: crId }) }
+        );
+        const data = await resp.json();
+        if (!resp.ok || data.error) throw new Error(data.error || _t('Unknown error'));
+        document.getElementById('ppsd-scan-modal-overlay')?.remove();
+        document.removeEventListener('keydown', _ppsdEsc);
+        window.location.href = data.redirect_url;
+    } catch(e) {
+        alert('Launch failed: ' + e.message);
+        if (btn) { btn.disabled = false; btn.textContent = _t('Launch scan'); }
+    }
+}
+
+function escHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+
+<script nonce="{{ csp_nonce() }}" src="/static/vendor/chartjs/chart.umd.js"></script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "dc_anchor" %}
+{% set ann_object_id        = dc_anchor_id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "readiness/_macros.html" import styles, lv, status, head %}
+{% block title %}{{ _("Readiness") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<strong>{{ _("Readiness") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'home') }}
+{% if error %}<div class="rd-banner rd-err" role="alert">{{ error }}</div>{% endif %}
+{% set s = res.summary %}
+<div class="rd-tabs" aria-label="{{ _('Filter by state') }}">
+  <a href="?" {% if not status_filter %}class="active"{% endif %}>{{ _("All") }} ({{ res.dcs | length }})</a>
+  <a href="?status=uncovered" {% if status_filter == 'uncovered' %}class="active"{% endif %}>{{ status('uncovered') }} {{ s.uncovered }}</a>
+  <a href="?status=accepted" {% if status_filter == 'accepted' %}class="active"{% endif %}>{{ status('accepted') }} {{ s.accepted }}</a>
+  <a href="?status=ready" {% if status_filter == 'ready' %}class="active"{% endif %}>{{ status('ready') }} {{ s.ready }}</a>
+  <a href="?status=no_requirement" {% if status_filter == 'no_requirement' %}class="active"{% endif %}>{{ status('no_requirement') }} {{ s.no_requirement }}</a>
+</div>
+
+<section class="rd-card" aria-labelledby="rd-list">
+  <h2 id="rd-list" class="sr-only">{{ _("Capabilities") }}</h2>
+  {% if rows %}
+  <div style="overflow-x:auto;">
+  <table class="data-table" style="font-size:0.8rem;">
+    <thead><tr><th>{{ _("Data capability") }}</th><th>{{ _("Expected") }}</th><th>{{ _("Ready at") }}</th>
+      <th>{{ _("Dimensions against the expected profile") }}</th><th>{{ _("Declared targets") }}</th><th>{{ _("State") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td><a href="/projects/{{ project.id }}/readiness/dc/{{ r.dc }}"><strong>{{ r.label }}</strong></a><br><span class="rd-muted">{% if r.native %}{{ _("Native on") }} {% for a in r.anchors %}{{ res.labels.get(a, a) }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ r.dc }}{% endif %}</span></td>
+      <td>{% if r.required %}{{ lv(r.required) }}<br><span class="rd-muted">{{ r.exposure.cc | length }} CC · {{ r.exposure.bp | length }} BP</span>
+          {% if r.overdemand %}<br><span class="rd-muted" style="color:#B45309;" title="{{ _('A process asks more of the capability than its critical capabilities ask of the process') }}">⚠ {{ _("over-demand") }}</span>{% endif %}
+          {% else %}<span class="rd-muted">—</span>{% endif %}</td>
+      <td>{{ lv(r.attained) }}{% if r.levels_from %}<br><span class="rd-muted" title="{{ _('This sub-capability has no levels of its own: those of its parent are read') }}">{{ _("levels of") }} {{ r.levels_from }}</span>{% endif %}</td>
+      <td>{% if r.profile %}{% for d in PPSD %}{% set m = r.profile.mins[d] %}
+          <span class="rd-dim {{ 'gap' if d in r.gap else 'ok' if m else '' }}" title="{{ d }}: {{ r.current.get(d, 'absent') }}{% if m %} / {{ _('minimum') }} {{ m }}{% endif %}">{{ d[:2] | upper }}{% if d in r.gap %} ✗{% elif m %} ✓{% endif %}</span>
+          {% endfor %}{% if r.profile.source == 'generic' %}<br><span class="rd-muted" title="{{ _('No profile in the taxonomy or the project: every dimension must hold the level') }}">{{ _("generic profile") }}</span>{% endif %}
+          {% else %}<span class="rd-muted">—</span>{% endif %}</td>
+      <td>{% set over = r.declared_vs | dictsort | selectattr(1, 'equalto', 'over') | list %}{% set under = r.declared_vs | dictsort | selectattr(1, 'equalto', 'under') | list %}
+          {% if over %}<span class="rd-muted" style="color:#B45309;" title="{{ _('Declared target above what the expected readiness needs: over-investment (satisficing)') }}">↑ {{ over | map('first') | join(', ') }}</span>{% endif %}
+          {% if under %}<span class="rd-muted" style="color:#DC2626;" title="{{ _('Declared target below what the expected readiness needs') }}">↓ {{ under | map('first') | join(', ') }}</span>{% endif %}
+          {% if not over and not under %}<span class="rd-muted">—</span>{% endif %}</td>
+      <td>{{ status(r.status) }}
+          {% if r.inherited %}<br><span class="rd-muted" title="{{ _('Inherits the risk of the capabilities it depends on') }}">⇣ {{ r.inherited | length }} {{ _("inherited") }}</span>{% endif %}
+          {% if r.expired %}<br><span class="rd-muted" style="color:#DC2626;">{{ _("acceptance expired") }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="rd-muted">{{ _("No data capability here. Expectations come from the target levels of the BP → DC links whose process serves a critical capability.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}

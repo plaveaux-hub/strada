@@ -1,0 +1,1016 @@
+{% extends "base.html" %}
+{% block title %}Data Citizenship Matrix — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ _("Data Citizenship Matrix") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <h1>{{ _("Data Citizenship Matrix") }}</h1>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["citizenship",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+    <span class="badge badge-matrix" style="background:rgba(167,139,250,0.15);color:#a78bfa;border:1px solid rgba(167,139,250,0.3);">{{ _("RACI") }}</span>
+</div>
+
+<!-- Toolbar — same pattern as BP→DC -->
+<div class="matrix-toolbar">
+    <button class="fold-toggle-btn" id="cit-fold-toggle" data-on-click='[["call","mxToggleFold",[],0]]' title="{{ _('Expand / Collapse all groups') }}" aria-label="{{ _('Toggle DC groups') }}">
+        <svg id="cit-fold-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 4.5l5 5 5-5"/>
+        </svg>
+    </button>
+    <div style="flex:1"></div>
+    <button class="ai-btn" data-on-click='[["call","openDiscoverModal",[],0]]' title="{{ _('Discover stakeholders (AI)') }}" aria-label="{{ _('Discover stakeholders') }}"><svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg> {{ _("Discover stakeholders") }}</button>
+    <details style="position:relative;display:inline-block;">
+        <summary class="btn btn-ghost btn-small" style="list-style:none;cursor:pointer;">{{ _("➕ Add stakeholder") }}</summary>
+        <div style="position:absolute;right:0;top:100%;z-index:200;background:var(--surface-1);
+                    border:1px solid var(--border);border-radius:8px;padding:1rem;width:420px;
+                    box-shadow:0 8px 24px rgba(0,0,0,.4);margin-top:0.25rem;">
+            <form method="POST" action="/projects/{{ project.id }}/citizenship/add"
+                  style="display:flex;flex-direction:column;gap:0.5rem;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
+                    <div>
+                        <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Full name *") }}</label>
+                        <input name="full_name" required placeholder="{{ _('Jane Smith') }}" class="form-input" style="font-size:0.82rem;width:100%;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Job Title") }}</label>
+                        <input name="job_title" placeholder="{{ _('Head of Data') }}" class="form-input" style="font-size:0.82rem;width:100%;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("DOM Role *") }}</label>
+                        <select name="data_role" class="form-input" style="font-size:0.82rem;width:100%;">
+                            {% for r in data_roles %}<option>{{ r }}</option>{% endfor %}
+                            <option>{{ _("Other") }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Department") }}</label>
+                        <input name="department" placeholder="{{ _('IT / Finance…') }}" class="form-input" style="font-size:0.82rem;width:100%;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Email") }}</label>
+                        <input name="email" type="email" placeholder="{{ _('jane@company.com') }}" class="form-input" style="font-size:0.82rem;width:100%;">
+                    </div>
+                    <div>
+                        <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Phone") }}</label>
+                        <input name="phone" placeholder="+33 6 …" class="form-input" style="font-size:0.82rem;width:100%;">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-small" style="align-self:flex-end;">{{ _("Add") }}</button>
+            </form>
+        </div>
+    </details>
+
+    <!-- Import / LDAP buttons -->
+    <div style="display:flex;gap:0.5rem;align-items:center;">
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","openImportModal",[],0]]' title="{{ _('Import from Excel/CSV') }}">
+            ⬆ {{ _("Import Excel") }}
+        </button>
+        {% if ou_with_responsible %}
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","openFromOuModal",[],0]]'
+                title="{{ _('Create data citizens from org unit responsibles') }}"
+                style="display:inline-flex;align-items:center;gap:.35rem;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 0 1-3-3.87"/>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+            {{ _("From org units") }}
+        </button>
+        {% endif %}
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","openLdapModal",[],0]]' title="{{ _('Sync from Active Directory / LDAP') }}">
+            🔗 {{ _("LDAP / AD sync") }}
+        </button>
+        <a href="/api/v1/projects/{{ project.id }}/stakeholders/import/template"
+           class="btn btn-ghost btn-small" title="{{ _('Download Excel template') }}">
+            ⬇ {{ _("Template") }}
+        </a>
+    </div>
+
+    <div class="matrix-save-status saved" id="save-status"><span>{{ _("✓ Saved") }}</span></div>
+</div>
+
+{% if not roles %}
+<div class="empty-state">
+    <div class="empty-state-icon">👥</div>
+    <h3>{{ _("No stakeholders yet") }}</h3>
+    <p>{{ _("Use") }} <strong>{{ _("🔍 Discover stakeholders") }}</strong> {{ _("or add one manually.") }}</p>
+</div>
+{% elif not l1_nodes %}
+<div class="empty-state">
+    <div class="empty-state-icon">▦</div>
+    <h3>{{ _("DOM taxonomy not loaded") }}</h3>
+    <p>{{ _("Load the DOM OWL file to display capabilities.") }}</p>
+</div>
+{% else %}
+
+<!-- Build flat col list mirroring BP→DC pattern -->
+{% set cols = [] %}
+{% for l1 in l1_nodes %}
+  {% set l2s = l2_nodes | selectattr("parent_id", "equalto", l1.id) | list %}
+  {% if l2s %}
+    {% for l2 in l2s %}
+      {% set l3s = l3_nodes | selectattr("parent_id", "equalto", l2.id) | list %}
+      {% if l3s %}
+        {# Push L2 as a header col, then each L3 #}
+        {% set _ = cols.append({'id': l2.id, 'name': l2.label_en, 'level': 'L2',
+                                'macro_id': l1.id, 'macro_name': l1.label_en,
+                                'l2_id': l2.id, 'l3_count': l3s|length,
+                                'definition': l2.definition_en}) %}
+        {% for l3 in l3s %}
+          {% set _ = cols.append({'id': l3.id, 'name': l3.label_en, 'level': 'L3',
+                                  'macro_id': l1.id, 'macro_name': l1.label_en,
+                                  'l2_id': l2.id, 'l3_count': 0,
+                                  'definition': l3.definition_en}) %}
+        {% endfor %}
+      {% else %}
+        {# L2 with no L3 — treat as leaf #}
+        {% set _ = cols.append({'id': l2.id, 'name': l2.label_en, 'level': 'L2',
+                                'macro_id': l1.id, 'macro_name': l1.label_en,
+                                'l2_id': l2.id, 'l3_count': 0,
+                                'definition': l2.definition_en}) %}
+      {% endif %}
+    {% endfor %}
+  {% else %}
+    {# L1 with no L2 — treat as leaf #}
+    {% set _ = cols.append({'id': l1.id, 'name': l1.label_en, 'level': 'L2',
+                            'macro_id': l1.id, 'macro_name': l1.label_en,
+                            'l2_id': l1.id, 'l3_count': 0,
+                            'definition': l1.definition_en}) %}
+  {% endif %}
+{% endfor %}
+
+<div class="matrix-wrapper">
+<table class="matrix-table" id="matrix-table">
+<thead>
+  <!-- Row 1: L1 macro-process group headers -->
+  <tr class="mx-l1-row">
+    <th class="matrix-corner" rowspan="2"
+        style="min-width:200px;max-width:240px;text-align:left;padding:0.4rem 0.6rem;
+               font-size:0.75rem;color:var(--text-muted);font-weight:600;">
+        {{ _("Stakeholder") }}
+    </th>
+    {% set ns = namespace(prev_macro='') %}
+    {% for col in cols %}
+    {% if col.macro_id != ns.prev_macro %}
+    {% set macro_count = cols | selectattr('macro_id', 'equalto', col.macro_id) | list | length %}
+    <th class="mx-l1-header mx-l1-{{ col.macro_name | lower | replace(' ','_') | truncate(8,true,'') }}"
+        colspan="{{ macro_count }}"
+        data-macro-id="{{ col.macro_id }}">
+        <div class="mx-l1-content">
+            <button class="mx-hdr-btn mx-hdr-info"
+                    data-on-click='[["call","openDomInfo",[{{ (((col.macro_id)|string))|tojson }},{"$":"event"}],0]]'
+                    title="{{ _('View details') }}">?</button>
+            <span class="mx-l1-tag">L1</span>
+            <span class="mx-l1-name">{{ col.macro_name }}</span>
+            <button class="mx-hdr-btn mx-hdr-toggle"
+                    data-on-click='[["call","toggleMacro",[{{ (((col.macro_id)|string))|tojson }},{"$":"event"}],0]]'
+                    title="{{ _('Expand/Collapse') }}">−</button>
+        </div>
+    </th>
+    {% set ns.prev_macro = col.macro_id %}
+    {% endif %}
+    {% endfor %}
+  </tr>
+  <!-- Row 2: L2/L3 column headers -->
+  <tr>
+    {% for col in cols %}
+    <th class="matrix-col-header"
+        data-col-id="{{ col.id }}"
+        data-macro="{{ col.macro_id }}"
+        data-l2="{{ col.l2_id }}"
+        data-level="{{ col.level }}">
+        <div class="mx-col-top">
+            <button class="mx-hdr-btn mx-hdr-info"
+                    data-on-click='[["call","openDomInfo",[{{ (((col.id)|string))|tojson }},{"$":"event"}],0]]'
+                    title="{{ col.definition or col.name }}">?</button>
+            {% if col.level == 'L2' and col.l3_count > 0 %}
+            <button class="mx-hdr-btn mx-hdr-toggle"
+                    data-on-click='[["call","toggleL2",[{{ (((col.l2_id)|string))|tojson }},{"$":"event"}],0]]'
+                    title="{{ _('Show/hide L3') }}">+</button>
+            {% endif %}
+        </div>
+        <div class="mx-col-label-box">
+            <div class="mx-col-label-text">
+                <span class="mx-level-tag">{{ col.level }}</span> {{ col.name }}
+            </div>
+        </div>
+    </th>
+    {% endfor %}
+  </tr>
+</thead>
+<tbody>
+  <!-- RACI legend row -->
+  <tr style="background:var(--surface-2);">
+    <th class="matrix-row-header"
+        style="font-size:0.75rem;color:var(--text-muted);font-style:italic;font-weight:400;">
+        {{ _("Click a cell to cycle: R → A → C → I → —") }}
+        <div style="display:flex;gap:0.4rem;margin-top:0.2rem;flex-wrap:wrap;">
+          {% for v,c in [('R','#34d399'),('A','#f59e42'),('C','#818cf8'),('I','#f472b6')] %}
+          <span style="font-size:0.75rem;font-weight:700;color:{{ c }};">{{ v }}</span>
+          {% endfor %}
+        </div>
+    </th>
+    {% for col in cols %}
+    <td style="background:var(--surface-2);border:none;"></td>
+    {% endfor %}
+  </tr>
+  <!-- One row per stakeholder -->
+  {% for role in roles %}
+  <tr>
+    <th class="matrix-row-header" style="vertical-align:top;padding:0.4rem 0.6rem;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.3rem;">
+            <div>
+                <div style="font-weight:600;font-size:0.82rem;">{{ role.full_name }}</div>
+                {% if role.job_title %}<div style="font-size:0.75rem;color:var(--text-muted);">{{ role.job_title }}</div>{% endif %}
+                <div style="font-size:0.75rem;color:#a78bfa;">{{ role.data_role }}</div>
+                {% if role.department %}<div style="font-size:0.75rem;color:var(--text-muted);">{{ role.department }}</div>{% endif %}
+                {% if role.email %}
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.1rem;">
+                    <a href="mailto:{{ role.email }}" style="color:inherit;text-decoration:none;" title="{{ role.email }}">✉ {{ role.email }}</a>
+                </div>{% endif %}
+                {% if role.phone %}
+                <div style="font-size:0.75rem;color:var(--text-muted);">📞 {{ role.phone }}</div>{% endif %}
+                {% if role.source and role.source != 'manual' %}
+                <div style="margin-top:0.15rem;">
+                    <span style="font-size:0.75rem;padding:0.05rem 0.3rem;border-radius:3px;background:var(--surface-3);color:var(--text-muted);">{{ role.source }}</span>
+                </div>{% endif %}
+            </div>
+            <form method="POST" action="/projects/{{ project.id }}/citizenship/{{ role.id }}/delete"
+                  data-on-submit='[["confirm",{{ ("Remove " ~ ((role.full_name)|string) ~ "?")|tojson }}]]'
+                  style="flex-shrink:0;margin-top:0.1rem;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="mx-hdr-btn"
+                        style="color:var(--danger);font-size:0.75rem;padding:0.1rem 0.3rem;">✕</button>
+            </form>
+        </div>
+    </th>
+    {% for col in cols %}
+    {% set rv = raci_map.get(role.id, {}).get(col.id, '') %}
+    <td class="matrix-cell"
+        data-col-id="{{ col.id }}"
+        data-macro="{{ col.macro_id }}"
+        data-l2="{{ col.l2_id }}"
+        data-level="{{ col.level }}"
+        style="text-align:center;cursor:pointer;padding:0.2rem;"
+        data-on-click='[["call","cycleRaci",[{"$":"el"},{{ (role.id)|tojson }},{{ (((col.id)|string))|tojson }}],0]]'
+        title="{{ role.full_name }} × {{ col.name }}">
+        {% if rv %}
+        <div class="raci-badge raci-{{ rv }}">{{ rv }}</div>
+        {% else %}
+        <div class="raci-badge raci-empty">—</div>
+        {% endif %}
+    </td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+</tbody>
+</table>
+</div><!-- /matrix-wrapper -->
+
+{% endif %}
+
+<!-- RACI badge styles — injected once -->
+<style>
+.raci-badge {
+    display:inline-flex;align-items:center;justify-content:center;
+    width:22px;height:22px;border-radius:4px;
+    font-size:0.75rem;font-weight:700;
+    transition:background 0.1s;
+}
+.raci-R { background:color-mix(in srgb,#34d399 20%,transparent); color:#34d399; }
+.raci-A { background:color-mix(in srgb,#f59e42 20%,transparent); color:#f59e42; }
+.raci-C { background:color-mix(in srgb,#818cf8 20%,transparent); color:#818cf8; }
+.raci-I { background:color-mix(in srgb,#f472b6 20%,transparent); color:#f472b6; }
+.raci-empty { color:var(--border); background:transparent; }
+.matrix-cell:hover .raci-badge { filter:brightness(1.2); }
+</style>
+
+<!-- ── Discover Modal ── (same as before) ─────────────────────────── -->
+<div id="discover-modal" style="display:none;position:fixed;inset:0;z-index:9000;
+     background:rgba(0,0,0,0.75);align-items:flex-start;justify-content:center;
+     padding-top:3rem;overflow-y:auto;">
+  <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;
+              width:min(96vw,900px);margin-bottom:3rem;box-shadow:0 24px 64px rgba(0,0,0,.6);">
+    <div style="display:flex;align-items:center;gap:0.75rem;padding:1rem 1.25rem;
+                border-bottom:1px solid var(--border);">
+      <span style="font-size:1.2rem;">🔍</span>
+      <div style="flex:1;">
+        <div style="font-weight:600;">{{ _("Discover Stakeholders from Documents") }}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">{{ _("AI scans project passages to identify people &amp; teams") }}</div>
+      </div>
+      <button class="btn btn-ghost btn-small" data-on-click='[["call","closeDiscoverModal",[],0]]' style="font-size:1.1rem;padding:0.3rem 0.6rem;" aria-label="{{ _('Close') }}">✕</button>
+    </div>
+    <div id="disc-body" style="padding:1.25rem;">
+      <div id="disc-loading" style="text-align:center;padding:2.5rem 1rem;color:var(--text-muted);">
+        <div style="font-size:1.5rem;margin-bottom:1rem;">⏳</div>
+        <div id="disc-step-label" style="font-weight:500;margin-bottom:0.5rem;color:var(--text);">{{ _("Initializing…") }}</div>
+        <div style="width:100%;max-width:400px;margin:0.75rem auto;height:6px;
+                    background:var(--border);border-radius:3px;overflow:hidden;">
+          <div id="disc-bar" style="height:100%;width:0%;background:var(--primary-light);
+               border-radius:3px;transition:width 0.6s ease;"></div>
+        </div>
+        <div id="disc-step-sub" style="font-size:0.78rem;">{{ _("This may take 20–40 seconds") }}</div>
+      </div>
+      <div id="disc-error" style="display:none;color:var(--danger);padding:1rem;
+           background:color-mix(in srgb,var(--danger) 10%,transparent);border-radius:6px;"></div>
+      <div id="disc-results" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+          <div id="disc-summary" style="font-size:0.85rem;color:var(--text-muted);"></div>
+          <div style="display:flex;gap:0.5rem;">
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","discSelectAll",[true],0]]'>{{ _("Select all") }}</button>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","discSelectAll",[false],0]]'>{{ _("Clear") }}</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="margin:0;font-size:0.8rem;">
+            <thead><tr>
+              <th style="width:2rem;"></th>
+              <th>{{ _("Name / Team") }}</th>
+              <th>{{ _("Job Title") }}</th>
+              <th>{{ _("DOM Role") }}</th>
+              <th>{{ _("Dept") }}</th>
+              <th>{{ _("Source hint") }}</th>
+            </tr></thead>
+            <tbody id="disc-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div id="disc-footer" style="display:none;padding:0.75rem 1.25rem;
+         border-top:1px solid var(--border);justify-content:flex-end;gap:0.5rem;">
+      <button class="btn btn-secondary" data-on-click='[["call","closeDiscoverModal",[],0]]'>{{ _("Cancel") }}</button>
+      <button class="btn btn-primary" id="disc-apply-btn" data-on-click='[["call","discApply",[],0]]'>{{ _("✓ Add selected") }}</button>
+    </div>
+  </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Reading document passages\u2026": _("Reading document passages\u2026"), "Done!": _("Done!"), "No stakeholders selected.": _("No stakeholders selected.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PID = {{ project.id }};
+const RACI_CYCLE = ['R','A','C','I','—'];
+const DOM_ROLES  = {{ data_roles | tojson }};
+
+// ── Same JS as BP→DC for fold/unfold ─────────────────────────────────
+
+function setColVisible(colId, show) {
+    const d = show ? '' : 'none';
+    const th = document.querySelector('th[data-col-id="' + colId + '"]');
+    if (th) th.style.display = d;
+    document.querySelectorAll('td[data-col-id="' + colId + '"]').forEach(td => td.style.display = d);
+}
+
+function toggleMacro(macroId, ev) {
+    ev.stopPropagation();
+    const btn = ev.currentTarget;
+    const expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+    if (expanding) {
+        document.querySelectorAll('th[data-macro="' + macroId + '"][data-level="L2"]').forEach(th => {
+            setColVisible(th.dataset.colId, true);
+        });
+    } else {
+        document.querySelectorAll('th[data-macro="' + macroId + '"][data-level="L2"]').forEach(th => {
+            setColVisible(th.dataset.colId, false);
+        });
+        document.querySelectorAll('th[data-macro="' + macroId + '"][data-level="L3"]').forEach(th => {
+            setColVisible(th.dataset.colId, false);
+        });
+    }
+    updateL1Colspan(macroId);
+}
+
+function toggleL2(l2Id, ev) {
+    ev.stopPropagation();
+    const btn = ev.currentTarget;
+    const expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+    document.querySelectorAll('th[data-l2="' + l2Id + '"][data-level="L3"]').forEach(th => {
+        setColVisible(th.dataset.colId, expanding);
+    });
+    const l2Th = document.querySelector('th[data-col-id="' + l2Id + '"]');
+    if (l2Th) updateL1Colspan(l2Th.dataset.macro);
+}
+
+function updateL1Colspan(macroId) {
+    const visibleCols = document.querySelectorAll('th[data-macro="' + macroId + '"]:not(.mx-l1-header)');
+    let count = 0;
+    visibleCols.forEach(th => { if (th.style.display !== 'none') count++; });
+    const l1Th = document.querySelector('.mx-l1-header[data-macro-id="' + macroId + '"]');
+    if (l1Th) l1Th.setAttribute('colspan', Math.max(count, 1));
+}
+
+function mxExpandAll() {
+    document.querySelectorAll('th[data-col-id]').forEach(th => th.style.display = '');
+    document.querySelectorAll('td[data-col-id]').forEach(td => td.style.display = '');
+    document.querySelectorAll('.mx-hdr-toggle').forEach(b => b.textContent = '−');
+    document.querySelectorAll('.mx-l1-header').forEach(th => {
+        const total = document.querySelectorAll('th[data-macro="' + th.dataset.macroId + '"]:not(.mx-l1-header)').length;
+        th.setAttribute('colspan', total);
+    });
+}
+
+function mxCollapseAll() {
+    document.querySelectorAll('th[data-level="L2"], th[data-level="L3"]').forEach(th => {
+        setColVisible(th.dataset.colId, false);
+    });
+    document.querySelectorAll('.mx-hdr-toggle').forEach(b => b.textContent = '+');
+    document.querySelectorAll('.mx-l1-header').forEach(th => th.setAttribute('colspan', '1'));
+}
+
+/* Global fold toggle of the toolbar: expand everything, or fold back to the top level. */
+let _mxAllOpen = false;
+function mxToggleFold() {
+    _mxAllOpen = !_mxAllOpen;
+    if (_mxAllOpen) mxExpandAll(); else mxCollapseAll();
+    const icon = document.getElementById('cit-fold-icon');
+    if (icon) icon.style.transform = _mxAllOpen ? 'rotate(180deg)' : '';
+    const btn = document.getElementById('cit-fold-toggle');
+    if (btn) btn.setAttribute('aria-expanded', _mxAllOpen ? 'true' : 'false');
+}
+
+/* On load: show L2, hide L3 */
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('th[data-level="L3"]').forEach(th => {
+        setColVisible(th.dataset.colId, false);
+    });
+});
+
+// ── RACI cell cycle ───────────────────────────────────────────────────
+const RACI_COLORS = {R:'raci-R',A:'raci-A',C:'raci-C',I:'raci-I','—':'raci-empty'};
+
+function cycleRaci(td, roleId, dcId) {
+    const badge = td.querySelector('.raci-badge');
+    const cur   = badge ? badge.textContent.trim() : '—';
+    const next  = RACI_CYCLE[(RACI_CYCLE.indexOf(cur) + 1) % RACI_CYCLE.length];
+
+    // Optimistic update
+    Object.values(RACI_COLORS).forEach(c => badge.classList.remove(c));
+    badge.classList.add(RACI_COLORS[next] || 'raci-empty');
+    badge.textContent = next;
+
+    // Show saving indicator
+    const status = document.getElementById('save-status');
+    status.className = 'matrix-save-status saving';
+    status.innerHTML = '<span>⏳ Saving…</span>';
+
+    apiFetch('/projects/' + PID + '/citizenship/' + roleId + '/raci', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({dc_node_id: dcId, raci_value: next}),
+    })
+    .then(r => r.json())
+    .then(() => {
+        status.className = 'matrix-save-status saved';
+        status.innerHTML = '<span>✓ Saved</span>';
+    })
+    .catch(() => {
+        // Revert
+        badge.textContent = cur;
+        Object.values(RACI_COLORS).forEach(c => badge.classList.remove(c));
+        badge.classList.add(RACI_COLORS[cur] || 'raci-empty');
+        status.className = 'matrix-save-status error';
+        status.innerHTML = '<span>✗ Error</span>';
+    });
+}
+
+// ── DOM Info Modal ────────────────────────────────────────────────────
+function openDomInfo(nodeId, ev) {
+    if (ev) ev.stopPropagation();
+    if (typeof window.showDomInfoModal === 'function') {
+        window.showDomInfoModal(nodeId);
+    } else {
+        window.open('/taxonomy/browse?node=' + nodeId, '_blank');
+    }
+}
+
+// ── Discover Modal ────────────────────────────────────────────────────
+let _discSuggs = [];
+
+function openDiscoverModal() {
+    document.getElementById('discover-modal').style.display = 'flex';
+    document.getElementById('disc-loading').style.display  = 'block';
+    document.getElementById('disc-error').style.display    = 'none';
+    document.getElementById('disc-results').style.display  = 'none';
+    document.getElementById('disc-footer').style.display   = 'none';
+    _discSuggs = [];
+
+    const bar   = document.getElementById('disc-bar');
+    const label = document.getElementById('disc-step-label');
+    const sub   = document.getElementById('disc-step-sub');
+    bar.style.width = '3%';
+    label.textContent = _t('Reading document passages…');
+    sub.textContent = '';
+
+    const fail = (err) => {
+        document.getElementById('disc-loading').style.display = 'none';
+        const el = document.getElementById('disc-error');
+        el.style.display = 'block';
+        el.textContent = 'Error: ' + (err && err.message ? err.message : err);
+    };
+    const errMsg = (data) => (typeof data.error === 'string') ? data.error
+        : (data.error.message || JSON.stringify(data.error));
+
+    // The scan runs in the background (one LLM call per batch of passages): poll its progress.
+    function poll(jobId) {
+        apiFetch('/projects/' + PID + '/citizenship/initialize/' + jobId)
+            .then(r => r.json())
+            .then(data => {
+                if (data.error && data.status !== 'failed') throw new Error(errMsg(data));
+                const pct = data.total ? Math.round(100 * data.done / data.total) : 100;
+                // recognition fills the first 30 % of the bar, qualification the rest
+                const overall = data.phase === 'recognition' ? 0.3 * pct : 30 + 0.7 * pct;
+                bar.style.width = Math.max(3, Math.round(overall)) + '%';
+                label.textContent = data.phase === 'recognition'
+                    ? 'Recognising names… passage ' + data.done + ' of ' + data.total
+                    : 'Qualifying people and teams… batch ' + data.done + ' of ' + data.total;
+                sub.textContent = (data.phase === 'recognition'
+                        ? 'Engines: ' + ((data.ner_backends || []).join(', ') || 'none')
+                        : data.passages_scanned + ' passages naming someone (of ' + data.passages_read + ')')
+                    + ' · ' + (data.suggestions || []).length + ' found so far'
+                    + (data.failed_batches ? ' · ' + data.failed_batches + ' batch(es) failed' : '');
+                if (data.status === 'running') { setTimeout(() => poll(jobId), 2500); return; }
+                if (data.status === 'failed') throw new Error(errMsg(data));
+                bar.style.width = '100%';
+                label.textContent = _t('Done!');
+                _discSuggs = data.suggestions || [];
+                setTimeout(() => renderDiscSuggs(data), 350);
+            })
+            .catch(fail);
+    }
+
+    apiFetch('/projects/' + PID + '/citizenship/initialize', {method:'POST'})
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) throw new Error(errMsg(data));
+            if (data.status === 'done') {
+                _discSuggs = data.suggestions || [];
+                renderDiscSuggs(data);
+                return;
+            }
+            poll(data.job_id);
+        })
+        .catch(fail);
+}
+
+function closeDiscoverModal() {
+    document.getElementById('discover-modal').style.display = 'none';
+}
+
+function renderDiscSuggs(data) {
+    document.getElementById('disc-loading').style.display = 'none';
+    const suggs  = data.suggestions || [];
+    const newCnt = suggs.filter(s => !s._already_exists).length;
+    const exCnt  = suggs.filter(s =>  s._already_exists).length;
+    document.getElementById('disc-summary').textContent =
+        data.passages_scanned + ' passages naming someone scanned (of ' + data.passages_read + ') · ' + suggs.length + ' found · ' + newCnt + ' new · ' + exCnt + ' already in matrix'
+        + (data.failed_batches ? ' · ' + data.failed_batches + ' batch(es) failed' : '')
+        + ' · recognition: ' + ((data.ner_backends || []).join(', ') || 'none')
+        + (data.qualified ? '' : ' · no LLM configured: roles not qualified');
+
+    const tbody = document.getElementById('disc-tbody');
+    tbody.innerHTML = '';
+    suggs.forEach((s, i) => {
+        const exists = s._already_exists;
+        const tr = document.createElement('tr');
+        tr.style.opacity = exists ? '0.45' : '1';
+        tr.innerHTML =
+            '<td><input type="checkbox" class="disc-cb" data-idx="' + i + '"' +
+            (exists ? ' disabled' : (s._default_unchecked ? '' : ' checked')) +
+            ' style="accent-color:var(--primary-light);"></td>' +
+            '<td><input type="text" data-field="full_name" data-idx="' + i + '" value="' + _e(s.full_name || s.person_name || '') + '"' +
+            (exists ? ' disabled' : '') +
+            ' style="width:130px;font-size:0.78rem;padding:0.2rem 0.4rem;background:var(--surface-1);border:1px solid var(--border);border-radius:4px;color:var(--text);">' +
+            ((s.possible_duplicates || []).length
+                ? '<div style="font-size:0.75rem;color:#f59e0b;margin-top:2px;" title="Not merged automatically: check whether it is the same person">⚠ possible duplicate of '
+                  + _e(s.possible_duplicates.join(', ')) + '</div>' : '') +
+            (s.mentions > 1 ? '<div style="font-size:0.75rem;color:var(--text-muted);">' + s.mentions + ' mentions</div>' : '') +
+            '</td>' +
+            '<td><input type="text" data-field="job_title" data-idx="' + i + '" value="' + _e(s.job_title||'') + '"' +
+            (exists ? ' disabled' : '') +
+            ' style="width:110px;font-size:0.78rem;padding:0.2rem 0.4rem;background:var(--surface-1);border:1px solid var(--border);border-radius:4px;color:var(--text);"></td>' +
+            '<td><select data-field="data_role" data-idx="' + i + '"' +
+            (exists ? ' disabled' : '') +
+            ' style="font-size:0.78rem;padding:0.2rem;background:var(--surface-1);border:1px solid var(--border);border-radius:4px;color:var(--text);">' +
+            DOM_ROLES.map(function(r) { return '<option value="' + _e(r) + '"' + (r===s.data_role?' selected':'') + '>' + _e(r) + '</option>'; }).join('') +
+            '<option value="Other"' + (s.data_role==='Other'?' selected':'') + '>Other</option></select></td>' +
+            '<td><input type="text" data-field="department" data-idx="' + i + '" value="' + _e(s.department||'') + '"' +
+            (exists ? ' disabled' : '') +
+            ' style="width:100px;font-size:0.78rem;padding:0.2rem 0.4rem;background:var(--surface-1);border:1px solid var(--border);border-radius:4px;color:var(--text);"></td>' +
+            '<td style="font-size:0.75rem;color:var(--text-muted);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + _e(s.source_hint||'') + '">' +
+            _e((s.source_hint||'').substring(0,60)) + ((s.source_hint||'').length>60?'…':'') + '</td>';
+        tbody.appendChild(tr);
+    });
+
+    tbody.addEventListener('input', function(e) {
+        const el = e.target, idx = +el.dataset.idx, field = el.dataset.field;
+        if (field && !isNaN(idx)) _discSuggs[idx][field] = el.value;
+    });
+
+    document.getElementById('disc-results').style.display = 'block';
+    document.getElementById('disc-footer').style.display  = 'flex';
+}
+
+function _e(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function discSelectAll(v) {
+    document.querySelectorAll('.disc-cb:not(:disabled)').forEach(function(cb) { cb.checked = v; });
+}
+
+function discApply() {
+    const btn = document.getElementById('disc-apply-btn');
+    const rows = [];
+    document.querySelectorAll('.disc-cb:checked:not(:disabled)').forEach(function(cb) {
+        var idx = +cb.dataset.idx;
+        if (!isNaN(idx)) rows.push(_discSuggs[idx]);
+    });
+    if (!rows.length) { alert(_t('No stakeholders selected.')); return; }
+    btn.disabled = true; btn.textContent = '⏳ Adding…';
+    apiFetch('/projects/' + PID + '/citizenship/initialize/apply', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({rows: rows}),
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.error) {
+            const msg = (typeof data.error === 'string')
+                ? data.error
+                : (data.error.message || JSON.stringify(data.error));
+            throw new Error(msg);
+        }
+        closeDiscoverModal();
+        window.location.reload();
+    })
+    .catch(function(err) {
+        btn.disabled = false; btn.textContent = '✓ Add selected';
+        alert('Error: ' + err.message);
+    });
+}
+
+document.getElementById('discover-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeDiscoverModal();
+});
+document.addEventListener('keydown', function(e) { if (e.key==='Escape') closeDiscoverModal(); });
+</script>
+
+<!-- ── Excel Import Modal ────────────────────────────────────────────── -->
+<div id="import-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1100;align-items:center;justify-content:center;">
+  <div style="background:var(--surface-1);border-radius:10px;padding:1.5rem;width:480px;max-width:96vw;box-shadow:0 8px 32px rgba(0,0,0,.5);">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+      <div style="font-weight:600;">⬆ {{ _("Import stakeholders from Excel / CSV") }}</div>
+      <button class="btn btn-ghost btn-small" data-on-click='[["call","closeImportModal",[],0]]' aria-label="{{ _('Close') }}">✕</button>
+    </div>
+    <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:0.75rem;">
+      {{ _("Upload an .xlsx or .csv file. Columns: full_name (required), job_title, data_role, department, parent_department, email, phone.") }}
+      <a href="/api/v1/projects/{{ project.id }}/stakeholders/import/template" style="color:var(--primary-light);">{{ _("Download template") }}</a>
+    </p>
+    <div style="display:flex;flex-direction:column;gap:0.75rem;">
+      <input type="file" id="import-file" accept=".xlsx,.xls,.csv"
+             style="font-size:0.82rem;padding:0.4rem;border:1px solid var(--border);border-radius:6px;background:var(--surface-2);color:var(--text);">
+      <label style="display:flex;align-items:center;gap:0.5rem;font-size:0.82rem;cursor:pointer;">
+        <input type="checkbox" id="import-dryrun"> {{ _("Dry run (preview only — no save)") }}
+      </label>
+      <div id="import-result" style="display:none;font-size:0.8rem;padding:0.6rem;border-radius:6px;background:var(--surface-2);"></div>
+      <div style="display:flex;gap:0.5rem;justify-content:flex-end;">
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","closeImportModal",[],0]]'>{{ _("Cancel") }}</button>
+        <button class="btn btn-primary btn-small" id="import-btn" data-on-click='[["call","runImport",[],0]]'>{{ _("Import") }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── LDAP / AD Modal ───────────────────────────────────────────────── -->
+<div id="ldap-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1100;align-items:center;justify-content:center;">
+  <div style="background:var(--surface-1);border-radius:10px;padding:1.5rem;width:560px;max-width:96vw;box-shadow:0 8px 32px rgba(0,0,0,.5);max-height:90vh;overflow-y:auto;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+      <div style="font-weight:600;">🔗 {{ _("Active Directory / LDAP sync") }}</div>
+      <button class="btn btn-ghost btn-small" data-on-click='[["call","closeLdapModal",[],0]]' aria-label="{{ _('Close') }}">✕</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:0.5rem;font-size:0.82rem;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
+        <div>
+          <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Server") }}</label>
+          <input id="ldap-server" placeholder="{{ _('ldap.company.com') }}" class="form-input" style="font-size:0.82rem;width:100%;">
+        </div>
+        <div>
+          <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Port") }}</label>
+          <input id="ldap-port" value="389" class="form-input" style="font-size:0.82rem;width:100%;">
+        </div>
+        <div>
+          <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Bind DN") }}</label>
+          <input id="ldap-binddn" placeholder="{{ _('cn=svc,dc=company,dc=com') }}" class="form-input" style="font-size:0.82rem;width:100%;">
+        </div>
+        <div>
+          <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Password") }}</label>
+          <input id="ldap-password" type="password" class="form-input" style="font-size:0.82rem;width:100%;">
+        </div>
+      </div>
+      <div>
+        <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Base DN") }}</label>
+        <input id="ldap-basedn" placeholder="{{ _('ou=users,dc=company,dc=com') }}" class="form-input" style="font-size:0.82rem;width:100%;">
+      </div>
+      <div>
+        <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("Filter") }}</label>
+        <input id="ldap-filter" value="(objectClass=person)" class="form-input" style="font-size:0.82rem;width:100%;">
+      </div>
+      <div style="display:flex;gap:0.75rem;">
+        <label style="display:flex;align-items:center;gap:0.3rem;cursor:pointer;">
+          <input type="checkbox" id="ldap-tls" checked> {{ _("STARTTLS") }}
+        </label>
+        <label style="display:flex;align-items:center;gap:0.3rem;cursor:pointer;">
+          <input type="checkbox" id="ldap-ssl"> {{ _("LDAPS") }}
+        </label>
+        <label style="display:flex;align-items:center;gap:0.3rem;cursor:pointer;">
+          <input type="checkbox" id="ldap-dryrun"> {{ _("Dry run") }}
+        </label>
+      </div>
+      <div id="ldap-result" style="display:none;font-size:0.8rem;padding:0.6rem;border-radius:6px;background:var(--surface-2);white-space:pre-wrap;"></div>
+      <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:0.5rem;">
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","closeLdapModal",[],0]]'>{{ _("Cancel") }}</button>
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","ldapTest",[],0]]'>{{ _("Test connection") }}</button>
+        <button class="btn btn-primary btn-small" id="ldap-sync-btn" data-on-click='[["call","ldapSync",[],0]]'>{{ _("Sync now") }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ── From Org Units Modal ──────────────────────────────────────────── -->
+{% if ou_with_responsible %}
+<div id="from-ou-modal" style="display:none;position:fixed;inset:0;z-index:9200;
+     background:rgba(14,16,30,.35);backdrop-filter:blur(8px);
+     align-items:flex-start;justify-content:center;padding-top:4rem;">
+    <div style="background:var(--modal-bg);backdrop-filter:var(--modal-blur);
+                border:1px solid var(--modal-border);border-radius:var(--modal-radius);
+                box-shadow:var(--modal-shadow);width:min(560px,94vw);max-height:80vh;
+                display:flex;flex-direction:column;animation:modalIn .22s cubic-bezier(.4,0,.2,1);">
+
+        <!-- Header -->
+        <div style="display:flex;align-items:center;gap:.75rem;padding:1rem 1.25rem;
+                    border-bottom:0.5px solid var(--border);">
+            <div style="width:32px;height:32px;border-radius:8px;flex-shrink:0;
+                        background:rgba(var(--strada-accent-rgb),.1);display:flex;
+                        align-items:center;justify-content:center;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                     stroke="var(--strada-accent)" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="4"/>
+                    <path d="M23 21v-2a4 4 0 0 1-3-3.87"/>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+            </div>
+            <div style="flex:1;">
+                <div style="font-size:.88rem;font-weight:700;color:var(--text1);">{{ _("From org units") }}</div>
+                <div style="font-size:0.75rem;color:var(--text3);">
+                    {{ _("%(ou_with_responsible)s responsible(s) available", ou_with_responsible=ou_with_responsible|length) }}
+                </div>
+            </div>
+            <button data-on-click='[["call","closeFromOuModal",[],0]]'
+                    style="background:none;border:none;cursor:pointer;
+                           color:var(--text3);font-size:1.1rem;line-height:1;" aria-label="{{ _('Close') }}">✕</button>
+        </div>
+
+        <!-- DOM Role selector -->
+        <div style="padding:.75rem 1.25rem;border-bottom:0.5px solid var(--border);">
+            <label style="font-size:0.75rem;font-weight:600;color:var(--text2);
+                          display:block;margin-bottom:.3rem;">{{ _("Default DOM role for imported persons") }}</label>
+            <select id="ou-import-role" style="font-size:.78rem;width:200px;">
+                {% for r in data_roles %}<option>{{ r }}</option>{% endfor %}
+                <option selected>{{ _("Other") }}</option>
+            </select>
+        </div>
+
+        <!-- Unit list -->
+        <div style="overflow-y:auto;flex:1;padding:.5rem 0;">
+            <!-- Select all bar -->
+            <div style="display:flex;align-items:center;gap:.5rem;padding:.4rem 1.25rem .6rem;
+                        border-bottom:0.5px solid var(--border);margin-bottom:.25rem;">
+                <input type="checkbox" id="ou-select-all" data-on-change='[["call","ouToggleAll",[{"$":"checked"}],0]]'
+                       style="width:14px;height:14px;cursor:pointer;">
+                <label for="ou-select-all"
+                       style="font-size:0.75rem;font-weight:600;color:var(--text2);cursor:pointer;">
+                    {{ _("Select all") }}
+                </label>
+                <span id="ou-selected-count"
+                      style="font-size:0.75rem;color:var(--text3);margin-left:auto;"></span>
+            </div>
+
+            {% for ou in ou_with_responsible %}
+            {% set already = ou.responsible_name.strip().lower() in existing_stakeholder_names %}
+            <label style="display:flex;align-items:flex-start;gap:.6rem;
+                          padding:.45rem 1.25rem;cursor:pointer;
+                          {% if already %}opacity:.45;{% endif %}
+                          transition:background .1s;"
+                   data-on-mouseover='[["style",null,"background","var(--surface-2)"]]'
+                   data-on-mouseout='[["style",null,"background",""]]'>
+                <input type="checkbox" class="ou-cb" value="{{ ou.id }}"
+                       {% if already %}disabled title="{{ _('Already a stakeholder') }}"{% endif %}
+                       data-on-change='[["call","ouUpdateCount",[],0]]'
+                       style="width:14px;height:14px;margin-top:2px;flex-shrink:0;cursor:pointer;">
+                <div style="flex:1;min-width:0;">
+                    <div style="font-size:.8rem;font-weight:600;color:var(--text1);
+                                white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                        {{ ou.responsible_name }}
+                        {% if already %}
+                        <span style="font-size:0.75rem;font-weight:500;padding:1px 5px;
+                                     border-radius:3px;background:var(--surface-3);
+                                     color:var(--text3);margin-left:.3rem;">{{ _("already added") }}</span>
+                        {% endif %}
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--text3);
+                                white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                        {{ ou.name }}
+                        {% if ou.description %}
+                         · <em>{{ ou.description[:80] }}{% if ou.description|length > 80 %}…{% endif %}</em>
+                        {% endif %}
+                    </div>
+                </div>
+            </label>
+            {% endfor %}
+        </div>
+
+        <!-- Footer -->
+        <div style="display:flex;gap:.75rem;justify-content:flex-end;align-items:center;
+                    padding:.9rem 1.25rem;border-top:0.5px solid var(--border);">
+            <span id="ou-import-status" style="font-size:.75rem;color:var(--text3);margin-right:auto;"></span>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","closeFromOuModal",[],0]]'>{{ _("Cancel") }}</button>
+            <button class="btn btn-primary btn-small" id="btn-ou-import"
+                    data-on-click='[["call","runFromOuImport",[],0]]' disabled>
+                {{ _("Add selected") }}
+            </button>
+        </div>
+    </div>
+</div>
+{% endif %}
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Please select a file.": _("Please select a file."), "Adding\u2026": _("Adding\u2026"), "Unknown error": _("Unknown error"), "Request failed.": _("Request failed."), "Add selected": _("Add selected")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// ── Import Modal ───────────────────────────────────────────────────────
+function openImportModal() {
+    document.getElementById('import-modal').style.display = 'flex';
+    document.getElementById('import-result').style.display = 'none';
+}
+function closeImportModal() {
+    document.getElementById('import-modal').style.display = 'none';
+}
+function runImport() {
+    const fileInput = document.getElementById('import-file');
+    const dryRun   = document.getElementById('import-dryrun').checked;
+    const btn      = document.getElementById('import-btn');
+    const result   = document.getElementById('import-result');
+    if (!fileInput.files.length) { alert(_t('Please select a file.')); return; }
+    btn.disabled = true; btn.textContent = '…';
+    const fd = new FormData();
+    fd.append('file', fileInput.files[0]);
+    fd.append('dry_run', dryRun ? 'true' : 'false');
+    apiFetch('/api/v1/projects/{{ project.id }}/stakeholders/import/excel', { method:'POST', body: fd })
+    .then(r => r.json())
+    .then(data => {
+        btn.disabled = false; btn.textContent = {{ _("Import") | tojson }};
+        result.style.display = 'block';
+        const ok = !data.errors || !data.errors.length;
+        result.style.background = ok ? 'var(--success-bg, var(--surface-2))' : 'var(--surface-2)';
+        let msg = `✓ Created: ${data.created}  Updated: ${data.updated}  Skipped: ${data.skipped}  Total: ${data.rows_total}`;
+        if (dryRun) msg = '[Dry run] ' + msg;
+        if (data.warnings && data.warnings.length) msg += '\n⚠ ' + data.warnings.join('\n⚠ ');
+        if (data.errors && data.errors.length) msg += '\n✗ ' + data.errors.join('\n✗ ');
+        result.textContent = msg;
+        if (!dryRun && ok && data.created + data.updated > 0) setTimeout(() => window.location.reload(), 1200);
+    })
+    .catch(err => { btn.disabled = false; btn.textContent = {{ _("Import") | tojson }}; alert('Error: ' + err.message); });
+}
+document.getElementById('import-modal').addEventListener('click', e => { if (e.target === document.getElementById('import-modal')) closeImportModal(); });
+
+// ── LDAP Modal ─────────────────────────────────────────────────────────
+function openLdapModal() {
+    document.getElementById('ldap-modal').style.display = 'flex';
+    document.getElementById('ldap-result').style.display = 'none';
+}
+function closeLdapModal() {
+    document.getElementById('ldap-modal').style.display = 'none';
+}
+function _ldapConfig() {
+    return {
+        server:        document.getElementById('ldap-server').value.trim(),
+        port:          parseInt(document.getElementById('ldap-port').value) || 389,
+        bind_dn:       document.getElementById('ldap-binddn').value.trim(),
+        bind_password: document.getElementById('ldap-password').value,
+        base_dn:       document.getElementById('ldap-basedn').value.trim(),
+        filter:        document.getElementById('ldap-filter').value.trim(),
+        use_tls:       document.getElementById('ldap-tls').checked,
+        use_ssl:       document.getElementById('ldap-ssl').checked,
+    };
+}
+function _ldapShowResult(data) {
+    const el = document.getElementById('ldap-result');
+    el.style.display = 'block';
+    el.textContent = JSON.stringify(data, null, 2);
+}
+function ldapTest() {
+    apiFetch('/api/v1/projects/{{ project.id }}/stakeholders/ldap/test', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ config: _ldapConfig() }),
+    }).then(r => r.json()).then(_ldapShowResult).catch(e => _ldapShowResult({ error: e.message }));
+}
+function ldapSync() {
+    const btn = document.getElementById('ldap-sync-btn');
+    const dry = document.getElementById('ldap-dryrun').checked;
+    btn.disabled = true; btn.textContent = '…';
+    apiFetch('/api/v1/projects/{{ project.id }}/stakeholders/ldap/sync', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ config: _ldapConfig(), dry_run: dry }),
+    }).then(r => r.json()).then(data => {
+        btn.disabled = false; btn.textContent = {{ _("Sync now") | tojson }};
+        _ldapShowResult(data);
+        if (!dry && data.ok && (data.created + data.updated) > 0) setTimeout(() => window.location.reload(), 1500);
+    }).catch(e => { btn.disabled = false; btn.textContent = {{ _("Sync now") | tojson }}; _ldapShowResult({ error: e.message }); });
+}
+document.getElementById('ldap-modal').addEventListener('click', e => { if (e.target === document.getElementById('ldap-modal')) closeLdapModal(); });
+
+// ── From Org Units modal ──────────────────────────────────────────────────
+function openFromOuModal() {
+    ouUpdateCount();
+    document.getElementById('from-ou-modal').style.display = 'flex';
+}
+function closeFromOuModal() {
+    document.getElementById('from-ou-modal').style.display = 'none';
+}
+function ouToggleAll(checked) {
+    document.querySelectorAll('.ou-cb:not([disabled])').forEach(cb => {
+        cb.checked = checked;
+    });
+    ouUpdateCount();
+}
+function ouUpdateCount() {
+    const checked = document.querySelectorAll('.ou-cb:checked').length;
+    const el = document.getElementById('ou-selected-count');
+    if (el) el.textContent = checked ? checked + ' selected' : '';
+    const btn = document.getElementById('btn-ou-import');
+    if (btn) btn.disabled = checked === 0;
+    const all = document.getElementById('ou-select-all');
+    const total = document.querySelectorAll('.ou-cb:not([disabled])').length;
+    if (all) all.indeterminate = checked > 0 && checked < total;
+    if (all) all.checked = checked === total && total > 0;
+}
+async function runFromOuImport() {
+    const ouIds = [...document.querySelectorAll('.ou-cb:checked')].map(cb => +cb.value);
+    if (!ouIds.length) return;
+    const role = document.getElementById('ou-import-role').value;
+    const btn = document.getElementById('btn-ou-import');
+    const status = document.getElementById('ou-import-status');
+    btn.disabled = true;
+    btn.textContent = _t('Adding…');
+    status.textContent = '';
+    try {
+        const res = await apiFetch(
+            `/projects/{{ project.id }}/citizenship/from-org-units`,
+            { method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ou_ids: ouIds, data_role: role }) }
+        );
+        const data = await res.json();
+        if (data.ok) {
+            closeFromOuModal();
+            // Reload to show the new stakeholders in the matrix
+            window.location.reload();
+        } else {
+            status.textContent = 'Error: ' + (data.error || _t('Unknown error'));
+        }
+    } catch(err) {
+        status.textContent = _t('Request failed.');
+    }
+    btn.disabled = false;
+    btn.textContent = _t('Add selected');
+}
+document.getElementById('from-ou-modal')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeFromOuModal();
+});
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "citizenship" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

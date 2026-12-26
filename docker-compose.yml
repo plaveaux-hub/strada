@@ -1,0 +1,52 @@
+# STRADA with PostgreSQL (pgvector).   docker compose up -d   →   http://localhost:8000
+# SQLite only? Run the strada service alone without STRADA_DB_URL, or use the Windows / Linux scripts.
+# Local AI: run Ollama on the host and set STRADA_LLM_BACKEND=ollama, STRADA_OLLAMA_URL=http://host.docker.internal:11434
+
+services:
+
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: strada-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       strada
+      POSTGRES_USER:     strada
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-strada_dev_2026}
+    ports:
+      - "5432:5432"
+    volumes:
+      - strada_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U strada -d strada"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  strada:
+    build: .
+    container_name: strada-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      STRADA_DB_URL:          postgresql://strada:${POSTGRES_PASSWORD:-strada_dev_2026}@db:5432/strada
+      STRADA_ADMIN_PASSWORD:  ${STRADA_ADMIN_PASSWORD:-changeme}
+      STRADA_INSECURE_COOKIES: ${STRADA_INSECURE_COOKIES:-1}   # 1 for plain http://localhost; remove behind HTTPS
+      STRADA_LLM_BACKEND:     ${STRADA_LLM_BACKEND:-anthropic}
+      ANTHROPIC_API_KEY:      ${ANTHROPIC_API_KEY:-}
+      STRADA_OLLAMA_URL:      ${STRADA_OLLAMA_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    volumes:
+      - strada_db:/app/db
+      - strada_uploads:/app/uploads
+      - strada_logs:/app/logs
+
+volumes:
+  strada_pgdata:
+  strada_db:
+  strada_uploads:
+  strada_logs:

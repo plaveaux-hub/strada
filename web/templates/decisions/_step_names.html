@@ -1,0 +1,5 @@
+{# What is to be done next on a decision case, in a few words (codes of case_journey_service). #}
+{% macro step_name(code) -%}
+{%- set names = {'qualify': _('Qualify'), 'compare': _('Compare the options'), 'choose': _('Propose an option'), 'no_option': _('Write another option'), 'complete': _('Complete before the signature'), 'record': _('Record the ExCom decision'), 'sign': _('Sign'), 'start': _('Start the execution'), 'follow': _('Start the follow-up'), 'observe': _('Record what is observed'), 'close': _('Close the case'), 'wait': _('Followed: no check due'), 'closed': _('Closed'), 'abandoned': _('Abandoned')} -%}
+{{ names.get(code, code) }}
+{%- endmacro %}

@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}{{ _("TIF timeline") }} — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/tif">{{ _("TIF") }}</a> / <strong>{{ _("Timeline") }}</strong>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  .tl-wrap { overflow-x:auto; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:0.8rem 1rem; }
+  .tl { --lbl:7.5rem; position:relative; min-width:760px; }
+  .tl-row { display:flex; align-items:center; min-height:1.15rem; }
+  .tl-lbl { width:var(--lbl); flex-shrink:0; font-size:0.75rem; color:var(--text-muted); text-transform:uppercase;
+            letter-spacing:0.05em; padding-right:0.5rem; }
+  .tl-track { position:relative; flex:1; height:1.15rem; }
+  .tl-sep { border-top:1px solid var(--border); margin:0.3rem 0; }
+  .tl-axis .tl-track span { position:absolute; top:0; font-size:0.75rem; color:var(--text-muted); transform:translateX(3px); }
+  .tl-grid { position:absolute; top:0; bottom:0; width:1px; background:color-mix(in srgb, var(--border) 70%, transparent); pointer-events:none; }
+  .tl-today { position:absolute; top:0; bottom:0; width:2px; background:#5B4FD3; opacity:0.75; pointer-events:none; z-index:2; }
+  .tl-today-lbl { position:absolute; top:0; white-space:nowrap; font-size:0.75rem; font-weight:700; color:#5B4FD3; transform:translateX(4px); }
+  .tl-bar { position:absolute; top:22%; height:56%; border-radius:3px; display:block; min-width:4px; }
+  .tl-bar:hover { filter:brightness(1.15); outline:1px solid var(--text); }
+  .tl-pt { position:absolute; top:50%; width:10px; height:10px; border-radius:50%; transform:translate(-50%,-50%); display:block; }
+  .tl-pt:hover { outline:1px solid var(--text); }
+  .d-degradation { background:#DC2626; } .d-reinforcement { background:#0E9F6E; }
+  .d-neutral, .d-uncertain { background:#94A3B8; }
+  .tl-planned { background-image:repeating-linear-gradient(135deg, rgba(255,255,255,0.45) 0 3px, transparent 3px 7px); }
+  .tl-expired { box-shadow:0 0 0 2px #D97706; }
+  .tl-superseded { opacity:0.35; }
+  .tl-open-end { -webkit-mask-image:linear-gradient(to right, #000 75%, transparent); mask-image:linear-gradient(to right, #000 75%, transparent); }
+  .tl-open-start { -webkit-mask-image:linear-gradient(to left, #000 75%, transparent); mask-image:linear-gradient(to left, #000 75%, transparent); }
+  .tl-stated { position:absolute; top:5%; height:90%; width:2px; background:var(--text); opacity:0.7; pointer-events:none; }
+  .tl-link { position:absolute; top:50%; border-top:1px dotted var(--text-muted); pointer-events:none; }
+  .tl-cut { position:absolute; top:0; font-size:0.75rem; line-height:1.15rem; color:var(--text-muted); transform:translateX(-50%); pointer-events:none; }
+  .tl-tension { position:absolute; top:-2px; font-size:0.75rem; transform:translateX(-60%); pointer-events:none; }
+  .tl-col { position:absolute; top:12%; height:76%; border-radius:4px; font-size:0.75rem; line-height:0.9rem; padding:0 4px;
+            overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--text);
+            background:color-mix(in srgb, #5B4FD3 18%, transparent); border:1px solid color-mix(in srgb, #5B4FD3 45%, transparent); }
+  .tl-col.planned { border-style:dashed; }
+  .tl-h { position:absolute; top:50%; width:11px; height:11px; transform:translate(-50%,-50%) rotate(45deg); }
+  .tl-h.current { background:#0E9F6E; } .tl-h.target { background:transparent; border:2px solid #5B4FD3; }
+  .tl-dec { position:absolute; top:50%; transform:translate(-50%,-50%); font-size:0.8rem; text-decoration:none; }
+  .tl-legend { display:flex; gap:1rem; flex-wrap:wrap; font-size:0.75rem; color:var(--text-muted); margin-top:0.7rem; }
+  .tl-legend i { display:inline-block; position:relative; vertical-align:middle; margin-right:0.3rem; }
+  .tl-counts { display:flex; gap:1.2rem; flex-wrap:wrap; font-size:0.8rem; color:var(--text-muted); margin:0.4rem 0 0.8rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/projects/{{ project.id }}/tif" class="btn btn-secondary">{{ _("← TIF") }}</a>
+    <div>
+        <h1>{{ _("TIF timeline") }}</h1>
+        <p class="page-subtitle">
+            {{ _("Each signal sits over the event or period it speaks of, with a tick when it was written. The DC history sits where it is true of the organisation, not where it was recorded.") }}
+        </p>
+    </div>
+</div>
+
+{% if not dcs %}
+<p class="cell-muted">{{ _("No dated validated signal yet. Validate signals (with their dates) to see their timeline.") }}</p>
+{% else %}
+<form method="GET" style="display:flex; gap:0.5rem; align-items:center; margin-bottom:0.6rem;">
+    <label for="tl-dc" class="cell-muted" style="font-size:0.8rem;">{{ _("Data capability") }}</label>
+    <select id="tl-dc" name="dc" class="map-select" style="min-width:280px;" data-autosubmit>
+        {% for d in dcs %}<option value="{{ d[0] }}" {{ 'selected' if d[0] == dc }}>{{ d[1] }} ({{ d[2] }})</option>{% endfor %}
+    </select>
+    {% if scenarios %}
+    <label for="tl-sc" class="cell-muted" style="font-size:0.8rem;">{{ _("Projected by") }}</label>
+    <select id="tl-sc" name="scenario" class="map-select" data-autosubmit>
+        <option value="">{{ _("no What-If scenario") }}</option>
+        {% for s in scenarios %}<option value="{{ s.id }}" {{ 'selected' if s.id == scenario_id }}>{{ s.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <noscript><button type="submit" class="btn btn-secondary btn-small">{{ _("Show") }}</button></noscript>
+</form>
+
+{% set t = timeline %}
+<div class="tl-counts">
+    <span><strong>{{ t.counts.signals }}</strong> {{ _("dated signals") }}</span>
+    <span><strong>{{ t.counts.planned }}</strong> {{ _("planned") }}</span>
+    <span><strong>{{ t.counts.tensions }}</strong> {{ _("active tensions") }}</span>
+    <span><strong>{{ t.counts.superseded }}</strong> {{ _("replaced by a newer version") }}</span>
+    {% if t.counts.undated %}<span style="color:var(--danger);">⚠ <strong>{{ t.counts.undated }}</strong> {{ _("undated, not shown") }} — <a href="/projects/{{ project.id }}/tif#tif-time-title">{{ _("date them") }}</a></span>{% endif %}
+</div>
+
+<div class="tl-wrap">
+<div class="tl" role="img" aria-label="{{ _('Timeline of %(dc)s', dc=t.dc_label) }}">
+    {# grid, today #}
+    <div style="position:absolute; top:0; bottom:0; left:var(--lbl); right:0; pointer-events:none;">
+        {% for y in t.years %}<div class="tl-grid" style="left:{{ y.x }}%;"></div>{% endfor %}
+        <div class="tl-today" style="left:{{ t.x_today }}%;"></div>
+    </div>
+
+    <div class="tl-row">
+        <div class="tl-lbl"></div>
+        <div class="tl-track"><span class="tl-today-lbl" style="left:{{ t.x_today }}%;">{{ _("today") }} · {{ t.today }}</span></div>
+    </div>
+    <div class="tl-row tl-axis">
+        <div class="tl-lbl"></div>
+        <div class="tl-track">
+            {% for y in t.years %}<span style="left:{{ y.x }}%;">{{ y.year }}</span>{% endfor %}
+        </div>
+    </div>
+
+    {% if t.collections %}
+    <div class="tl-sep"></div>
+    <div class="tl-row">
+        <div class="tl-lbl">{{ _("Collections") }}</div>
+        <div class="tl-track">
+            {% for c in t.collections %}
+            <a class="tl-col {{ 'planned' if c.status == 'draft' }}" href="/projects/{{ project.id }}/documents/corpus?collection={{ c.id }}"
+               style="left:{{ c.x0 }}%; width:{{ c.width }}%;"
+               title="{{ c.label }}{% if c.baseline %} — {{ _('baseline') }}{% endif %}{% if c.status == 'draft' %} — {{ _('planned') }}{% endif %}">{{ c.label }}</a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% set dim_label = {'people': _('People'), 'process': _('Process'), 'system': _('System'), 'data': _('Data'), 'other': _('Other')} %}
+    {% for lane in t.lanes %}
+    <div class="tl-sep"></div>
+    {% for row in lane.rows %}
+    <div class="tl-row">
+        <div class="tl-lbl">{% if loop.first %}{{ dim_label[lane.dimension] }}{% endif %}</div>
+        <div class="tl-track">
+            {% for s in row %}
+            {% set cls = 'd-' ~ s.direction ~ (' tl-planned' if s.planned else '') ~ (' tl-expired' if s.expired else '') ~ (' tl-superseded' if s.superseded else '') ~ (' tl-open-end' if s.open_end else '') ~ (' tl-open-start' if s.open_start else '') %}
+            {% set tip = '#' ~ s.id ~ ' — ' ~ s.label ~ '\n' ~ _('About') ~ ': ' ~ s.about ~ ((' · ' ~ _('written') ~ ' ' ~ s.written) if s.written else '') ~ '\n' ~ (s.temporality or '?') ~ ' ' ~ _('when written') ~ ', ' ~ (s.position or '?') ~ ' ' ~ _('today') ~ ((' · ' ~ _('expired promise')) if s.expired else '') ~ ((' · ' ~ _('in tension')) if s.tension else '') ~ ((' · ' ~ _('replaced by a newer version')) if s.superseded else '') %}
+            {% if s.point %}
+            <a class="tl-pt {{ cls }}" href="{{ s.url }}" style="left:{{ s.bar_x }}%;" title="{{ tip }}"></a>
+            {% else %}
+            <a class="tl-bar {{ cls }}" href="{{ s.url }}" style="left:{{ s.bar_x }}%; width:{{ s.width }}%;" title="{{ tip }}"></a>
+            {% endif %}
+            {% if s.link_x is not none %}<span class="tl-link" style="left:{{ s.link_x }}%; width:{{ s.link_w }}%;"></span>{% endif %}
+            {% if s.x_stated is not none %}<span class="tl-stated" style="left:{{ s.x_stated }}%;"></span>{% endif %}
+            {% if s.x_superseded is not none %}<span class="tl-cut" style="left:{{ s.x_superseded }}%;">✕</span>{% endif %}
+            {% if s.tension %}<span class="tl-tension" style="left:{{ s.bar_x }}%;">⚡</span>{% endif %}
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+    {% endfor %}
+
+    {% if t.history %}
+    <div class="tl-sep"></div>
+    <div class="tl-row">
+        <div class="tl-lbl">{{ _("DC levels") }}</div>
+        <div class="tl-track">
+            {% for h in t.history %}
+            <span class="tl-h {{ h.kind }}" style="left:{{ h.x }}%;"
+                  title="{{ h.day }} — {{ _('target') if h.kind == 'target' else _('current level') }} {{ h.sub }}: {{ h.old }} → {{ h.new }}{% if not h.effective %} ({{ _('recorded on that day') }}){% endif %}"></span>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if t.projection %}
+    <div class="tl-sep"></div>
+    <div class="tl-row">
+        <div class="tl-lbl" title="{{ _('Levels projected by the What-If scenario, computed on today’s picture; nothing is stored.') }}">{{ _("Projected") }}<br><span class="cell-muted" style="font-size:0.75rem;">{{ t.projection.name }}</span></div>
+        <div class="tl-track">
+            {% for p in t.projection.events %}
+            <span class="tl-h target" style="left:{{ p.x }}%; opacity:{{ '0.55' if p.assumption else '1' }}; border-style:dashed;"
+                  title="{{ p.day }} — {{ _('projected') }} {{ p.dim }}: {{ p['from'] }} → {{ p.level }}{% if p.assumption %} ({{ _('assumption') }}){% endif %}"></span>
+            {% else %}
+            <span class="cell-muted" style="font-size:0.75rem;">{{ _("The scenario projects no change for this capability.") }}</span>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if t.decisions %}
+    <div class="tl-sep"></div>
+    <div class="tl-row">
+        <div class="tl-lbl">{{ _("Decisions") }}</div>
+        <div class="tl-track">
+            {% for d in t.decisions %}
+            <a class="tl-dec" href="{{ d.url }}" style="left:{{ d.x }}%;" title="{{ d.day }} — #{{ d.id }} {{ d.title }} ({{ d.status }})">◆</a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+</div>
+
+<div class="tl-legend">
+    <span><i class="tl-bar d-degradation" style="position:static; display:inline-block; width:1.4rem; height:0.5rem;"></i>{{ _("degradation") }}</span>
+    <span><i class="tl-bar d-reinforcement" style="position:static; display:inline-block; width:1.4rem; height:0.5rem;"></i>{{ _("reinforcement") }}</span>
+    <span><i class="tl-bar d-neutral" style="position:static; display:inline-block; width:1.4rem; height:0.5rem;"></i>{{ _("uncertain") }}</span>
+    <span><i class="tl-bar d-reinforcement tl-planned" style="position:static; display:inline-block; width:1.4rem; height:0.5rem;"></i>{{ _("planned (as written)") }}</span>
+    <span><i class="tl-bar d-neutral tl-expired" style="position:static; display:inline-block; width:1.4rem; height:0.5rem;"></i>{{ _("expired promise") }}</span>
+    <span><i class="tl-bar d-neutral tl-superseded" style="position:static; display:inline-block; width:1.4rem; height:0.5rem;"></i>✕ {{ _("replaced by a newer version") }}</span>
+    <span>| {{ _("tick = when written") }} ┈ {{ _("dotted when written outside the period") }}</span>
+    <span>⚡ {{ _("in tension") }}</span>
+    <span><i class="tl-h current" style="position:static; display:inline-block; transform:rotate(45deg);"></i>{{ _("current level") }}</span>
+    <span><i class="tl-h target" style="position:static; display:inline-block; transform:rotate(45deg);"></i>{{ _("target") }}</span>
+    <span>◆ {{ _("decision") }}</span>
+    <span style="color:#5B4FD3;">┃ {{ _("today") }}</span>
+</div>
+{% endif %}
+{% endblock %}

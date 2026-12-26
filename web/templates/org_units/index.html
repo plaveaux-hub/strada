@@ -1,0 +1,1527 @@
+{% extends "base.html" %}
+{% block title %}Organisation — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ _("Organisation") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+.ou-tabs{display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:1.25rem;}
+.ou-tab{padding:.5rem 1.1rem;font-size:.82rem;font-weight:600;cursor:pointer;border:none;
+    background:transparent;color:var(--text-muted);border-bottom:2px solid transparent;transition:all .15s;}
+.ou-tab.active{color:var(--primary-light);border-bottom-color:var(--primary-light);}
+.ou-panel{display:none;}.ou-panel.active{display:block;}
+.stat-strip{display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1.25rem;}
+.stat-card{background:var(--surface-2);border-radius:6px;padding:.6rem 1rem;font-size:.78rem;}
+.stat-num{font-size:1.3rem;font-weight:700;color:var(--primary-light);display:block;}
+/* Tree */
+.ou-tree{font-size:.82rem;}
+.ou-node{margin:2px 0;}
+.ou-row{display:flex;align-items:center;gap:.5rem;padding:.3rem .5rem;border-radius:5px;
+    border:1px solid transparent;cursor:pointer;transition:background .12s;}
+.ou-row:hover{background:var(--surface-2);}
+.ou-row.selected{background:color-mix(in srgb,var(--primary-light) 10%,transparent);
+    border-color:color-mix(in srgb,var(--primary-light) 25%,transparent);}
+.ou-indent{width:18px;flex-shrink:0;}
+.ou-type-badge{font-size:0.75rem;font-weight:700;padding:.1rem .35rem;border-radius:3px;
+    background:var(--surface-3);color:var(--text-muted);white-space:nowrap;}
+.ou-name{font-weight:600;flex:1;}
+.ou-territory{font-size:0.75rem;color:var(--text-muted);}
+.ou-validity{font-size:0.75rem;color:var(--text-faint);font-family:monospace;}
+.ou-closed{opacity:.5;text-decoration:line-through;}
+.ou-source-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+.src-manual{background:var(--text-faint);}
+.src-ai{background:var(--primary-light);}
+.src-document{background:var(--success);}
+/* Detail panel */
+.detail-panel{background:var(--surface-2);border:1px solid var(--border);border-radius:8px;
+    padding:1rem;min-height:300px;}
+.detail-title{font-size:1rem;font-weight:700;color:var(--text);margin-bottom:.75rem;}
+.detail-section{font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
+    color:var(--text-faint);margin:.75rem 0 .3rem;}
+.raci-row{display:flex;align-items:center;gap:.5rem;padding:.25rem 0;
+    border-bottom:.5px solid color-mix(in srgb,var(--border) 50%,transparent);font-size:.78rem;}
+.raci-badge{width:22px;height:22px;border-radius:4px;display:flex;align-items:center;
+    justify-content:center;font-size:0.75rem;font-weight:800;flex-shrink:0;}
+.raci-R{background:rgba(239,68,68,.15);color:#ef4444;}
+.raci-A{background:rgba(245,158,66,.15);color:var(--accent);}
+.raci-C{background:rgba(99,102,241,.15);color:var(--primary-light);}
+.raci-I{background:rgba(100,116,139,.15);color:var(--text-muted);}
+.dc-level-tag{font-size:0.75rem;font-family:monospace;background:var(--surface-3);
+    color:var(--text-faint);padding:.05rem .25rem;border-radius:2px;}
+.dc-level-l3{color:var(--dc);}
+/* Change log */
+.change-row{display:flex;gap:.75rem;font-size:.75rem;padding:.3rem 0;
+    border-bottom:.5px solid color-mix(in srgb,var(--border) 30%,transparent);}
+.change-type{font-size:0.75rem;font-weight:700;padding:.1rem .35rem;border-radius:3px;}
+.ct-created{background:rgba(34,197,94,.12);color:var(--success);}
+.ct-moved{background:rgba(99,102,241,.12);color:var(--primary-light);}
+.ct-dissolved{background:rgba(239,68,68,.12);color:var(--danger);}
+.ct-merged{background:rgba(245,158,66,.12);color:var(--accent);}
+.signal-chip{font-size:0.75rem;padding:.1rem .35rem;border-radius:3px;
+    background:rgba(99,102,241,.15);color:var(--primary-light);}
+/* Add form */
+.add-form{background:var(--surface-2);border:1px solid var(--border);border-radius:8px;
+    padding:1rem;margin-bottom:1rem;}
+.add-form h4{font-size:.8rem;color:var(--text-muted);margin-bottom:.75rem;font-weight:600;}
+.form-row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end;}
+.form-row label{font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:.2rem;}
+.form-row input,.form-row select{font-size:.78rem;}
+.btn-close-ou{font-size:0.75rem;padding:.2rem .5rem;border-radius:3px;
+    background:rgba(239,68,68,.1);color:var(--danger);
+    border:1px solid rgba(239,68,68,.25);cursor:pointer;}
+.btn-close-ou:hover{background:rgba(239,68,68,.2);}
+/* Discovery modal */
+#disc-modal{display:none;position:fixed;inset:0;z-index:9000;
+    background:rgba(0,0,0,.75);align-items:flex-start;
+    justify-content:center;padding-top:3rem;overflow-y:auto;}
+.disc-box{background:var(--bg);border:1px solid var(--border);border-radius:10px;
+    width:min(96vw,860px);margin-bottom:3rem;}
+.disc-hdr{display:flex;align-items:center;gap:.75rem;padding:1rem 1.25rem;
+    border-bottom:1px solid var(--border);}
+/* L3 indent in select */
+.dc-opt-l3{padding-left:1.5rem;}
+
+/* ── Navigate tab ──────────────────────────────────────────────────────── */
+.nav-toolbar{display:flex;gap:.6rem;align-items:center;margin-bottom:.85rem;flex-wrap:wrap;}
+.nav-dc-toggle{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--surface);}
+.nav-dc-btn{padding:.28rem .75rem;font-size:.75rem;font-weight:600;cursor:pointer;
+    border:none;background:transparent;color:var(--text-muted);transition:all .12s;}
+.nav-dc-btn.active{background:var(--primary-light);color:#fff;}
+.nav-layout{display:grid;grid-template-columns:1fr 320px;gap:.85rem;align-items:start;}
+/* Tree */
+.nav-tree-wrap{border:1px solid var(--border);border-radius:8px;background:var(--surface-2);
+    overflow:hidden;}
+.nav-tree-header{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;
+    border-bottom:1px solid var(--border);background:var(--surface-3);}
+.nav-tree-filters{display:flex;gap:.4rem;margin-left:auto;}
+.nav-tree-body{padding:.4rem;}
+/* OU rows in navigate tree */
+.nav-ou-row{display:flex;align-items:center;gap:.4rem;padding:.28rem .5rem;
+    border-radius:5px;cursor:pointer;border:1px solid transparent;transition:background .1s;}
+.nav-ou-row:hover{background:var(--surface-3);}
+.nav-ou-row.nav-selected{
+    background:color-mix(in srgb,var(--c-dc) 10%,transparent);
+    border-color:color-mix(in srgb,var(--c-dc) 30%,transparent);}
+.nav-toggle-btn{width:14px;height:14px;flex-shrink:0;display:flex;align-items:center;
+    justify-content:center;border:none;background:none;cursor:pointer;
+    color:var(--text-muted);padding:0;}
+.nav-ou-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+.nav-ou-name{font-size:.8rem;font-weight:600;flex:1;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;}
+.nav-ou-type{font-size:0.75rem;font-weight:700;padding:.05rem .3rem;border-radius:3px;
+    background:var(--surface-3);color:var(--text-muted);white-space:nowrap;flex-shrink:0;}
+.nav-dc-count{font-size:0.75rem;font-weight:700;padding:.05rem .35rem;border-radius:3px;
+    white-space:nowrap;flex-shrink:0;}
+.nav-dc-count.has-dc{background:color-mix(in srgb,var(--c-dc) 15%,transparent);
+    color:var(--c-dc);}
+.nav-dc-count.no-dc{background:var(--surface-3);color:var(--text-faint);}
+/* Detail panel right */
+.nav-detail{border:1px solid var(--border);border-radius:8px;background:var(--surface-2);
+    padding:.85rem;}
+.nav-detail-name{font-size:.9rem;font-weight:700;color:var(--text);margin-bottom:.2rem;}
+.nav-detail-sub{font-size:0.75rem;color:var(--text-muted);margin-bottom:.65rem;}
+.nav-section-lbl{font-size:0.75rem;font-weight:700;text-transform:uppercase;
+    letter-spacing:.05em;color:var(--text-faint);margin:.7rem 0 .3rem;}
+/* DC Anchor group header (L1) — mirrors matrix style */
+.nav-l1-group{margin-bottom:.35rem;}
+.nav-l1-hdr{display:flex;align-items:center;gap:.4rem;padding:.2rem .4rem;
+    border-radius:4px;cursor:pointer;background:transparent;border:none;width:100%;
+    text-align:left;}
+.nav-l1-hdr:hover{background:var(--surface-3);}
+.nav-l1-label{font-size:0.75rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;}
+.nav-l1-GOVERN{color:var(--c-bp);}
+.nav-l1-MANAGE{color:var(--c-dc);}
+.nav-l1-BUILD {color:var(--c-bt);}
+.nav-l1-RUN   {color:var(--c-cc);}
+.nav-l1-count{font-size:0.75rem;padding:.05rem .3rem;border-radius:3px;
+    background:var(--surface-3);color:var(--text-faint);margin-left:auto;}
+.nav-l1-chevron{font-size:0.75rem;color:var(--text-faint);transition:transform .15s;}
+.nav-l1-chevron.open{transform:rotate(90deg);}
+.nav-l2-list{padding-left:.5rem;}
+/* L2 DC row */
+.nav-dc-row{display:flex;align-items:flex-start;gap:.4rem;padding:.22rem .3rem;
+    border-radius:4px;margin-bottom:1px;}
+.nav-dc-raci{width:20px;height:20px;border-radius:3px;display:flex;align-items:center;
+    justify-content:center;font-size:0.75rem;font-weight:800;flex-shrink:0;}
+.nav-dc-raci.R{background:rgba(15,155,126,.15);color:var(--c-cc);}
+.nav-dc-raci.A{background:rgba(196,123,12,.15);color:var(--c-dc);}
+.nav-dc-raci.C{background:rgba(91,79,211,.15);color:var(--c-bp);}
+.nav-dc-raci.I{background:rgba(148,152,174,.15);color:var(--text-muted);}
+.nav-dc-info{flex:1;min-width:0;}
+.nav-dc-label{font-size:.77rem;font-weight:500;color:var(--text);line-height:1.3;}
+.nav-dc-id{font-size:0.75rem;font-family:monospace;color:var(--text-faint);}
+.nav-dc-l3{font-size:0.75rem;font-family:monospace;
+    background:color-mix(in srgb,var(--c-dc) 12%,transparent);
+    color:var(--c-dc);padding:.02rem .22rem;border-radius:2px;flex-shrink:0;margin-top:.15rem;}
+/* Orphan DC warning */
+.nav-orphan-warn{display:flex;align-items:center;gap:.4rem;font-size:0.75rem;
+    color:var(--danger);background:rgba(239,68,68,.07);border-radius:5px;
+    padding:.35rem .5rem;margin-bottom:.5rem;}
+/* Empty state */
+.nav-empty{font-size:.75rem;color:var(--text-muted);text-align:center;padding:1.25rem .5rem;}
+/* Anomaly badge */
+.nav-anom{font-size:0.75rem;font-weight:700;padding:.05rem .3rem;border-radius:3px;
+    background:rgba(239,68,68,.12);color:var(--danger);white-space:nowrap;flex-shrink:0;}
+/* Inactive OU */
+.nav-ou-inactive .nav-ou-name{opacity:.5;text-decoration:line-through;}
+/* Info btn (mirrors matrix ? button) */
+.nav-info-btn{width:16px;height:16px;border-radius:50%;border:none;cursor:pointer;
+    background:color-mix(in srgb,var(--primary-light) 10%,transparent);
+    color:var(--primary-light);font-size:0.75rem;font-weight:700;
+    display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+    transition:background .12s,color .12s;}
+.nav-info-btn:hover{background:var(--primary-light);color:#fff;}
+</style>
+
+<div class="page-header">
+    <h1>{{ _("Organisation") }}</h1>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["org_unit",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+    <div style="font-size:.78rem;color:var(--text-muted);">
+        {{ _("UO / BU hierarchy · DC accountability · Change history") }}
+    </div>
+</div>
+
+<!-- Stats -->
+<div class="stat-strip">
+    <div class="stat-card"><span class="stat-num">{{ stats.total }}</span>{{ _("Org Units") }}</div>
+    <div class="stat-card"><span class="stat-num" style="color:var(--success);">{{ stats.active }}</span>{{ _("Active") }}</div>
+    <div class="stat-card"><span class="stat-num" style="color:var(--primary-light);">{{ stats.with_dc }}</span>{{ _("With DC links") }}</div>
+    <div class="stat-card"><span class="stat-num" style="color:var(--warning);">{{ stats.changes }}</span>{{ _("Recorded changes") }}</div>
+</div>
+
+<!-- Tabs -->
+<div class="ou-tabs">
+    <button class="ou-tab active" data-on-click='[["call","showTab",["navigate"],0],["call","initNavigate",[],0]]'>{{ _("① Navigate") }}</button>
+    <button class="ou-tab" data-on-click='[["call","showTab",["dc-links"],0]]'>{{ _("② DC Accountability") }}</button>
+</div>
+
+<!-- ═══ TAB 1: NAVIGATE ══════════════════════════════════════════════════ -->
+<div id="tab-navigate" class="ou-panel active">
+
+  <div class="nav-toolbar">
+    <!-- Actions (anciennement dans Hierarchy) -->
+    <button class="ai-btn" data-on-click='[["call","openDiscoverModal",[],0]]' title="{{ _('Discover from documents (AI)') }}" aria-label="{{ _('Discover from documents') }}">
+      <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+      {{ _("Discover") }}
+    </button>
+    {% if is_writer is not defined or is_writer %}
+    <a href="/projects/{{ project.id }}/org/import"
+       class="btn btn-ghost btn-small"
+       title="{{ _('Import org units from Excel or CSV') }}"
+       style="display:inline-flex;align-items:center;gap:.4rem;">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      {{ _("Import") }}
+    </a>
+    <button class="btn btn-ghost btn-small" data-on-click='[["call","showAddForm",[],0]]'>{{ _("+ Add") }}</button>
+    {% endif %}
+    {% if is_project_admin %}
+    <button class="btn btn-ghost btn-small" data-on-click='[["call","openClearModal",[],0]]'
+            title="{{ _('Delete all org units (admin only)') }}"
+            style="display:inline-flex;align-items:center;gap:.4rem;color:var(--danger);border-color:rgba(239,68,68,.25);">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+        <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+        <path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+      </svg>
+      {{ _("Clear") }}
+    </button>
+    {% endif %}
+
+    <div style="width:1px;height:18px;background:var(--border);flex-shrink:0;margin:0 .15rem;"></div>
+
+    <!-- DC view toggle -->
+    <span style="font-size:.75rem;font-weight:600;color:var(--text-muted);">{{ _("DC :") }}</span>
+    <div class="nav-dc-toggle" role="group" aria-label="{{ _('DC view mode') }}">
+      <button class="nav-dc-btn active" id="nav-btn-native"
+              data-on-click='[["call","navSetView",["native"],0]]' title="{{ _('Show enterprise DC names (board view)') }}">{{ _("Natives") }}</button>
+      <button class="nav-dc-btn" id="nav-btn-anchor"
+              data-on-click='[["call","navSetView",["anchor"],0]]' title="{{ _('Show DOM DC Anchor IDs (Data Office view)') }}">{{ _("Anchor") }}</button>
+    </div>
+
+    <!-- Filters -->
+    <label style="font-size:.75rem;display:flex;align-items:center;gap:.3rem;color:var(--text-muted);">
+      <input type="checkbox" id="nav-hide-inactive" data-on-change='[["call","navRenderTree",[],0]]'> {{ _("Hide inactive") }}
+    </label>
+    <label style="font-size:.75rem;display:flex;align-items:center;gap:.3rem;color:var(--text-muted);">
+      <input type="checkbox" id="nav-only-dc" data-on-change='[["call","navRenderTree",[],0]]'> {{ _("With DC only") }}
+    </label>
+
+    <!-- Fold toggle -->
+    <button class="fold-toggle-btn" id="nav-fold-toggle" data-on-click='[["call","navToggleFold",[],0]]'
+            title="{{ _('Expand / Collapse all') }}" aria-label="{{ _('Toggle all') }}" style="margin-left:.1rem;">
+      <svg id="nav-fold-icon" width="14" height="14" viewBox="0 0 14 14"
+           fill="none" stroke="currentColor" stroke-width="1.6"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 4.5l5 5 5-5"/>
+      </svg>
+    </button>
+
+    <!-- Orphan badge -->
+    <span id="nav-orphan-badge" style="display:none;font-size:0.75rem;font-weight:600;
+        padding:.18rem .5rem;border-radius:5px;
+        background:rgba(239,68,68,.1);color:var(--danger);"></span>
+  </div>
+
+  <!-- Add form (anciennement dans Hierarchy) -->
+  <div class="add-form" id="add-form" style="display:none;">
+    <h4>{{ _("Add Organisational Unit") }}</h4>
+    <div class="form-row">
+      <div style="flex:2;min-width:160px;">
+        <label>{{ _("Name") }}</label>
+        <input type="text" id="ou-name" placeholder="{{ _('e.g. Data Governance Office') }}" style="width:100%;">
+      </div>
+      <div style="min-width:140px;">
+        <label>{{ _("Type") }}</label>
+        <select id="ou-type" style="width:100%;">
+          {% for t in ou_types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="min-width:120px;">
+        <label>{{ _("Territory / Site") }}</label>
+        <input type="text" id="ou-territory" placeholder="{{ _('HQ / BU name') }}">
+      </div>
+      <div style="min-width:150px;">
+        <label>{{ _("Parent Unit") }}</label>
+        <select id="ou-parent" style="width:100%;">
+          <option value="">{{ _("— top level —") }}</option>
+          {% for u in units %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="min-width:90px;">
+        <label>{{ _("Valid from") }}</label>
+        <input type="text" id="ou-vfrom" placeholder="2023" style="width:80px;">
+      </div>
+      <div>
+        <label>{{ _("&nbsp;") }}</label>
+        <button class="btn btn-primary btn-small" data-on-click='[["call","addOU",[],0]]'>{{ _("+ Add") }}</button>
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","hideAddForm",[],0]]'>{{ _("Cancel") }}</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="nav-layout" id="nav-layout">
+    <!-- Left: collapsible OU tree -->
+    <div class="nav-tree-wrap">
+      <div class="nav-tree-header">
+        <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;
+            letter-spacing:.05em;color:var(--text-faint);">{{ _("Org units") }}</span>
+        <span id="nav-tree-count" style="font-size:0.75rem;color:var(--text-faint);margin-left:.4rem;"></span>
+      </div>
+      <div class="nav-tree-body" id="nav-tree-body">
+        <div class="nav-empty">{{ _("Loading…") }}</div>
+      </div>
+    </div>
+
+    <!-- Right: detail panel -->
+    <div class="nav-detail" id="nav-detail-panel">
+      <div class="nav-empty" style="padding:1.5rem .5rem;">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none"
+             stroke="var(--text-faint)" stroke-width="1.4"
+             stroke-linecap="round" stroke-linejoin="round"
+             style="margin:0 auto 8px;display:block;">
+          <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/>
+        </svg>
+        {{ _("Select an org unit to see its DC accountability") }}
+      </div>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:.75rem;font-size:0.75rem;color:var(--text-faint);">
+    <span style="display:flex;align-items:center;gap:.3rem;">
+      <span style="width:7px;height:7px;border-radius:50%;background:var(--c-dc);display:inline-block;"></span>{{ _("Has DC link(s)") }}
+    </span>
+    <span style="display:flex;align-items:center;gap:.3rem;">
+      <span style="width:7px;height:7px;border-radius:50%;background:var(--border);display:inline-block;"></span>{{ _("No DC link (normal)") }}
+    </span>
+    <span style="display:flex;align-items:center;gap:.3rem;">
+      <span style="width:7px;height:7px;border-radius:2px;background:var(--danger);display:inline-block;"></span>{{ _("DC orphan — no Data Office/CDO link") }}
+    </span>
+    <span style="margin-left:auto;font-size:0.75rem;" id="nav-view-label">{{ _("Showing: Native DC names") }}</span>
+  </div>
+</div>
+    <div style="display:flex;gap:1rem;align-items:center;margin-bottom:.75rem;flex-wrap:wrap;">
+        <button class="ai-btn" data-on-click='[["call","openDiscoverModal",[],0]]' title="{{ _('Discover from documents (AI)') }}" aria-label="{{ _('Discover from documents') }}">
+                <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+                {{ _("Discover from documents") }}
+            </button>
+        {% if is_writer is not defined or is_writer %}
+        <a href="/projects/{{ project.id }}/org/import"
+           class="btn btn-ghost btn-small"
+           title="{{ _('Import org units from Excel or CSV') }}"
+           style="display:inline-flex;align-items:center;gap:.4rem;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            {{ _("Import from file") }}
+        </a>
+        {% endif %}
+        {% if is_project_admin %}
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","openClearModal",[],0]]'
+                title="{{ _('Delete all org units (admin only)') }}"
+                style="display:inline-flex;align-items:center;gap:.4rem;color:var(--danger);
+                       border-color:rgba(239,68,68,.25);">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M10 11v6M14 11v6"/>
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+            </svg>
+            {{ _("Clear all") }}
+        </button>
+        {% endif %}
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","showAddForm",[],0]]'>{{ _("+ Add manually") }}</button>
+    </div>
+
+    <!-- Clear-all confirmation modal -->
+    <div id="clear-modal" style="display:none;position:fixed;inset:0;z-index:9100;
+         background:rgba(14,16,30,.35);backdrop-filter:blur(8px);
+         align-items:center;justify-content:center;">
+        <div style="background:var(--modal-bg);backdrop-filter:var(--modal-blur);
+                    border:1px solid var(--modal-border);border-radius:var(--modal-radius);
+                    box-shadow:var(--modal-shadow);padding:1.75rem;max-width:420px;width:90%;
+                    animation:modalIn .22s cubic-bezier(.4,0,.2,1);">
+            <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem;">
+                <div style="width:36px;height:36px;border-radius:9px;flex-shrink:0;
+                            background:rgba(239,68,68,.12);display:flex;align-items:center;
+                            justify-content:center;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                         stroke="var(--danger)" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                </div>
+                <div>
+                    <div style="font-size:.9rem;font-weight:700;color:var(--text1);">{{ _("Clear all org units") }}</div>
+                    <div style="font-size:0.75rem;color:var(--text3);">{{ _("This action cannot be undone") }}</div>
+                </div>
+            </div>
+            <p style="font-size:.78rem;color:var(--text2);line-height:1.55;margin-bottom:1.25rem;">
+                {{ _("This will permanently delete") }} <strong id="clear-modal-count" style="color:var(--text1);">{{ _("all") }}</strong>
+                {{ _("org units, all their DC accountability links, and all recorded
+                organisational changes for this project.") }}
+            </p>
+            <div style="display:flex;gap:.75rem;justify-content:flex-end;">
+                <button class="btn btn-ghost btn-small" data-on-click='[["call","closeClearModal",[],0]]'>{{ _("Cancel") }}</button>
+                <button class="btn btn-small" data-on-click='[["call","confirmClearAll",[],0]]'
+                        id="btn-confirm-clear"
+                        style="background:var(--danger);color:#fff;border-color:var(--danger);">
+                    {{ _("Delete all") }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+<div id="tab-dc-links" class="ou-panel">
+    <!-- Add DC link form -->
+    <div class="add-form">
+        <h4>{{ _("Add DC Accountability link — UO ↔ DOM DC (L1/L2/L3)") }}</h4>
+        <div class="form-row">
+            <div style="flex:2;min-width:160px;">
+                <label>{{ _("Org Unit") }}</label>
+                <select id="lk-ou" style="width:100%;">
+                    <option value="">{{ _("— select UO —") }}</option>
+                    {% for u in units %}
+                    <option value="{{ u.id }}">{{ u.name }} ({{ u.type }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="flex:2;min-width:200px;">
+                <label>{{ _("DOM DC — L2 or L3") }}</label>
+                <select id="lk-dc" style="width:100%;">
+                    <option value="">{{ _("— select DC —") }}</option>
+                    {% set ns = namespace(prev_macro='', prev_l2='') %}
+                    {% for dc in dom_dcs_all %}
+                    {% if dc.level != 'macro_process' %}
+                    {% set macro = dc.id.split('.')[0] %}
+                    {% if macro != ns.prev_macro %}
+                    <optgroup label="━━ {{ macro }} ━━">
+                    {% set ns.prev_macro = macro %}
+                    {% endif %}
+                    {% if dc.level == 'l2_capability' %}
+                    <option value="{{ dc.id }}" style="font-weight:600;">
+                        L2 · {{ dc.label_en }}
+                    </option>
+                    {% set ns.prev_l2 = dc.id %}
+                    {% elif dc.level == 'l3_sub_capability' %}
+                    <option value="{{ dc.id }}" class="dc-opt-l3">
+                        &nbsp;&nbsp;&nbsp;L3 · {{ dc.label_en }}
+                    </option>
+                    {% endif %}
+                    {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="min-width:80px;">
+                <label>{{ _("RACI Role") }}</label>
+                <select id="lk-raci">
+                    {% for r in raci_roles %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+                </select>
+            </div>
+            <div style="min-width:90px;">
+                <label>{{ _("Valid from") }}</label>
+                <input type="text" id="lk-vfrom" placeholder="2023" style="width:80px;">
+            </div>
+            <div style="flex:1;min-width:120px;">
+                <label>{{ _("Notes") }}</label>
+                <input type="text" id="lk-notes" placeholder="{{ _('Optional') }}">
+            </div>
+            <div>
+                <label>{{ _("&nbsp;") }}</label>
+                <button class="btn btn-primary btn-small" data-on-click='[["call","addDCLink",[],0]]'>{{ _("+ Link") }}</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DC links table -->
+    <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px;max-height:60vh;overflow-y:auto;">
+    <table style="width:100%;border-collapse:collapse;font-size:.8rem;">
+        <thead>
+        <tr style="background:var(--surface-2);border-bottom:1px solid var(--border);">
+            <th style="padding:.4rem .7rem;text-align:left;font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">{{ _("Org Unit") }}</th>
+            <th style="padding:.4rem .7rem;text-align:left;font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">{{ _("DOM DC") }}</th>
+            <th style="padding:.4rem .7rem;font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">{{ _("Level") }}</th>
+            <th style="padding:.4rem .7rem;font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">{{ _("Role") }}</th>
+            <th style="padding:.4rem .7rem;font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">{{ _("Validity") }}</th>
+            <th style="padding:.4rem .7rem;font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">{{ _("Notes") }}</th>
+            <th></th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for lk in dc_links %}
+        <tr id="lkrow-{{ lk.id }}" style="border-bottom:.5px solid color-mix(in srgb,var(--border) 50%,transparent);{% if lk.valid_to %}opacity:.5;{% endif %}">
+            <td style="padding:.4rem .7rem;font-weight:600;">
+                {{ lk.org_unit.name if lk.org_unit else lk.org_unit_id }}
+            </td>
+            <td style="padding:.4rem .7rem;">
+                <div style="font-weight:500;">{{ dom_dc_map[lk.dom_dc_id].label_en if lk.dom_dc_id in dom_dc_map else lk.dom_dc_id }}</div>
+                <div style="font-size:0.75rem;color:var(--text-faint);font-family:monospace;">{{ lk.dom_dc_id }}</div>
+            </td>
+            <td style="padding:.4rem .7rem;">
+                {% if '.L3.' in lk.dom_dc_id %}
+                <span class="dc-level-tag dc-level-l3">L3</span>
+                {% elif '.L2.' in lk.dom_dc_id %}
+                <span class="dc-level-tag">L2</span>
+                {% else %}
+                <span class="dc-level-tag">L1</span>
+                {% endif %}
+            </td>
+            <td style="padding:.4rem .7rem;">
+                <span class="raci-badge raci-{{ lk.raci_role }}">{{ lk.raci_role }}</span>
+            </td>
+            <td style="padding:.4rem .7rem;font-size:0.75rem;color:var(--text-muted);font-family:monospace;">
+                {{ lk.valid_from or '—' }} → {{ lk.valid_to or 'active' }}
+            </td>
+            <td style="padding:.4rem .7rem;font-size:0.75rem;color:var(--text-muted);">{{ lk.notes or '' }}</td>
+            <td style="padding:.4rem .5rem;">
+                <div style="display:flex;gap:.3rem;">
+                {% if not lk.valid_to %}
+                <button class="btn-close-ou" data-on-click='[["call","closeDCLink",[{{ (lk.id)|tojson }}],0]]' title="{{ _('Close link → Signal') }}">✕</button>
+                {% endif %}
+                <button class="btn-del" data-on-click='[["call","delDCLink",[{{ (lk.id)|tojson }}],0]]' aria-label="{{ _('Delete') }}">🗑</button>
+                </div>
+            </td>
+        </tr>
+        {% endfor %}
+        {% if not dc_links %}
+        <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:2rem;">
+            {{ _("No DC links yet. Add accountability links above.") }}
+        </td></tr>
+        {% endif %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+
+<!-- Discovery Modal -->
+<div id="disc-modal">
+  <div class="disc-box">
+    <div class="disc-hdr">
+      <span style="font-size:1.2rem;">🤖</span>
+      <div style="flex:1;">
+        <div style="font-weight:600;">{{ _("Discover Org Units from Documents") }}</div>
+        <div style="font-size:.78rem;color:var(--text-muted);">{{ _("AI extracts organisational structure from document passages") }}</div>
+      </div>
+      <button class="btn btn-ghost btn-small" data-on-click='[["call","closeDisc",[],0]]' aria-label="{{ _('Close') }}">✕</button>
+    </div>
+    <div style="padding:1.25rem;">
+      <div id="disc-loading" style="text-align:center;padding:2rem;">
+        <div style="font-size:.9rem;font-weight:500;color:var(--text);" id="disc-label">{{ _("Initializing…") }}</div>
+        <div style="width:100%;max-width:400px;margin:.75rem auto;height:5px;background:var(--border);border-radius:3px;overflow:hidden;">
+          <div id="disc-bar" style="height:100%;width:0%;background:var(--primary-light);border-radius:3px;transition:width .6s;"></div>
+        </div>
+      </div>
+      <div id="disc-results" style="display:none;">
+        <div id="disc-summary" style="font-size:.8rem;color:var(--text-muted);margin-bottom:.75rem;"></div>
+        <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:.78rem;">
+          <thead><tr style="background:var(--surface-2);border-bottom:1px solid var(--border);">
+            <th style="padding:.35rem .6rem;text-align:left;"><input type="checkbox" id="disc-all" data-on-change='[["call","discToggleAll",[{"$":"checked"}],0]]'></th>
+            <th style="padding:.35rem .6rem;text-align:left;">{{ _("Name") }}</th>
+            <th style="padding:.35rem .6rem;">{{ _("Type") }}</th>
+            <th style="padding:.35rem .6rem;">{{ _("Parent") }}</th>
+            <th style="padding:.35rem .6rem;">{{ _("Territory") }}</th>
+            <th style="padding:.35rem .6rem;">{{ _("Evidence") }}</th>
+          </tr></thead>
+          <tbody id="disc-tbody"></tbody>
+        </table>
+        </div>
+      </div>
+      <div id="disc-error" style="display:none;color:var(--danger);padding:1rem;background:rgba(239,68,68,.08);border-radius:6px;"></div>
+    </div>
+    <div id="disc-footer" style="display:none;padding:.75rem 1.25rem;border-top:1px solid var(--border);justify-content:flex-end;gap:.5rem;flex-direction:row;">
+      <button class="btn btn-secondary" data-on-click='[["call","closeDisc",[],0]]'>{{ _("Cancel") }}</button>
+      <button class="btn btn-primary" id="disc-apply" data-on-click='[["call","discApply",[],0]]'>{{ _("✓ Apply selected") }}</button>
+    </div>
+  </div>
+</div>
+
+<!-- OrgUnit data for JS tree rendering -->
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"DC Accountability": _("DC Accountability"), "Go to \u2462 DC Accountability to add.": _("Go to \u2462 DC Accountability to add."), "Notes": _("Notes"), "No DC links \u2014 go to \u2461 DC Accountability to add.": _("No DC links \u2014 go to \u2461 DC Accountability to add."), "Actions": _("Actions"), "\u2715 Close / Dissolve \u2192 Signal": _("\u2715 Close / Dissolve \u2192 Signal"), "🗑 Delete": _("🗑 Delete")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Showing: Native DC names": _("Showing: Native DC names"), "Anchor (DOM)": _("Anchor (DOM)"), "Name required": _("Name required"), "Reason for closing this org unit?": _("Reason for closing this org unit?"), "Valid to (YYYY or YYYY-MM)?": _("Valid to (YYYY or YYYY-MM)?"), "Change type (dissolved / merged / restructured)?": _("Change type (dissolved / merged / restructured)?"), "Closed. Signal generated.": _("Closed. Signal generated."), "Delete this org unit and all its DC links?": _("Delete this org unit and all its DC links?"), "Org Unit and DOM DC required": _("Org Unit and DOM DC required"), "Reason for closing this RACI link?": _("Reason for closing this RACI link?"), "Valid to?": _("Valid to?"), "Delete this link?": _("Delete this link?"), "Scanning document passages\u2026": _("Scanning document passages\u2026"), "Select at least one.": _("Select at least one."), "Deleting\u2026": _("Deleting\u2026"), "Unknown error": _("Unknown error"), "Delete all": _("Delete all")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PID = {{ project.id }};
+const OU_TREE = {{ tree | tojson }};
+const LINKS_BY_OU = {{ links_by_ou_raw | tojson }};
+const DOM_DC_MAP = {{ dom_dc_map_json | tojson }};
+
+{# Build L1→[L2→[L3]] structure for Navigate tab #}
+const DOM_DC_TREE = (function() {
+    const L1_ORDER = ["GOVERN","MANAGE","BUILD","RUN"];
+    const all = DOM_DC_MAP;
+    const groups = {};
+    L1_ORDER.forEach(l1 => { groups[l1] = {}; });
+    Object.entries(all).forEach(([id, dc]) => {
+        if (dc.level === 'macro_process') return;
+        const parts = id.split('.');
+        const l1 = parts[0];
+        if (!groups[l1]) groups[l1] = {};
+        if (dc.level === 'l2_capability') {
+            if (!groups[l1][id]) groups[l1][id] = { id, label: dc.label_en, children: [] };
+        } else if (dc.level === 'l3_sub_capability') {
+            const l2id = parts.slice(0,2).join('.');
+            if (!groups[l1][l2id]) groups[l1][l2id] = { id: l2id, label: (all[l2id]||{}).label_en||l2id, children: [] };
+            groups[l1][l2id].children.push({ id, label: dc.label_en });
+        }
+    });
+    return L1_ORDER.map(l1 => ({ l1, dcs: Object.values(groups[l1] || {}) })).filter(g => g.dcs.length);
+})();
+
+{# Data Office / CDO unit IDs — used for orphan detection #}
+const DATA_GUARDIAN_NAMES = ['data office','cdo','chief data officer'];
+const DATA_GUARDIAN_IDS = new Set();
+(function detectGuardians() {
+    function walk(nodes) {
+        nodes.forEach(n => {
+            const t = (n.type||'').toLowerCase();
+            const nm = (n.name||'').toLowerCase();
+            if (t === 'data_office' || t === 'cdo_office' ||
+                DATA_GUARDIAN_NAMES.some(g => nm.includes(g))) {
+                DATA_GUARDIAN_IDS.add(n.id);
+            }
+            if (n.children) walk(n.children);
+        });
+    }
+    walk(OU_TREE);
+})();
+
+{# Compute orphan DCs: DC IDs that have zero link toward a guardian OU #}
+function navComputeOrphanDCs() {
+    const dcToOUs = {};
+    Object.entries(LINKS_BY_OU).forEach(([ouId, links]) => {
+        links.forEach(lk => {
+            if (!dcToOUs[lk.dom_dc_id]) dcToOUs[lk.dom_dc_id] = new Set();
+            dcToOUs[lk.dom_dc_id].add(+ouId);
+        });
+    });
+    const orphans = new Set();
+    Object.keys(dcToOUs).forEach(dcId => {
+        const ous = dcToOUs[dcId];
+        const hasGuardian = [...ous].some(id => DATA_GUARDIAN_IDS.has(id));
+        if (!hasGuardian) orphans.add(dcId);
+    });
+    return orphans;
+}
+let selectedOU = null;
+let _discProposals = [];
+
+document.addEventListener('DOMContentLoaded', () => { initNavigate(); });
+
+// ── Tabs ──────────────────────────────────────────────────────────────────
+
+
+function showTab(name) {
+    document.querySelectorAll('.ou-panel').forEach(p => {
+        p.classList.remove('active');
+        p.style.display = '';
+    });
+    document.querySelectorAll('.ou-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    event.target.classList.add('active');
+}
+
+// ── Navigate tab ──────────────────────────────────────────────────────────
+let _navView = 'native';     // 'native' | 'anchor'
+let _navInited = false;
+let _navExpanded = {};       // ouId → bool
+let _navSelectedOU = null;
+let _navOrphanDCs = new Set();
+
+function initNavigate() {
+    if (_navInited) return;
+    _navInited = true;
+    _navOrphanDCs = navComputeOrphanDCs();
+    // Update orphan badge
+    const badge = document.getElementById('nav-orphan-badge');
+    if (_navOrphanDCs.size > 0) {
+        badge.style.display = 'inline-block';
+        badge.textContent = _navOrphanDCs.size + ' orphan DC' + (_navOrphanDCs.size > 1 ? 's' : '');
+    }
+    navRenderTree();
+}
+
+function navSetView(v) {
+    _navView = v;
+    document.getElementById('nav-btn-native').classList.toggle('active', v === 'native');
+    document.getElementById('nav-btn-anchor').classList.toggle('active', v === 'anchor');
+    document.getElementById('nav-view-label').textContent =
+        v === 'native' ? _t('Showing: Native DC names') : 'Showing: DC Anchor (DOM)';
+    navRenderTree();
+    if (_navSelectedOU !== null) navRenderDetail(_navSelectedOU);
+}
+
+// ── Flat list of all OU nodes for quick lookup ─────────────────────────────
+function navFlatOUs(nodes, out = []) {
+    nodes.forEach(n => { out.push(n); if (n.children) navFlatOUs(n.children, out); });
+    return out;
+}
+const _navAllOUs = navFlatOUs(OU_TREE);
+
+// ── Tree rendering ─────────────────────────────────────────────────────────
+function navRenderTree() {
+    const hideInactive = document.getElementById('nav-hide-inactive').checked;
+    const onlyDC       = document.getElementById('nav-only-dc').checked;
+    const body         = document.getElementById('nav-tree-body');
+    const html         = navTreeHtml(OU_TREE, 0, hideInactive, onlyDC);
+    body.innerHTML     = html || '<div class="nav-empty">No org units to display.</div>';
+    const total        = _navAllOUs.filter(n => !hideInactive || !n.valid_to).length;
+    document.getElementById('nav-tree-count').textContent = total + ' units';
+    // Re-attach click handlers
+    body.querySelectorAll('.nav-ou-row[data-ouid]').forEach(row => {
+        row.addEventListener('click', () => {
+            const id = +row.dataset.ouid;
+            body.querySelectorAll('.nav-ou-row').forEach(r => r.classList.remove('nav-selected'));
+            row.classList.add('nav-selected');
+            _navSelectedOU = id;
+            navRenderDetail(id);
+        });
+    });
+    body.querySelectorAll('.nav-toggle-btn[data-togid]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.stopPropagation();
+            const id = +btn.dataset.togid;
+            _navExpanded[id] = !_navExpanded[id];
+            navRenderTree();
+        });
+    });
+}
+
+function navTreeHtml(nodes, depth, hideInactive, onlyDC) {
+    let html = '';
+    nodes.forEach(n => {
+        if (hideInactive && n.valid_to) return;
+        const links = LINKS_BY_OU[n.id] || [];
+        const activeLinks = links.filter(lk => !lk.valid_to);
+        if (onlyDC && !activeLinks.length && !(n.children && n.children.length)) return;
+
+        const hasOrphan = activeLinks.some(lk => _navOrphanDCs.has(lk.dom_dc_id));
+        const hasChildren = n.children && n.children.length;
+        const isExpanded = _navExpanded[n.id] !== undefined ? _navExpanded[n.id] : depth < 1;
+        const dcCount = navDCCount(activeLinks);
+
+        const indent = depth * 14;
+        html += `<div style="margin-bottom:1px;">
+          <div class="nav-ou-row${n.valid_to ? ' nav-ou-inactive' : ''}${_navSelectedOU === n.id ? ' nav-selected' : ''}"
+               data-ouid="${n.id}" style="padding-left:${indent + 4}px;">`;
+
+        // Toggle arrow
+        if (hasChildren) {
+            html += `<button class="nav-toggle-btn" data-togid="${n.id}" aria-label="Toggle">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"
+                   stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                   style="transition:transform .12s;${isExpanded ? 'transform:rotate(90deg)' : ''}">
+                <path d="M3 2l4 3-4 3"/>
+              </svg>
+            </button>`;
+        } else {
+            html += `<span style="width:14px;flex-shrink:0;"></span>`;
+        }
+
+        // Status dot
+        const dotColor = hasOrphan ? 'var(--danger)' :
+                         activeLinks.length ? 'var(--c-dc)' : 'var(--border)';
+        const dotShape = hasOrphan ? 'border-radius:2px;' : 'border-radius:50%;';
+        html += `<span class="nav-ou-dot" style="background:${dotColor};${dotShape}" title="${hasOrphan ? 'Orphan DC detected' : activeLinks.length ? 'Has DC links' : 'No DC links'}"></span>`;
+
+        // Name + type
+        html += `<span class="nav-ou-name" title="${escHtml(n.name)}">${escHtml(n.name)}</span>`;
+        html += `<span class="nav-ou-type">${n.type}</span>`;
+
+        // DC count badge
+        if (dcCount > 0) {
+            html += `<span class="nav-dc-count has-dc">${dcCount} DC</span>`;
+        } else if (!hasChildren) {
+            html += `<span class="nav-dc-count no-dc">—</span>`;
+        }
+
+        // Orphan warning badge
+        if (hasOrphan) html += `<span class="nav-anom">orphan</span>`;
+
+        html += `</div>`;
+
+        // Children
+        if (hasChildren && isExpanded) {
+            html += navTreeHtml(n.children, depth + 1, hideInactive, onlyDC);
+        }
+        html += `</div>`;
+    });
+    return html;
+}
+
+function navDCCount(links) {
+    if (_navView === 'native') return links.length;
+    // Anchor view: count unique L2 anchors
+    const seen = new Set();
+    links.forEach(lk => {
+        const id = lk.dom_dc_id;
+        const l2 = id.split('.').slice(0, 2).join('.');
+        seen.add(l2);
+    });
+    return seen.size;
+}
+
+// ── Detail panel ───────────────────────────────────────────────────────────
+function navRenderDetail(ouId) {
+    const panel = document.getElementById('nav-detail-panel');
+    const n = _navAllOUs.find(u => u.id === ouId);
+    if (!n) return;
+
+    const links = (LINKS_BY_OU[ouId] || []).filter(lk => !lk.valid_to);
+    const closedLinks = (LINKS_BY_OU[ouId] || []).filter(lk => lk.valid_to);
+
+    // Metrics
+    const childCount = (n.children || []).length;
+    const hasOrphan = links.some(lk => _navOrphanDCs.has(lk.dom_dc_id));
+
+    let html = `
+      <div class="nav-detail-name">${escHtml(n.name)}</div>
+      <div class="nav-detail-sub">
+        ${n.type}${n.territory ? ' · ' + escHtml(n.territory) : ''}
+        ${n.valid_to ? `<span style="color:var(--danger);margin-left:.4rem;">· Inactive since ${n.valid_to}</span>` : ''}
+      </div>`;
+
+    // Responsible
+    if (n.responsible_name) {
+        html += `<div style="display:flex;align-items:center;gap:.35rem;margin-bottom:.5rem;">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span style="font-size:0.75rem;font-weight:600;color:var(--text2);">${escHtml(n.responsible_name)}</span>
+        </div>`;
+    }
+
+    // Quick stats
+    html += `<div style="display:flex;gap:.4rem;margin-bottom:.65rem;flex-wrap:wrap;">`;
+    html += `<span style="font-size:0.75rem;padding:.15rem .45rem;border-radius:4px;
+        background:var(--surface-3);color:var(--text-muted);">${childCount} child unit${childCount!==1?'s':''}</span>`;
+    html += `<span style="font-size:0.75rem;padding:.15rem .45rem;border-radius:4px;
+        background:${links.length?'color-mix(in srgb,var(--c-dc) 12%,transparent)':'var(--surface-3)'};
+        color:${links.length?'var(--c-dc)':'var(--text-muted)'};">
+        ${links.length} DC link${links.length!==1?'s':''}</span>`;
+    if (hasOrphan) {
+        html += `<span style="font-size:0.75rem;padding:.15rem .45rem;border-radius:4px;
+            background:rgba(239,68,68,.1);color:var(--danger);">orphan DC detected</span>`;
+    }
+    html += `</div>`;
+
+    // DC Accountability section
+    html += `<div class="nav-section-lbl">${_t('DC Accountability')}
+      <span style="font-size:0.75rem;font-family:monospace;font-weight:400;color:var(--text-faint);
+          text-transform:none;letter-spacing:0;margin-left:.35rem;">
+          ${_navView === 'anchor' ? _t('Anchor (DOM)') : 'Native'}
+      </span>
+    </div>`;
+
+    if (!links.length) {
+        html += `<div class="nav-empty" style="padding:.65rem 0;">
+          No DC accountability links.<br>
+          <span style="font-size:0.75rem;">${_t('Go to ③ DC Accountability to add.')}</span>
+        </div>`;
+    } else {
+        if (_navView === 'native') {
+            html += navDetailNative(links);
+        } else {
+            html += navDetailAnchor(links);
+        }
+    }
+
+    // Closed links (collapsed)
+    if (closedLinks.length) {
+        html += `<div class="nav-section-lbl" style="margin-top:.75rem;">
+          Closed links (${closedLinks.length})
+          <span style="font-size:0.75rem;font-weight:400;color:var(--text-faint);
+              text-transform:none;letter-spacing:0;margin-left:.3rem;">historical</span>
+        </div>`;
+        closedLinks.forEach(lk => {
+            const dc = DOM_DC_MAP[lk.dom_dc_id] || {label: lk.dom_dc_id};
+            html += `<div style="font-size:0.75rem;color:var(--text-faint);padding:.18rem 0;
+                border-bottom:.5px solid color-mix(in srgb,var(--border) 40%,transparent);">
+                <span class="raci-badge raci-${lk.raci_role}" style="font-size:0.75rem;
+                    width:16px;height:16px;">${lk.raci_role}</span>
+                ${escHtml(dc.label)}
+                <span style="font-family:monospace;"> · closed ${lk.valid_to}</span>
+            </div>`;
+        });
+    }
+
+    // Notes / description
+    if (n.description || n.notes) {
+        html += `<div class="nav-section-lbl" style="margin-top:.75rem;">${_t('Notes')}</div>`;
+        if (n.description) html += `<div style="font-size:.75rem;color:var(--text2);line-height:1.5;
+            padding:.4rem .5rem;background:var(--surface-3);border-radius:5px;
+            border-left:2px solid var(--border);">${escHtml(n.description)}</div>`;
+        if (n.notes) html += `<div style="font-size:0.75rem;color:var(--text-faint);
+            font-style:italic;margin-top:.3rem;">${escHtml(n.notes)}</div>`;
+    }
+
+    panel.innerHTML = html;
+}
+
+function navDetailNative(links) {
+    let html = '';
+    links.forEach(lk => {
+        const dc = DOM_DC_MAP[lk.dom_dc_id] || {label: lk.dom_dc_id, level:'?'};
+        const isL3 = lk.dom_dc_id.includes('.L3.') || (dc.level === 'l3_sub_capability');
+        const isOrphan = _navOrphanDCs.has(lk.dom_dc_id);
+        html += `<div class="nav-dc-row">
+          <span class="nav-dc-raci ${lk.raci_role}" title="RACI: ${lk.raci_role}">${lk.raci_role}</span>
+          <div class="nav-dc-info">
+            <div class="nav-dc-label">${escHtml(dc.label)}</div>
+            <div style="display:flex;align-items:center;gap:.3rem;margin-top:.1rem;">
+              <span class="nav-dc-id">${lk.dom_dc_id}</span>
+              ${isL3 ? '<span class="nav-dc-l3">L3</span>' : ''}
+              ${isOrphan ? '<span style="font-size:0.75rem;font-weight:700;padding:.02rem .28rem;border-radius:3px;background:rgba(239,68,68,.12);color:var(--danger);">orphan</span>' : ''}
+            </div>
+          </div>
+        </div>`;
+    });
+    return html;
+}
+
+function navDetailAnchor(links) {
+    // Group by L1 → L2, show RACI per L2 group
+    const L1_ORDER = ["GOVERN","MANAGE","BUILD","RUN"];
+    const L1_COLORS = {GOVERN:'var(--c-bp)',MANAGE:'var(--c-dc)',BUILD:'var(--c-bt)',RUN:'var(--c-cc)'};
+    const grouped = {};
+    L1_ORDER.forEach(l1 => { grouped[l1] = {}; });
+
+    links.forEach(lk => {
+        const parts = lk.dom_dc_id.split('.');
+        const l1 = parts[0];
+        const l2id = parts.slice(0,2).join('.');
+        const l2dc = DOM_DC_MAP[l2id] || DOM_DC_MAP[lk.dom_dc_id] || {label: l2id};
+        if (!grouped[l1]) grouped[l1] = {};
+        if (!grouped[l1][l2id]) grouped[l1][l2id] = { label: l2dc.label, raci: new Set(), l3s: [], orphan: false };
+        grouped[l1][l2id].raci.add(lk.raci_role);
+        if (_navOrphanDCs.has(lk.dom_dc_id)) grouped[l1][l2id].orphan = true;
+        // Track L3 if applicable
+        if (parts.length > 2) {
+            const dcInfo = DOM_DC_MAP[lk.dom_dc_id] || {label: lk.dom_dc_id};
+            grouped[l1][l2id].l3s.push({id: lk.dom_dc_id, label: dcInfo.label, raci: lk.raci_role});
+        }
+    });
+
+    let html = '';
+    L1_ORDER.forEach(l1 => {
+        const l2s = Object.entries(grouped[l1] || {});
+        if (!l2s.length) return;
+        const color = L1_COLORS[l1] || 'var(--text-muted)';
+        html += `<div class="nav-l1-group">
+          <div style="display:flex;align-items:center;gap:.4rem;padding:.2rem 0 .2rem .2rem;">
+            <span class="nav-l1-label" style="color:${color};">${l1}</span>
+            <span class="nav-l1-count">${l2s.length}</span>
+          </div>
+          <div class="nav-l2-list">`;
+        l2s.forEach(([l2id, g]) => {
+            html += `<div class="nav-dc-row">`;
+            // RACI badges (all roles that apply to this L2)
+            const raciOrder = ['R','A','C','I'];
+            raciOrder.filter(r => g.raci.has(r)).forEach(r => {
+                html += `<span class="nav-dc-raci ${r}">${r}</span>`;
+            });
+            html += `<div class="nav-dc-info">
+              <div class="nav-dc-label">${escHtml(g.label)}</div>
+              <div style="display:flex;align-items:center;gap:.3rem;margin-top:.1rem;">
+                <span class="nav-dc-id">${l2id}</span>
+                ${g.orphan ? '<span style="font-size:0.75rem;font-weight:700;padding:.02rem .28rem;border-radius:3px;background:rgba(239,68,68,.12);color:var(--danger);">orphan</span>' : ''}
+              </div>`;
+            // L3 sub-items
+            if (g.l3s.length) {
+                g.l3s.forEach(l3 => {
+                    html += `<div style="display:flex;align-items:center;gap:.25rem;
+                        margin-top:.15rem;padding-left:.35rem;">
+                      <span style="width:12px;height:12px;flex-shrink:0;
+                          border-left:1.5px solid var(--border);
+                          border-bottom:1.5px solid var(--border);
+                          margin-bottom:2px;"></span>
+                      <span style="font-size:0.75rem;color:var(--text-muted);">${escHtml(l3.label)}</span>
+                      <span class="nav-dc-l3">L3</span>
+                    </div>`;
+                });
+            }
+            html += `</div></div>`;
+        });
+        html += `</div></div>`;
+    });
+    return html || '<div class="nav-empty">No DC links to display.</div>';
+}
+
+// ── Fold toggle ────────────────────────────────────────────────────────────
+function navToggleFold() {
+    const icon = document.getElementById('nav-fold-icon').querySelector('path');
+    const isCollapsed = icon.getAttribute('d').includes('9.5');
+    const flat = navFlatOUs(OU_TREE);
+    flat.forEach(n => {
+        if (n.children && n.children.length) _navExpanded[n.id] = isCollapsed;
+    });
+    icon.setAttribute('d', isCollapsed ? 'M2 4.5l5 5 5-5' : 'M2 9.5l5-5 5 5');
+    navRenderTree();
+}
+function showAddForm(){ document.getElementById('add-form').style.display='block'; }
+function hideAddForm(){ document.getElementById('add-form').style.display='none'; }
+
+// ── Tree rendering ────────────────────────────────────────────────────────
+function renderTree(nodes, indent=0) {
+    let html = '';
+    nodes.forEach(n => {
+        const closed = n.valid_to;
+        const src = n.source === 'ai' ? 'ai' : n.source === 'document' ? 'document' : 'manual';
+        const validity = n.valid_from || n.valid_to
+            ? `<span class="ou-validity">${n.valid_from||'?'} → ${n.valid_to||'active'}</span>` : '';
+        html += `<div class="ou-node">
+          <div class="ou-row${closed?' ou-closed':''}" id="ourow-${n.id}" data-on-click="${dataOn([["call","selectOU",[((n.id))],0]])}"
+               style="padding-left:${indent*16+6}px">
+            <div class="ou-source-dot src-${src}" title="${src}"></div>
+            <span class="ou-name">${escHtml(n.name)}</span>
+            <span class="ou-type-badge">${n.type}</span>
+            ${n.territory ? `<span class="ou-territory">${escHtml(n.territory)}</span>` : ''}
+            ${validity}
+          </div>`;
+        if (n.children && n.children.length)
+            html += renderTree(n.children, indent+1);
+        html += `</div>`;
+    });
+    return html;
+}
+{ const _ouTreeEl = document.getElementById('ou-tree'); if (_ouTreeEl) _ouTreeEl.innerHTML = renderTree(OU_TREE); }
+
+// ── Select OU → detail panel ──────────────────────────────────────────────
+function selectOU(id) {
+    document.querySelectorAll('.ou-row').forEach(r=>r.classList.remove('selected'));
+    const row = document.getElementById('ourow-'+id);
+    if (row) row.classList.add('selected');
+    selectedOU = id;
+
+    // Find node in tree
+    function findNode(nodes, id) {
+        for (const n of nodes) {
+            if (n.id === id) return n;
+            if (n.children) { const f = findNode(n.children, id); if (f) return f; }
+        }
+        return null;
+    }
+    const n = findNode(OU_TREE, id);
+    if (!n) return;
+
+    const links = (LINKS_BY_OU[id] || []);
+    let linksHtml = '';
+    if (links.length) {
+        linksHtml = `<div class="detail-section">DC Accountability (${links.length})</div>`;
+        links.forEach(lk => {
+            const dc = DOM_DC_MAP[lk.dom_dc_id] || {label: lk.dom_dc_id, level:'?'};
+            const lvl = lk.dom_dc_id.includes('.L3.') ? 'L3' : lk.dom_dc_id.includes('.L2.') ? 'L2' : 'L1';
+            const closed = lk.valid_to ? `<span style="font-size:0.75rem;color:var(--danger);">closed ${lk.valid_to}</span>` : '';
+            linksHtml += `<div class="raci-row">
+                <span class="raci-badge raci-${lk.raci_role}">${lk.raci_role}</span>
+                <span style="flex:1">${escHtml(dc.label)}</span>
+                <span class="dc-level-tag${lvl==='L3'?' dc-level-l3':''}">${lvl}</span>
+                <span style="font-size:0.75rem;font-family:monospace;color:var(--text-faint);">${lk.dom_dc_id}</span>
+                ${closed}
+            </div>`;
+        });
+    } else {
+        linksHtml = `<div style="font-size:.75rem;color:var(--text-faint);margin-top:.5rem;">${_t('No DC links — go to ② DC Accountability to add.')}</div>`;
+    }
+
+    const validity = (n.valid_from || n.valid_to)
+        ? `<div style="font-size:0.75rem;color:var(--text-muted);margin-top:.25rem;">
+            Valid: ${n.valid_from||'?'} → ${n.valid_to||'active'}
+           </div>` : '';
+
+    const actions = !n.valid_to ? `
+        <div class="detail-section" style="margin-top:1rem;">${_t('Actions')}</div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.3rem;">
+            <button class="btn-close-ou" data-on-click="${dataOn([["call","closeOU",[((n.id))],0]])}">
+                ${_t('✕ Close / Dissolve → Signal')}
+            </button>
+            <button class="btn btn-ghost btn-small" data-on-click="${dataOn([["call","deleteOU",[((n.id))],0]])}">${_t('🗑 Delete')}</button>
+        </div>` : `<div style="font-size:0.75rem;color:var(--danger);margin-top:1rem;">⚠ Closed ${n.valid_to}</div>`;
+
+    document.getElementById('detail-panel').innerHTML = `
+        <div class="detail-title">${escHtml(n.name)}</div>
+        <div style="font-size:.75rem;color:var(--text-muted);">${n.type}${n.territory ? ' · '+escHtml(n.territory) : ''}</div>
+        ${n.responsible_name ? `<div style="display:flex;align-items:center;gap:.4rem;margin-top:.35rem;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                 style="flex-shrink:0;opacity:.55;">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+            </svg>
+            <span style="font-size:.75rem;font-weight:600;color:var(--text2);">${escHtml(n.responsible_name)}</span>
+        </div>` : ''}
+        ${n.description ? `<div style="font-size:.75rem;color:var(--text2);line-height:1.5;
+            margin-top:.5rem;padding:.5rem .6rem;background:var(--surface-2);
+            border-radius:6px;border-left:2px solid var(--border);">
+            ${escHtml(n.description)}
+        </div>` : ''}
+        ${validity}
+        ${n.notes ? `<div style="font-size:0.75rem;color:var(--text-faint);font-style:italic;margin-top:.3rem;">${escHtml(n.notes)}</div>` : ''}
+        ${linksHtml}
+        ${actions}`;
+}
+
+// ── OrgUnit CRUD ──────────────────────────────────────────────────────────
+async function addOU() {
+    const name = document.getElementById('ou-name').value.trim();
+    const type = document.getElementById('ou-type').value;
+    const territory = document.getElementById('ou-territory').value.trim();
+    const parent = document.getElementById('ou-parent').value || null;
+    const vfrom = document.getElementById('ou-vfrom').value.trim() || null;
+    if (!name) { alert(_t('Name required')); return; }
+    const r = await apiFetch(`/projects/${PID}/org/units`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({name, type, territory, parent_id: parent ? +parent : null, valid_from: vfrom})
+    });
+    if (r.ok) window.location.reload();
+    else { const d = await r.json(); alert(d.error||'Error'); }
+}
+
+async function closeOU(id) {
+    const reason = prompt(_t('Reason for closing this org unit?'), '');
+    if (reason === null) return;
+    const vto = prompt(_t('Valid to (YYYY or YYYY-MM)?'), new Date().getFullYear()+'');
+    if (!vto) return;
+    const type = prompt(_t('Change type (dissolved / merged / restructured)?'), 'dissolved');
+    const r = await apiFetch(`/projects/${PID}/org/units/${id}/close`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({change_type: type||'dissolved', reason, valid_to: vto})
+    });
+    if (r.ok) {
+        const d = await r.json();
+        alert(d.message || _t('Closed. Signal generated.'));
+        window.location.reload();
+    } else { const d = await r.json(); alert(d.error||'Error'); }
+}
+
+async function deleteOU(id) {
+    if (!confirm(_t('Delete this org unit and all its DC links?'))) return;
+    const r = await apiFetch(`/projects/${PID}/org/units/${id}`, {method:'DELETE'});
+    if (r.ok) window.location.reload();
+}
+
+// ── DC Links ──────────────────────────────────────────────────────────────
+async function addDCLink() {
+    const ou = document.getElementById('lk-ou').value;
+    const dc = document.getElementById('lk-dc').value;
+    const raci = document.getElementById('lk-raci').value;
+    const vfrom = document.getElementById('lk-vfrom').value.trim() || null;
+    const notes = document.getElementById('lk-notes').value.trim() || null;
+    if (!ou || !dc) { alert(_t('Org Unit and DOM DC required')); return; }
+    const r = await apiFetch(`/projects/${PID}/org/dc-links`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({org_unit_id:+ou, dom_dc_id:dc, raci_role:raci, valid_from:vfrom, notes})
+    });
+    if (r.ok) window.location.reload();
+    else { const d = await r.json(); alert(d.error||'Error'); }
+}
+
+async function closeDCLink(id) {
+    const reason = prompt(_t('Reason for closing this RACI link?'),'');
+    if (reason === null) return;
+    const vto = prompt(_t('Valid to?'), new Date().getFullYear()+'');
+    if (!vto) return;
+    const r = await apiFetch(`/projects/${PID}/org/dc-links/${id}/close`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({valid_to:vto, reason})
+    });
+    if (r.ok) {
+        const d = await r.json();
+        if (d.signal_id) alert(d.message);
+        window.location.reload();
+    }
+}
+
+async function delDCLink(id) {
+    if (!confirm(_t('Delete this link?'))) return;
+    const r = await apiFetch(`/projects/${PID}/org/dc-links/${id}`, {method:'DELETE'});
+    if (r.ok) document.getElementById('lkrow-'+id)?.remove();
+}
+
+// ── Discovery Modal ───────────────────────────────────────────────────────
+function openDiscoverModal() {
+    document.getElementById('disc-modal').style.display='flex';
+    document.getElementById('disc-loading').style.display='block';
+    document.getElementById('disc-results').style.display='none';
+    document.getElementById('disc-footer').style.display='none';
+    document.getElementById('disc-error').style.display='none';
+    _discProposals = [];
+    const bar = document.getElementById('disc-bar');
+    const lbl = document.getElementById('disc-label');
+    let pct = 5;
+    lbl.textContent = _t('Scanning document passages…');
+    const timer = setInterval(()=>{ pct=Math.min(pct+4,88); bar.style.width=pct+'%'; },2000);
+    apiFetch(`/projects/${PID}/org/units/discover`, {method:'POST'})
+    .then(r=>r.json())
+    .then(d=>{
+        clearInterval(timer); bar.style.width='100%';
+        if (d.error) throw new Error(d.error);
+        _discProposals = d.proposals||[];
+        document.getElementById('disc-summary').textContent =
+            `${d.passages_scanned} passages scanned · ${d.count} org units proposed`;
+        const tbody = document.getElementById('disc-tbody');
+        tbody.innerHTML = '';
+        _discProposals.forEach((p,i)=>{
+            const tr = document.createElement('tr');
+            tr.style.borderBottom='.5px solid color-mix(in srgb,var(--border) 50%,transparent)';
+            tr.innerHTML = `<td style="padding:.3rem .5rem;"><input type="checkbox" class="disc-cb" data-idx="${i}" checked></td>
+                <td style="padding:.3rem .5rem;font-weight:600;">${escHtml(p.name||'')}</td>
+                <td style="padding:.3rem .5rem;"><span class="ou-type-badge">${p.type||'custom'}</span></td>
+                <td style="padding:.3rem .5rem;color:var(--text-muted);">${escHtml(p.parent_name||'—')}</td>
+                <td style="padding:.3rem .5rem;color:var(--text-muted);">${escHtml(p.territory||'—')}</td>
+                <td style="padding:.3rem .5rem;font-size:0.75rem;font-style:italic;color:var(--text-faint);
+                    max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
+                    title="${escHtml(p.evidence||'')}">${escHtml((p.evidence||'').slice(0,60))}</td>`;
+            tbody.appendChild(tr);
+        });
+        document.getElementById('disc-loading').style.display='none';
+        document.getElementById('disc-results').style.display='block';
+        document.getElementById('disc-footer').style.display='flex';
+    })
+    .catch(e=>{
+        clearInterval(timer);
+        document.getElementById('disc-loading').style.display='none';
+        const err=document.getElementById('disc-error');
+        err.style.display='block'; err.textContent='Error: '+e.message;
+    });
+}
+function closeDisc() { document.getElementById('disc-modal').style.display='none'; }
+function discToggleAll(v) { document.querySelectorAll('.disc-cb').forEach(c=>c.checked=v); }
+async function discApply() {
+    const btn=document.getElementById('disc-apply');
+    btn.disabled=true; btn.textContent='⏳ Applying…';
+    const rows=[];
+    document.querySelectorAll('.disc-cb:checked').forEach(c=>rows.push(_discProposals[+c.dataset.idx]));
+    if (!rows.length) { alert(_t('Select at least one.')); btn.disabled=false; btn.textContent='✓ Apply selected'; return; }
+    const r = await apiFetch(`/projects/${PID}/org/units/discover/apply`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({rows})
+    });
+    if (r.ok) { closeDisc(); window.location.reload(); }
+    else { const d=await r.json(); alert(d.error||'Error'); btn.disabled=false; btn.textContent='✓ Apply selected'; }
+}
+document.getElementById('disc-modal').addEventListener('click',e=>{if(e.target===e.currentTarget)closeDisc();});
+
+function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+
+// ── Clear-all org units ───────────────────────────────────────────────────
+function openClearModal() {
+    const count = document.querySelectorAll('.ou-row').length;
+    const el = document.getElementById('clear-modal-count');
+    if (el) el.textContent = count > 0 ? count + ' org unit' + (count !== 1 ? 's' : '') : 'all';
+    document.getElementById('clear-modal').style.display = 'flex';
+}
+function closeClearModal() {
+    document.getElementById('clear-modal').style.display = 'none';
+}
+async function confirmClearAll() {
+    const btn = document.getElementById('btn-confirm-clear');
+    btn.disabled = true;
+    btn.textContent = _t('Deleting…');
+    try {
+        const res = await apiFetch(
+            '/projects/{{ project.id }}/org/units',
+            { method: 'DELETE' }
+        );
+        const data = await res.json();
+        if (data.ok) {
+            closeClearModal();
+            // Clear the tree in-place and reset stats
+            const tree = document.getElementById('ou-tree');
+            if (tree) tree.innerHTML = '<p style="color:var(--text3);font-size:.78rem;padding:.5rem 0;">No org units. Import or add manually.</p>';
+            ['stat-total','stat-active','stat-withdc','stat-changes'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = '0';
+            });
+            // Update the stat strip numbers directly
+            document.querySelectorAll('.stat-num').forEach((el, i) => {
+                if (i < 4) el.textContent = '0';
+            });
+            // Show brief toast-style confirmation
+            _showClearToast(`${data.units_deleted} unit(s) deleted.`);
+        } else {
+            alert('Error: ' + (data.error || _t('Unknown error')));
+        }
+    } catch(err) {
+        alert('Request failed: ' + err);
+    }
+    btn.disabled = false;
+    btn.textContent = _t('Delete all');
+}
+function _showClearToast(msg) {
+    const t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = 'position:fixed;bottom:1.5rem;right:1.5rem;z-index:9999;' +
+        'background:var(--glass);backdrop-filter:var(--glass-blur);' +
+        'border:0.5px solid var(--glass-border);border-radius:10px;' +
+        'padding:.6rem 1rem;font-size:.78rem;font-weight:600;color:var(--text1);' +
+        'box-shadow:0 4px 16px rgba(0,0,0,.12);animation:modalIn .2s ease;';
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+}
+document.getElementById('clear-modal').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeClearModal();
+});
+</script>
+
+{# ── RACI Sankey Diagram (DataViz Vague 3) ── #}
+<div style="margin-top:1.5rem; background:var(--surface);
+            border:1px solid var(--border); border-radius:var(--radius-md);
+            padding:1rem 1.25rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center;
+                margin-bottom:.75rem;">
+        <div style="font-size:.78rem; font-weight:700; text-transform:uppercase;
+                    letter-spacing:.05em; color:var(--text-muted);">
+            {{ _("◈ RACI Flow — OU → DC → Role") }}
+        </div>
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","loadRaciSankey",[],0]]'>{{ _("↻ Refresh") }}</button>
+    </div>
+    <div id="raci-sankey-wrap">
+        <svg id="raci-sankey-svg" width="100%" height="0" style="display:block;"></svg>
+        <div id="raci-sankey-empty"
+             style="text-align:center;color:var(--text-muted);padding:1.5rem;font-size:.82rem;">
+            {{ _("No RACI assignments found. Assign DC owners in the DC Dashboard.") }}
+        </div>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Unknown OU": _("Unknown OU"), "Unknown DC": _("Unknown DC"), "Data Capability": _("Data Capability")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+(function() {
+    const PROJECT_ID = {{ project.id }};
+
+    async function loadRaciSankey() {
+        try {
+            const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/citizenship/raci-summary`);
+            const d = await r.json();
+            if (!d.ok || !d.entries || !d.entries.length) return;
+
+            const svg   = document.getElementById('raci-sankey-svg');
+            const empty = document.getElementById('raci-sankey-empty');
+            empty.style.display = 'none';
+
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            const NS = 'http://www.w3.org/2000/svg';
+            const W  = svg.parentElement.clientWidth || 700;
+            const PAD = 16;
+
+            // Build nodes: OU | DC | Role
+            const OUs   = [...new Set(d.entries.map(e => e.ou_name  || _t('Unknown OU')))];
+            const DCs   = [...new Set(d.entries.map(e => e.dc_label || _t('Unknown DC')))];
+            const Roles = [...new Set(d.entries.map(e => e.raci_role || 'unknown'))];
+
+            const ROLE_COLOR = {
+                accountable: '#ef4444', responsible: '#4f8cff',
+                consulted: '#22c55e',   informed: '#f59e0b', unknown: '#64748b'
+            };
+
+            const COL_X = { ou: PAD + 60, dc: W/2 - 30, role: W - PAD - 80 };
+            const NODE_H = 20;
+            const NODE_PAD = 6;
+
+            const totalH = Math.max(OUs.length, DCs.length, Roles.length) * (NODE_H + NODE_PAD) + 60;
+            svg.setAttribute('height', totalH);
+            svg.innerHTML = '';
+
+            const textC = isDark ? 'rgba(255,255,255,.7)' : '#334155';
+
+            function nodeY(items, idx) {
+                const totalUsed = items.length * (NODE_H + NODE_PAD);
+                const startY    = (totalH - totalUsed) / 2;
+                return startY + idx * (NODE_H + NODE_PAD);
+            }
+
+            // Draw column headers
+            [['OU', COL_X.ou], [_t('Data Capability'), COL_X.dc], ['Role', COL_X.role]].forEach(([label, x]) => {
+                const t = document.createElementNS(NS, 'text');
+                t.setAttribute('x', x); t.setAttribute('y', 18);
+                t.setAttribute('text-anchor', 'middle');
+                t.setAttribute('font-size', '9');
+                t.setAttribute('font-family', 'DM Mono,monospace');
+                t.setAttribute('font-weight', '700');
+                t.setAttribute('fill', isDark ? 'rgba(255,255,255,.4)' : '#94a3b8');
+                t.setAttribute('text-transform', 'uppercase');
+                t.textContent = label.toUpperCase();
+                svg.appendChild(t);
+            });
+
+            // Draw nodes + flow lines
+            const ouY  = {}, dcY  = {}, roleY = {};
+            OUs.forEach((ou, i) => {
+                const y = nodeY(OUs, i);
+                ouY[ou] = y;
+                const rect = document.createElementNS(NS, 'rect');
+                rect.setAttribute('x', COL_X.ou - 50); rect.setAttribute('y', y);
+                rect.setAttribute('width', 100); rect.setAttribute('height', NODE_H);
+                rect.setAttribute('rx', '4');
+                rect.setAttribute('fill', '#4f8cff22');
+                rect.setAttribute('stroke', '#4f8cff66');
+                svg.appendChild(rect);
+                const t = document.createElementNS(NS, 'text');
+                t.setAttribute('x', COL_X.ou); t.setAttribute('y', y + 13);
+                t.setAttribute('text-anchor', 'middle');
+                t.setAttribute('font-size', '8'); t.setAttribute('fill', textC);
+                t.setAttribute('font-family', 'DM Sans,sans-serif');
+                t.textContent = ou.length > 14 ? ou.slice(0,14)+'…' : ou;
+                svg.appendChild(t);
+            });
+
+            DCs.forEach((dc, i) => {
+                const y = nodeY(DCs, i);
+                dcY[dc] = y;
+                const rect = document.createElementNS(NS, 'rect');
+                rect.setAttribute('x', COL_X.dc - 50); rect.setAttribute('y', y);
+                rect.setAttribute('width', 100); rect.setAttribute('height', NODE_H);
+                rect.setAttribute('rx', '4');
+                rect.setAttribute('fill', '#7c5cfc22');
+                rect.setAttribute('stroke', '#7c5cfc66');
+                svg.appendChild(rect);
+                const t = document.createElementNS(NS, 'text');
+                t.setAttribute('x', COL_X.dc); t.setAttribute('y', y + 13);
+                t.setAttribute('text-anchor', 'middle');
+                t.setAttribute('font-size', '8'); t.setAttribute('fill', textC);
+                t.setAttribute('font-family', 'DM Sans,sans-serif');
+                t.textContent = dc.length > 14 ? dc.slice(0,14)+'…' : dc;
+                svg.appendChild(t);
+            });
+
+            Roles.forEach((role, i) => {
+                const y = nodeY(Roles, i);
+                roleY[role] = y;
+                const col = ROLE_COLOR[role] || '#64748b';
+                const rect = document.createElementNS(NS, 'rect');
+                rect.setAttribute('x', COL_X.role - 40); rect.setAttribute('y', y);
+                rect.setAttribute('width', 80); rect.setAttribute('height', NODE_H);
+                rect.setAttribute('rx', '4');
+                rect.setAttribute('fill', col + '22');
+                rect.setAttribute('stroke', col + '66');
+                svg.appendChild(rect);
+                const t = document.createElementNS(NS, 'text');
+                t.setAttribute('x', COL_X.role); t.setAttribute('y', y + 13);
+                t.setAttribute('text-anchor', 'middle');
+                t.setAttribute('font-size', '8'); t.setAttribute('fill', col);
+                t.setAttribute('font-family', 'DM Sans,sans-serif');
+                t.textContent = role;
+                svg.appendChild(t);
+            });
+
+            // Draw flow lines (OU→DC→Role)
+            const seen = new Set();
+            d.entries.forEach(e => {
+                const ou   = e.ou_name  || _t('Unknown OU');
+                const dc   = e.dc_label || _t('Unknown DC');
+                const role = e.raci_role || 'unknown';
+                const col  = ROLE_COLOR[role] || '#64748b';
+
+                const k1 = `${ou}|${dc}`;
+                if (!seen.has(k1)) {
+                    seen.add(k1);
+                    const y1 = (ouY[ou] || 0) + NODE_H/2;
+                    const y2 = (dcY[dc] || 0) + NODE_H/2;
+                    const line = document.createElementNS(NS, 'path');
+                    const mx = (COL_X.ou + 50 + COL_X.dc - 50) / 2;
+                    line.setAttribute('d', `M${COL_X.ou+50},${y1} C${mx},${y1} ${mx},${y2} ${COL_X.dc-50},${y2}`);
+                    line.setAttribute('fill', 'none');
+                    line.setAttribute('stroke', '#4f8cff');
+                    line.setAttribute('stroke-width', '1');
+                    line.setAttribute('stroke-opacity', '.25');
+                    svg.insertBefore(line, svg.firstChild);
+                }
+
+                const k2 = `${dc}|${role}`;
+                if (!seen.has(k2)) {
+                    seen.add(k2);
+                    const y1 = (dcY[dc] || 0) + NODE_H/2;
+                    const y2 = (roleY[role] || 0) + NODE_H/2;
+                    const line = document.createElementNS(NS, 'path');
+                    const mx = (COL_X.dc + 50 + COL_X.role - 40) / 2;
+                    line.setAttribute('d', `M${COL_X.dc+50},${y1} C${mx},${y1} ${mx},${y2} ${COL_X.role-40},${y2}`);
+                    line.setAttribute('fill', 'none');
+                    line.setAttribute('stroke', col);
+                    line.setAttribute('stroke-width', '1');
+                    line.setAttribute('stroke-opacity', '.3');
+                    svg.insertBefore(line, svg.firstChild);
+                }
+            });
+        } catch(e) {
+            console.debug('raci sankey:', e);
+        }
+    }
+
+    window.loadRaciSankey = loadRaciSankey;
+    document.addEventListener('DOMContentLoaded', loadRaciSankey);
+})();
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "org_unit" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

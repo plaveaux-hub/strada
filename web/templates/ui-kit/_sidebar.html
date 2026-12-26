@@ -1,0 +1,295 @@
+{#
+    ui-kit/_sidebar.html — Project context sidebar
+    Adapts to user_project_role : admin | analyst | readonly
+
+    Required context:
+        - project: Project object
+        - counts: dict
+        - dom_count: int
+        - request: FastAPI Request
+        - user_project_role: str ('admin'|'analyst'|'readonly'|None)
+        - current_user: User object
+#}
+{% set role = user_project_role or '' %}
+{% set is_admin  = role == 'admin' or (current_user and current_user.role == 'admin') %}
+{% set is_writer = is_admin or role == 'analyst' %}
+{% set is_reader = role == 'readonly' %}
+
+<aside class="sidebar" id="project-sidebar">
+    <div class="sidebar-header">
+        <div class="sidebar-project-name" title="{{ project.name }}">{{ project.name }}</div>
+        {% if project.client %}<div class="sidebar-client">{{ project.client }}</div>{% endif %}
+        {% if is_reader %}
+        <div style="margin-top:0.3rem;">
+            <span style="font-size:0.75rem;padding:0.1rem 0.4rem;border-radius:4px;
+                         background:rgba(34,197,94,.15);color:#16a34a;font-weight:600;">
+                {{ _("👁 Reader") }}
+            </span>
+        </div>
+        {% endif %}
+    </div>
+
+    {# ── READER : navigation simplified ────────────────────────────────── #}
+    {% if is_reader %}
+
+    <div class="sidebar-section">{{ _("Overview") }}</div>
+    <a href="/projects/{{ project.id }}"
+       {% if '/projects/' ~ project.id == request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">🏠</span>
+        <span>{{ _("Dashboard") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/dc-dashboard"
+       {% if 'dc-dashboard' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📊</span>
+        <span>{{ _("DC Dashboard") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/sdri"
+       {% if '/sdri' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">🎯</span>
+        <span>{{ _("SDRI") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/excom"
+       {% if '/excom' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📑</span>
+        <span>{{ _("ExCom") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/tif"
+       {% if '/tif' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">◎</span>
+        <span>{{ _("TIF") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/evolution"
+       {% if '/evolution' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📈</span>
+        <span>{{ _("Evolution") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/decisions"
+       {% if '/decisions' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">⚖</span>
+        <span>{{ _("Decision Cases") }}</span>
+    </a>
+
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-divider"></div>
+    <a href="/projects/{{ project.id }}/my-workspace"
+       {% if 'my-workspace' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">👤</span>
+        <span>{{ _("My Workspace") }}</span>
+        {% if unread_count is defined and unread_count > 0 %}
+        <span style="margin-left:auto;background:var(--danger,#ef4444);color:#fff;
+                     font-size:0.75rem;font-weight:700;min-width:16px;height:16px;
+                     border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 3px;">
+            {{ unread_count }}
+        </span>
+        {% endif %}
+    </a>
+
+    {% else %}
+    {# ── ADMIN / ANALYST : navigation full ─────────────────────────── #}
+
+    {# ── CATALOGUES ──────────────────────────────────────────────────────── #}
+    <div class="sidebar-section">{{ _("Catalogues") }}</div>
+    <a href="/projects/{{ project.id }}/nodes/business_target"
+       {% if level is defined and level == 'business_target' %}class="active"{% endif %}>
+        <span class="sidebar-icon">①</span>
+        <span>{{ _("Business Targets") }}</span>
+        <span class="sidebar-count">{{ counts.business_target if counts is defined else '' }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/nodes/critical_capability"
+       {% if level is defined and level == 'critical_capability' %}class="active"{% endif %}>
+        <span class="sidebar-icon">②</span>
+        <span>{{ _("Critical Capabilities") }}</span>
+        <span class="sidebar-count">{{ counts.critical_capability if counts is defined else '' }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/nodes/business_process"
+       {% if level is defined and level == 'business_process' %}class="active"{% endif %}>
+        <span class="sidebar-icon">③</span>
+        <span>{{ _("Business Processes") }}</span>
+        <span class="sidebar-count">{{ counts.business_process if counts is defined else '' }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/capabilities"
+       {% if '/capabilities' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">④</span>
+        <span>{{ _("Data Capabilities") }}</span>
+        <span class="sidebar-count">{{ dom_count if dom_count is defined else '' }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/nodes/realization"
+       {% if level is defined and level == 'realization' %}class="active"{% endif %}>
+        <span class="sidebar-icon">⑤</span>
+        <span>{{ _("Realizations") }}</span>
+        <span class="sidebar-count">{{ counts.realization if counts is defined else '' }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/nodes/roadmap"
+       {% if '/roadmap' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">🗓</span>
+        <span>{{ _("Planning") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/critical-path"
+       {% if '/critical-path' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">⤳</span>
+        <span>{{ _("Critical path") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/capability-roadmap"
+       {% if '/capability-roadmap' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">🧭</span>
+        <span>{{ _("Capability roadmap") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/org"
+       {% if '/org' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">🏢</span>
+        <span>{{ _("Organisations") }}</span>
+    </a>
+
+    {# ── MATRICES ─────────────────────────────────────────────────────────── #}
+    <div class="sidebar-section">{{ _("Matrices") }}</div>
+    <a href="/projects/{{ project.id }}/matrix/bt_cc"
+       {% if 'matrix/bt_cc' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon" style="color:var(--bt)">■</span>
+        <span>{{ _("BT → CC") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/matrix/cc_bp"
+       {% if 'matrix/cc_bp' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon" style="color:var(--cc)">■</span>
+        <span>{{ _("CC → BP") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/matrix/bp_dc"
+       {% if 'matrix/bp_dc' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon" style="color:var(--bp)">■</span>
+        <span>{{ _("BP → DC") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/matrix/dc_re"
+       {% if 'matrix/dc_re' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon" style="color:var(--dc)">■</span>
+        <span>{{ _("DC → RE") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/dc-matrix"
+       {% if '/dc-matrix' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon" style="color:var(--dc)">⛓</span>
+        <span>{{ _("DC-DC Matrix") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/citizenship"
+       {% if '/citizenship' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">👥</span>
+        <span>{{ _("Data Citizenship") }}</span>
+    </a>
+
+    {# ── ANALYSES ─────────────────────────────────────────────────────────── #}
+    <div class="sidebar-section">{{ _("Analyses") }}</div>
+    <a href="/projects/{{ project.id }}/documents"
+       {% if '/documents' in request.url.path and 'tensions' not in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📚</span>
+        <span>{{ _("Documents") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/documents/tensions"
+       {% if 'tensions' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M8 2v5M8 9v5M4 6l4-4 4 4M4 10l4 4 4-4"/>
+            </svg>
+        </span>
+        <span>{{ _("Tensions") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/dc-dashboard"
+       {% if 'dc-dashboard' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📊</span>
+        <span>{{ _("DC Dashboard") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/sdri"
+       {% if '/sdri' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">🎯</span>
+        <span>{{ _("SDRI") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/tif"
+       {% if '/tif' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">◎</span>
+        <span>{{ _("TIF") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/evolution"
+       {% if '/evolution' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📈</span>
+        <span>{{ _("Evolution") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/excom"
+       {% if '/excom' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📑</span>
+        <span>{{ _("ExCom") }}</span>
+    </a>
+
+    {# ── DECISIONS ────────────────────────────────────────────────────────── #}
+    <div class="sidebar-section">{{ _("Decisions") }}</div>
+    <a href="/projects/{{ project.id }}/decisions"
+       {% if '/decisions' in request.url.path and '/admin' not in request.url.path and '/quality' not in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">⚖</span>
+        <span>{{ _("Decision Cases") }}</span>
+        {% if pending_decisions_count is defined and pending_decisions_count > 0 %}
+        <span style="margin-left:auto;background:var(--c-bp,#5B4FD3);color:#fff;
+                     font-size:0.75rem;font-weight:700;min-width:16px;height:16px;
+                     border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 3px;">
+            {{ pending_decisions_count }}
+        </span>
+        {% endif %}
+    </a>
+    {% if is_writer %}
+    <a href="/projects/{{ project.id }}/decisions/reviews"
+       {% if '/decisions/reviews' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📅</span>
+        <span>{{ _("Reviews") }}</span>
+    </a>
+    <a href="/projects/{{ project.id }}/decisions/quality"
+       {% if '/decisions/quality' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📐</span>
+        <span>{{ _("Decision Quality") }}</span>
+    </a>
+    {% endif %}
+    {% if is_admin %}
+    <a href="/projects/{{ project.id }}/decisions/admin/euf-settings-ui"
+       {% if '/decisions/admin' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">🎛</span>
+        <span>{{ _("EUF Settings") }}</span>
+    </a>
+    {% endif %}
+
+    {# ── Ingestion (analyst + admin only) ─────────────────────────────── #}
+    {% if is_writer %}
+    <a href="/projects/{{ project.id }}/import/re/review"
+       {% if '/import/re' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">📥</span>
+        <span>{{ _("RE Ingestion") }}</span>
+    </a>
+    {% endif %}
+
+    {# ── COLLABORATION ────────────────────────────────────────────────────── #}
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-section">{{ _("Collaboration") }}</div>
+    <a href="/projects/{{ project.id }}/my-workspace"
+       {% if 'my-workspace' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">👤</span>
+        <span>{{ _("My Workspace") }}</span>
+        {% if unread_count is defined and unread_count > 0 %}
+        <span style="margin-left:auto;background:var(--danger,#ef4444);color:#fff;
+                     font-size:0.75rem;font-weight:700;min-width:16px;height:16px;
+                     border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 3px;">
+            {{ unread_count }}
+        </span>
+        {% endif %}
+    </a>
+    {% if is_admin %}
+    <a href="/projects/{{ project.id }}/admin-workspace"
+       {% if 'admin-workspace' in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">🛠</span>
+        <span>{{ _("Admin Workspace") }}</span>
+    </a>
+    {% endif %}
+
+    <div class="sidebar-divider"></div>
+    {% if is_admin %}
+    <a href="/projects/{{ project.id }}/settings"
+       {% if '/settings' in request.url.path and '/email-ingestion' not in request.url.path %}class="active"{% endif %}>
+        <span class="sidebar-icon">⚙</span>
+        <span>{{ _("Project Settings") }}</span>
+    </a>
+    {% endif %}
+
+    {% endif %}{# end is_reader / else #}
+</aside>

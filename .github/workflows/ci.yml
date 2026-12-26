@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+
+  # ── Job 1: Pre-commit quality checks (security + code hygiene) ────────────
+  pre-commit-checks:
+    name: Pre-commit checks (1–4)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history needed for diff against base branch
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run STRADA pre-commit checks on changed files
+        run: |
+          # On PRs: check files changed vs base branch.
+          # On push to main: check files changed in the last commit.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+            CHANGED=$(git diff --name-only --diff-filter=ACM "$BASE" "$HEAD")
+          else
+            CHANGED=$(git diff --name-only --diff-filter=ACM HEAD~1 HEAD)
+          fi
+
+          if [ -z "$CHANGED" ]; then
+            echo "No changed files — nothing to check."
+            exit 0
+          fi
+
+          echo "Files to check:"
+          echo "$CHANGED"
+          echo ""
+
+          # Run the pre-commit script in CI mode (files passed via args)
+          python scripts/pre_commit_ci.py $CHANGED
+
+  # ── Job 2: Full test suite ────────────────────────────────────────────────
+  pytest:
+    name: Test suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          # The packages of an installation, minus the heavy local models (the tests run without them)
+          grep -vE "^(sentence-transformers|gliner|spacy|chromadb)" requirements.txt > ci-requirements.txt
+          pip install -r ci-requirements.txt -c constraints.txt pytest anyio
+
+      - name: Run pytest
+        run: pytest packages/ tests/ --tb=short -q
+        env:
+          STRADA_LLM_BACKEND: mock
+          # No ANTHROPIC_API_KEY — tests marked requires_anthropic are skipped automatically

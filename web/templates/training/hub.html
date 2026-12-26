@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STRADA — Training Guides</title>
+<link href="/static/vendor/inter/inter.css" rel="stylesheet">
+<style>
+:root {
+  --accent: #4f8cff;
+  --bg: #0c0d12;
+  --surface: #14161e;
+  --surface-2: #1a1d28;
+  --border: #282d3e;
+  --text: #e4e6ed;
+  --text-muted: #8b90a0;
+  --text-faint: #6e7390;
+  --radius: 12px;
+  --c-admin-strada: #4f8cff;
+  --c-admin-projet: #34d399;
+  --c-analyst:      #a78bfa;
+  --c-reader:       #f59e42;
+  --c-sem-eng:      #c084fc;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3rem 1.5rem 4rem;
+}
+.header {
+  text-align: center;
+  margin-bottom: 3rem;
+}
+.logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+.logo-badge {
+  width: 40px; height: 40px;
+  background: var(--accent);
+  border-radius: 11px;
+  display: flex; align-items: center; justify-content: center;
+}
+.logo-badge svg { display: block; }
+.logo-name {
+  font-size: 1.1rem; font-weight: 800; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text);
+}
+h1 {
+  font-size: 2rem; font-weight: 800;
+  letter-spacing: -0.02em; margin-bottom: 0.6rem;
+}
+.subtitle {
+  font-size: 0.95rem; color: var(--text-muted);
+  max-width: 520px; margin: 0 auto; line-height: 1.6;
+}
+.credentials {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 2.5rem;
+  max-width: 700px;
+  width: 100%;
+}
+.credentials h2 {
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-faint);
+  margin-bottom: 0.9rem;
+}
+.cred-table {
+  width: 100%; border-collapse: collapse; font-size: 0.85rem;
+}
+.cred-table th {
+  text-align: left; font-weight: 600; color: var(--text-muted);
+  padding: 0.3rem 0.75rem 0.3rem 0; font-size: 0.75rem;
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+.cred-table td { padding: 0.35rem 0.75rem 0.35rem 0; color: var(--text); }
+.cred-table tr:not(:last-child) td { border-bottom: 1px solid var(--border); }
+.cred-user { font-family: 'Consolas', monospace; color: var(--accent); }
+.cred-pw   { font-family: 'Consolas', monospace; color: var(--text-muted); }
+.role-badge {
+  display: inline-block; padding: 0.15rem 0.5rem;
+  border-radius: 4px; font-size: 0.75rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.rb-as { background: rgba(79,140,255,.15); color: #4f8cff; }
+.rb-ap { background: rgba(52,211,153,.15); color: #34d399; }
+.rb-an { background: rgba(167,139,250,.15); color: #a78bfa; }
+.rb-rd { background: rgba(245,158,66,.15);  color: #f59e42; }
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.25rem;
+  max-width: 900px;
+  width: 100%;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+  position: relative;
+  overflow: hidden;
+}
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 3px;
+  background: var(--card-color);
+}
+.card:hover {
+  border-color: var(--card-color);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0,0,0,.3);
+}
+.card-icon {
+  width: 42px; height: 42px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card-color) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--card-color) 30%, transparent);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.card-icon svg { display: block; }
+.card-title { font-size: 1rem; font-weight: 700; color: var(--text); }
+.card-user  { font-size: 0.75rem; font-family: monospace; color: var(--card-color); margin-top: -0.35rem; }
+.card-desc  { font-size: 0.83rem; color: var(--text-muted); line-height: 1.5; flex: 1; }
+.card-steps {
+  font-size: 0.75rem; color: var(--text-faint);
+  display: flex; align-items: center; gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+.card-cta {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  font-size: 0.8rem; font-weight: 600; color: var(--card-color);
+  margin-top: auto;
+}
+.card-as { --card-color: #4f8cff; }
+.card-ap { --card-color: #34d399; }
+.card-an { --card-color: #a78bfa; }
+.card-rd { --card-color: #f59e42; }
+.project-note {
+  max-width: 700px; width: 100%;
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.82rem; color: var(--text-muted); line-height: 1.6;
+}
+.project-note strong { color: var(--text); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo-wrap">
+    <div class="logo-badge">
+      <svg width="24" height="24" viewBox="0 0 26 26">
+        <text x="12" y="20" text-anchor="middle" font-family="Inter,sans-serif" font-size="18" font-weight="900" fill="white">aı</text>
+        <circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/>
+      </svg>
+    </div>
+    <span class="logo-name">STRADA</span>
+  </div>
+  <h1>{{ _("Training Guides") }}</h1>
+  <p class="subtitle">
+    {{ _("Five guides, one per role, to discover STRADA. Start with yours and follow the steps in order.") }}
+  </p>
+</div>
+
+<div class="credentials">
+  <h2>{{ _("Training Credentials") }}</h2>
+  <table class="cred-table">
+    <thead>
+      <tr>
+        <th>{{ _("Username") }}</th>
+        <th>{{ _("Password") }}</th>
+        <th>{{ _("Role") }}</th>
+        <th>{{ _("Persona") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="cred-user">{{ _("admin.strada") }}</td>
+        <td class="cred-pw">{{ _("Training2026!") }}</td>
+        <td><span class="role-badge rb-as">STRADA Admin</span></td>
+        <td>{{ _("Alex Strada") }}</td>
+      </tr>
+      <tr>
+        <td class="cred-user">{{ _("admin.projet") }}</td>
+        <td class="cred-pw">{{ _("Training2026!") }}</td>
+        <td><span class="role-badge rb-ap">{{ _("Project Admin") }}</span></td>
+        <td>{{ _("Marie Dupont") }}</td>
+      </tr>
+      <tr>
+        <td class="cred-user">{{ _("analyst.demo") }}</td>
+        <td class="cred-pw">{{ _("Training2026!") }}</td>
+        <td><span class="role-badge rb-an">{{ _("Analyst") }}</span></td>
+        <td>{{ _("Julien Leroi") }}</td>
+      </tr>
+      <tr>
+        <td class="cred-user">{{ _("reader.demo") }}</td>
+        <td class="cred-pw">{{ _("Training2026!") }}</td>
+        <td><span class="role-badge rb-rd">{{ _("Reader") }}</span></td>
+        <td>{{ _("Sophie Martin") }}</td>
+      </tr>
+      <tr>
+        <td class="cred-user">semantic.demo</td>
+        <td class="cred-pw">{{ _("Training2026!") }}</td>
+        <td><span class="role-badge rb-rd">{{ _("Semantic Engineer") }}</span></td>
+        <td>Nadia Benali</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="cards">
+
+  <!-- Admin STRADA -->
+  <a href="/training/admin-strada" class="card card-as">
+    <div class="card-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4f8cff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+        <path d="M16 3.5l1.5 1.5-1.5 1.5"/>
+      </svg>
+    </div>
+    <div class="card-title">STRADA Administrator</div>
+    <div class="card-user">{{ _("admin.strada") }}</div>
+    <div class="card-desc">{{ _("Configure the application, manage users, load the DOM taxonomy, seed training data, and monitor the AI pipeline. The control room of STRADA.") }}</div>
+    <div class="card-steps">
+      <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="2,7 5.5,10.5 12,4"/></svg>
+      {{ _("8 steps") }}
+    </div>
+    <div class="card-cta">{{ _("Start guide →") }}</div>
+  </a>
+
+  <!-- Admin Projet -->
+  <a href="/training/admin-projet" class="card card-ap">
+    <div class="card-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="3"/>
+        <path d="M7 8h10M7 12h6M7 16h4"/>
+      </svg>
+    </div>
+    <div class="card-title">{{ _("Project Administrator") }}</div>
+    <div class="card-user">{{ _("admin.projet") }}</div>
+    <div class="card-desc">{{ _("Create the project structure, activate DOM Data Capabilities, configure the matrix hierarchy, and invite team members with appropriate roles.") }}</div>
+    <div class="card-steps">
+      <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="2,7 5.5,10.5 12,4"/></svg>
+      {{ _("10 steps") }}
+    </div>
+    <div class="card-cta">{{ _("Start guide →") }}</div>
+  </a>
+
+  <!-- Analyst -->
+  <a href="/training/analyst" class="card card-an">
+    <div class="card-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+      </svg>
+    </div>
+    <div class="card-title">{{ _("Analyst") }}</div>
+    <div class="card-user">{{ _("analyst.demo") }}</div>
+    <div class="card-desc">{{ _("Upload documents, run the AI corpus analysis, review and validate signals, score the impact matrices, and explore the SDRI strategic risk index.") }}</div>
+    <div class="card-steps">
+      <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="2,7 5.5,10.5 12,4"/></svg>
+      {{ _("%(n)s steps", n=17) }}
+    </div>
+    <div class="card-cta">{{ _("Start guide →") }}</div>
+  </a>
+
+  <!-- Semantic Engineer -->
+  <a href="/training/semantic-engineer" class="card" style="--persona-color:var(--c-sem-eng);border-color:rgba(192,132,252,.18);">
+    <div class="card-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+      </svg>
+    </div>
+    <div class="card-title" style="color:#c084fc;">{{ _("Semantic Engineer") }}</div>
+    <div class="card-user">{{ _("semantic.demo") }}</div>
+    <div class="card-desc">{{ _("Own the vocabulary layer: validate glossary terms, arbitrate SKOS mappings between DOM and enterprise language, and monitor LLM detection quality via the AI-06 precision/recall dashboard.") }}</div>
+    <div class="card-steps">
+      <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="2,7 5.5,10.5 12,4"/></svg>
+      {{ _("%(n)s steps", n=6) }}
+    </div>
+    <div class="card-cta">{{ _("Start guide →") }}</div>
+  </a>
+
+  <!-- Reader -->
+  <a href="/training/reader" class="card card-rd">
+    <div class="card-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f59e42" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/>
+      </svg>
+    </div>
+    <div class="card-title">{{ _("Reader") }}</div>
+    <div class="card-user">{{ _("reader.demo") }}</div>
+    <div class="card-desc">{{ _("Navigate the strategic dashboards, browse validated signals and tensions, consult the DC state view and ExCom roadmap without modifying any data.") }}</div>
+    <div class="card-steps">
+      <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="2,7 5.5,10.5 12,4"/></svg>
+      {{ _("7 steps") }}
+    </div>
+    <div class="card-cta">{{ _("Start guide →") }}</div>
+  </a>
+
+</div>
+
+<div class="project-note">
+  <strong>{{ _("Training project:") }}</strong> Datacom Group — Data Transformation &nbsp;·&nbsp;
+  All accounts are connected to this shared fictional project. Data is pre-seeded via
+  <code>python seeds/training_seed.py</code>. To reset, run with <code>--reset</code>.
+</div>
+
+</body>
+</html>

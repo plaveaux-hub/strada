@@ -1,0 +1,1585 @@
+{% extends "base.html" %}
+{% block title %}DOM-DL Quality Metrics — {{ project.name }}{% endblock %}
+
+{% block extra_css %}<style>
+/* ── Liquid Glass Quality Metrics — v0.60 ── */
+.qm-shell { display:flex; flex-direction:column; gap:0; }
+
+/* Header bar */
+.qm-hdr {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:16px 0 14px; border-bottom:1px solid var(--border);
+  margin-bottom:0;
+}
+.qm-hdr-left { display:flex; align-items:center; gap:12px; }
+.qm-hdr-icon {
+  width:34px; height:34px; border-radius:8px; flex-shrink:0;
+  background:rgba(79,140,255,0.1); border:1px solid rgba(79,140,255,0.25);
+  display:flex; align-items:center; justify-content:center;
+  color:var(--primary-light,#4f8cff); font-size:15px;
+}
+.qm-hdr-title { font-size:16px; font-weight:600; color:var(--text); letter-spacing:-0.2px; }
+.qm-hdr-sub { font-size:12px; color:var(--text-faint,#555c70); margin-top:2px; }
+.qm-hdr-right { display:flex; gap:8px; align-items:center; }
+
+/* KPI ribbon */
+.qm-kpi-ribbon {
+  display:grid; grid-template-columns:repeat(5,1fr);
+  background:var(--surface-2,#1e222d);
+  border:1px solid var(--border); border-radius:10px;
+  overflow:hidden; margin:16px 0;
+}
+.qm-kpi {
+  padding:12px 16px; border-right:1px solid var(--border);
+  position:relative; overflow:hidden;
+}
+.qm-kpi:last-child { border-right:none; }
+.qm-kpi.accent::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,var(--accent,#f59e42),transparent);
+}
+.qm-kpi-label {
+  font-size:12px; font-weight:500; color:var(--text-faint,#555c70);
+  text-transform:uppercase; letter-spacing:.07em;
+}
+.qm-kpi-val {
+  font-size:20px; font-weight:600; color:var(--text); margin-top:3px;
+  font-variant-numeric:tabular-nums; letter-spacing:-0.5px;
+  line-height:1.1;
+}
+.qm-kpi-sub { font-size:12px; color:var(--text-faint,#555c70); margin-top:2px; }
+
+/* 3-column grid */
+.qm-grid {
+  display:grid; grid-template-columns:220px 1fr 190px;
+  gap:16px; margin-bottom:20px;
+}
+.qm-col { display:flex; flex-direction:column; gap:12px; }
+
+/* Glass card */
+.qm-card {
+  background:var(--surface,rgba(24,27,36,0.72));
+  border:1px solid var(--border);
+  border-radius:12px; overflow:hidden;
+}
+.qm-card-inner { padding:14px 16px; }
+.qm-card-lbl {
+  font-size:12px; font-weight:600; color:var(--text-faint,#555c70);
+  text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px;
+  display:flex; align-items:center; gap:6px;
+}
+.qm-card-lbl-line { flex:1; height:1px; background:var(--border); }
+
+/* GHI card */
+.qm-ghi {
+  background:var(--surface-2,#1e222d);
+  border:1px solid var(--border); border-radius:12px; overflow:hidden;
+}
+.qm-ghi-top { padding:16px 18px 10px; border-bottom:1px solid var(--border); }
+.qm-ghi-lbl {
+  font-size:12px; font-weight:600; color:var(--text-faint,#555c70);
+  text-transform:uppercase; letter-spacing:.08em;
+}
+.qm-ghi-score {
+  font-size:48px; font-weight:300; color:var(--accent,#f59e42);
+  letter-spacing:-3px; font-variant-numeric:tabular-nums; line-height:1;
+}
+.qm-ghi-max { font-size:14px; color:var(--text-faint,#555c70); }
+.qm-ghi-badge {
+  display:inline-flex; align-items:center; gap:5px;
+  padding:3px 9px; border-radius:4px; margin-top:8px;
+  background:rgba(245,158,66,0.12); border:1px solid rgba(245,158,66,0.25);
+}
+.qm-ghi-badge.green  { background:rgba(52,211,153,0.12); border-color:rgba(52,211,153,0.25); }
+.qm-ghi-badge.amber  { background:rgba(245,158,66,0.12); border-color:rgba(245,158,66,0.25); }
+.qm-ghi-badge.red    { background:rgba(239,68,68,0.12);  border-color:rgba(239,68,68,0.25); }
+.qm-badge-dot {
+  width:5px; height:5px; border-radius:50%; background:var(--accent,#f59e42);
+  animation:qmpulse 2s ease-in-out infinite;
+}
+.qm-ghi-badge.green .qm-badge-dot  { background:var(--success,#34d399); }
+.qm-ghi-badge.red   .qm-badge-dot  { background:var(--danger,#ef4444); }
+.qm-badge-text {
+  font-size:12px; font-weight:600; color:var(--accent-light,#f5b870);
+  letter-spacing:.04em;
+}
+.qm-ghi-badge.green .qm-badge-text { color:var(--success,#34d399); }
+.qm-ghi-badge.red   .qm-badge-text { color:var(--danger,#ef4444); }
+.qm-ghi-bar-track {
+  height:3px; background:var(--border); border-radius:2px;
+  margin:10px 18px 0; overflow:hidden;
+}
+.qm-ghi-bar-fill {
+  height:100%; border-radius:2px;
+  background:linear-gradient(90deg,var(--accent,#f59e42),#f5b870);
+  transition:width .5s;
+}
+.qm-ghi-comps {
+  display:grid; grid-template-columns:repeat(3,1fr);
+  gap:1px; background:var(--border); margin-top:1px;
+}
+.qm-ghi-comp {
+  background:var(--surface,rgba(24,27,36,0.72)); padding:10px 8px; text-align:center;
+}
+.qm-ghi-comp-val {
+  font-size:14px; font-weight:600; color:var(--text);
+  font-variant-numeric:tabular-nums;
+}
+.qm-ghi-comp-lbl {
+  font-size:12px; color:var(--text-faint,#555c70); margin-top:2px;
+  text-transform:uppercase; letter-spacing:.05em;
+}
+.qm-ghi-desc {
+  padding:10px 18px 14px; font-size:12px;
+  color:var(--text-faint,#555c70); line-height:1.6;
+}
+
+/* Authority bars */
+.qm-auth-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.qm-auth-tier { font-size:12px; color:var(--text-muted,#8b90a0); width:80px; flex-shrink:0; }
+.qm-auth-track {
+  flex:1; height:5px; background:var(--border); border-radius:3px; overflow:hidden;
+}
+.qm-auth-fill { height:100%; border-radius:3px; background:var(--primary-light,#4f8cff); transition:width .5s; }
+.qm-auth-count { font-size:12px; color:var(--text-faint,#555c70); width:44px; text-align:right; }
+.qm-auth-notice {
+  margin-top:8px; padding:7px 10px;
+  background:rgba(245,158,66,0.08); border-radius:6px;
+  border-left:2px solid rgba(245,158,66,0.4);
+  font-size:12px; color:var(--accent,#f59e42);
+}
+
+/* Trace rows */
+.qm-trace-row {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:8px 0; border-bottom:1px solid var(--border);
+}
+.qm-trace-row:last-child { border-bottom:none; }
+.qm-trace-name { font-size:12px; color:var(--text-muted,#8b90a0); }
+.qm-trace-sub { font-size:12px; color:var(--text-faint,#555c70); margin-top:1px; }
+.qm-trace-val {
+  font-size:17px; font-weight:600; color:var(--text);
+  font-variant-numeric:tabular-nums;
+}
+.qm-trace-val.warn { color:var(--accent,#f59e42); }
+
+/* Pipeline status */
+.qm-pipe-row {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:7px 0; border-bottom:1px solid var(--border);
+}
+.qm-pipe-row:last-child { border-bottom:none; }
+.qm-pipe-label { font-size:12px; color:var(--text-muted,#8b90a0); }
+.qm-pill {
+  padding:2px 8px; border-radius:4px; font-size:12px;
+  font-weight:600; letter-spacing:.03em;
+}
+.qm-pill-warn {
+  background:rgba(245,158,66,0.12); color:var(--accent-light,#f5b870);
+  border:1px solid rgba(245,158,66,0.25);
+}
+.qm-pill-na {
+  background:rgba(255,255,255,0.04); color:var(--text-faint,#555c70);
+  border:1px solid var(--border);
+}
+.qm-pill-ok {
+  background:rgba(52,211,153,0.12); color:var(--success,#34d399);
+  border:1px solid rgba(52,211,153,0.25);
+}
+.qm-pill-danger {
+  background:rgba(239,68,68,0.12); color:var(--danger,#ef4444);
+  border:1px solid rgba(239,68,68,0.25);
+}
+
+/* Ghost button */
+.qm-ghost-btn {
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  width:100%; margin-top:12px; padding:8px 12px;
+  background:transparent; border:1px solid var(--border);
+  border-radius:6px; font-size:12px; font-weight:500;
+  color:var(--text-muted,#8b90a0); cursor:pointer; font-family:inherit;
+  text-decoration:none; transition:all .15s;
+}
+.qm-ghost-btn:hover {
+  background:rgba(79,140,255,0.08);
+  border-color:rgba(79,140,255,0.3);
+  color:var(--primary-light,#4f8cff);
+}
+
+/* Chart section */
+.qm-chart-card { padding:0; }
+.qm-chart-hdr {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:12px 16px; border-bottom:1px solid var(--border);
+}
+.qm-chart-title {
+  font-size:12px; font-weight:600; color:var(--text-faint,#555c70);
+  text-transform:uppercase; letter-spacing:.08em;
+}
+
+/* Signal donut panel */
+.qm-donut-panel {
+  display:flex; align-items:center; gap:16px; padding:14px 16px;
+}
+
+/* Pipeline chain (E2E section below grid) */
+.qm-chain-wrap {
+  display:flex; align-items:center; flex-wrap:nowrap;
+  gap:0; overflow-x:auto; padding-bottom:4px;
+}
+.qm-chain-node {
+  text-align:center; padding:10px 12px;
+  background:var(--surface-2,#1e222d);
+  border:1px solid var(--border); border-radius:8px; min-width:72px;
+  flex-shrink:0;
+}
+.qm-chain-icon { font-size:1rem; }
+.qm-chain-count { font-size:1rem; font-weight:700; line-height:1.2; font-variant-numeric:tabular-nums; }
+.qm-chain-lbl { font-size:12px; color:var(--text-faint,#555c70); margin-top:2px; text-transform:uppercase; letter-spacing:.04em; }
+.qm-chain-arrow { font-size:1rem; color:var(--border); padding:0 4px; flex-shrink:0; }
+
+/* Consumption rates grid */
+.qm-rates-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
+  gap:10px; margin-top:14px;
+}
+.qm-rate-card {
+  padding:10px 14px; background:var(--surface-2,#1e222d);
+  border-radius:6px; border:1px solid var(--border);
+}
+.qm-rate-lbl {
+  font-size:12px; font-weight:600; text-transform:uppercase;
+  letter-spacing:.06em; color:var(--text-faint,#555c70); margin-bottom:4px;
+}
+.qm-rate-val { font-size:1.15rem; font-weight:700; font-variant-numeric:tabular-nums; }
+.qm-rate-sub { font-size:12px; color:var(--text-faint,#555c70); margin-top:2px; }
+.qm-rate-warn { font-size:12px; color:var(--accent,#f59e42); margin-top:3px; }
+
+/* EUF settings */
+.qm-euf-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px;
+}
+.qm-euf-item {
+  padding:8px 12px; background:var(--surface-2,#1e222d);
+  border-radius:6px; border:1px solid var(--border);
+}
+.qm-euf-key { font-size:12px; color:var(--text-faint,#555c70); margin-bottom:2px; }
+.qm-euf-val { font-size:13px; font-weight:500; }
+.qm-euf-desc { font-size:12px; color:var(--text-faint,#555c70); }
+
+/* Section divider */
+.qm-section { margin-top:20px; }
+.qm-section-hdr {
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:12px;
+}
+.qm-section-title {
+  font-size:12px; font-weight:600; text-transform:uppercase;
+  letter-spacing:.08em; color:var(--text-faint,#555c70);
+  display:flex; align-items:center; gap:8px;
+}
+.qm-section-title::after {
+  content:''; flex:1; height:1px; background:var(--border); display:inline-block; width:40px;
+}
+
+/* Reviews */
+.qm-review-row {
+  display:flex; justify-content:space-between; align-items:flex-start;
+  padding:12px 0; border-bottom:1px solid var(--border);
+}
+.qm-review-row:last-child { border-bottom:none; }
+
+/* Footer */
+.qm-footer {
+  font-size:12px; color:var(--text-faint,#555c70);
+  margin-top:12px; padding-top:12px;
+  border-top:1px solid var(--border);
+}
+
+/* Light theme overrides */
+[data-theme="light"] .qm-kpi-ribbon,
+[data-theme="light"] .qm-ghi,
+[data-theme="light"] .qm-chain-node,
+[data-theme="light"] .qm-rate-card,
+[data-theme="light"] .qm-euf-item,
+[data-theme="light"] .qm-ghi-comp {
+  background:var(--surface-2,#f5f6f8);
+}
+[data-theme="light"] .qm-card {
+  background:var(--surface,#fff);
+}
+[data-theme="light"] .qm-auth-notice {
+  color:#92580a;
+}
+[data-theme="light"] .qm-ghi-badge.amber .qm-badge-text { color:#92580a; }
+[data-theme="light"] .qm-pill-na {
+  background:rgba(0,0,0,0.04); border-color:rgba(0,0,0,0.1);
+}
+
+@keyframes qmpulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+</style>{% endblock %}
+
+{% block content %}
+<div class="qm-shell">
+{# S3 of the semantic-engineer review: say what precision and recall rest on #}
+{% if calib_sample is defined %}
+<div class="alert {{ 'alert-success' if calib_sample.enough else 'alert-warning' }}" role="status" style="margin-bottom:0.8rem;">
+  {{ _("%(d)s arbitrations logged with a validation or a rejection, of which %(r)s rejections.", d=calib_sample.decided, r=calib_sample.rejected) }}
+  {% if not calib_sample.enough %}{{ _("Not enough evidence to measure precision: at least %(d)s arbitrations and %(r)s rejections are needed.", d=30, r=5) }}{% endif %}
+  <a href="/projects/{{ project.id }}/calibration">{{ _("Calibration") }}</a>
+</div>
+{% endif %}
+
+  {# ── Header ── #}
+  <div class="qm-hdr">
+    <div class="qm-hdr-left">
+      <div class="qm-hdr-icon">◈</div>
+      <div>
+        <h1 class="qm-hdr-title">{{ _("Governance Quality Metrics") }}</h1>
+        <div class="qm-hdr-sub">{{ _("%(name)s · DOM-DL Decision Layer performance", name=project.name) }}</div>
+      </div>
+    </div>
+    <div class="qm-hdr-right">
+      <a href="/projects/{{ project.id }}/decisions" class="btn btn-secondary btn-sm">{{ _("← Decision Cases") }}</a>
+      {% if can_write %}
+      <a href="/projects/{{ project.id }}/decisions/admin/euf-settings-ui" class="btn btn-primary btn-sm">{{ _("⚙ EUF Settings") }}</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if error %}
+  <div class="alert alert-danger" style="margin-top:16px;">{{ error }}</div>
+  {% elif total_cases == 0 %}
+  <div class="empty-state" style="margin-top:40px;">
+    <p>{{ _("No decision cases yet. Create your first case from a signal or tension.") }}</p>
+    <a href="/projects/{{ project.id }}/decisions" class="btn btn-primary" style="margin-top:12px;">{{ _("View Decisions") }}</a>
+  </div>
+  {% else %}
+
+  {# ── KPI ribbon ── #}
+  {% set cr  = metrics.closure_rate.value            | default(0) %}
+  {% set nor = metrics.no_option_rate.value           | default(0) %}
+  {% set ogr = metrics.option_generation_rate.value  | default(0) %}
+  {% set rer = metrics.re_evaluation_rate.value      | default(0) %}
+
+  <div class="qm-kpi-ribbon">
+    <div class="qm-kpi accent">
+      <div class="qm-kpi-label">{{ _("Total Cases") }}</div>
+      <div class="qm-kpi-val">{{ total_cases }}</div>
+      <div class="qm-kpi-sub">{{ _("All states") }}</div>
+    </div>
+    <div class="qm-kpi">
+      <div class="qm-kpi-label">{{ _("Closure Rate") }}</div>
+      <div class="qm-kpi-val">{{ (cr * 100) | round(1) }}%</div>
+      <div class="qm-kpi-sub">{{ _("%(numerator)s/%(denominator)s validated or closed", numerator=metrics.closure_rate.numerator | default(0), denominator=metrics.closure_rate.denominator | default(0)) }}</div>
+    </div>
+    <div class="qm-kpi">
+      <div class="qm-kpi-label">{{ _("No-Option Rate") }}</div>
+      <div class="qm-kpi-val">{{ (nor * 100) | round(1) }}%</div>
+      <div class="qm-kpi-sub">{{ _("%(numerator)s cases with no viable option", numerator=metrics.no_option_rate.numerator | default(0)) }}</div>
+    </div>
+    <div class="qm-kpi">
+      <div class="qm-kpi-label">{{ _("Re-evaluation Rate") }}</div>
+      <div class="qm-kpi-val">{{ (rer * 100) | round(1) }}%</div>
+      <div class="qm-kpi-sub">{{ _("%(numerator)s cases triggered drift re-eval", numerator=metrics.re_evaluation_rate.numerator | default(0)) }}</div>
+    </div>
+    <div class="qm-kpi">
+      <div class="qm-kpi-label">{{ _("Option Gen Rate") }}</div>
+      <div class="qm-kpi-val">{{ (ogr * 100) | round(1) }}%</div>
+      <div class="qm-kpi-sub">{{ _("%(numerator)s/%(denominator)s cases with options", numerator=metrics.option_generation_rate.numerator | default(0), denominator=metrics.option_generation_rate.denominator | default(0)) }}</div>
+    </div>
+  </div>
+
+  {# ── 3-column grid ── #}
+  {% set health = ((cr + ogr + (1 - nor)) / 3 * 100) | round(1) %}
+  {% if health >= 70 %}{% set hclass = 'green' %}{% set hlabel = 'Healthy' %}
+  {% elif health >= 40 %}{% set hclass = 'amber' %}{% set hlabel = 'Moderate' %}
+  {% else %}{% set hclass = 'red' %}{% set hlabel = 'Needs attention' %}{% endif %}
+
+  <div class="qm-grid">
+
+    {# Left column: Authority + Artefact #}
+    <div class="qm-col">
+
+      <div class="qm-card">
+        <div class="qm-card-inner">
+          <div class="qm-card-lbl">{{ _("Authority Level") }} <span class="qm-card-lbl-line"></span></div>
+          {% set total_auth = (authority_distribution.level_1 | default(0))
+                            + (authority_distribution.level_2 | default(0))
+                            + (authority_distribution.level_3 | default(0)) %}
+          {% for level, label in [('level_1','L1 — Analyst'),('level_2','L2 — CDO'),('level_3','L3 — ExCom')] %}
+          {% set count = authority_distribution[level] | default(0) %}
+          {% set pct = ((count / total_cases) * 100) | round(1) if total_cases > 0 else 0 %}
+          <div class="qm-auth-row">
+            <span class="qm-auth-tier">{{ label }}</span>
+            <div class="qm-auth-track">
+              <div class="qm-auth-fill" style="width:{{ pct }}%;"></div>
+            </div>
+            <span class="qm-auth-count">{{ count }} ({{ pct }}%)</span>
+          </div>
+          {% endfor %}
+          {% if authority_distribution.unknown | default(0) > 0 %}
+          <div class="qm-auth-notice">
+            {{ _("%(unknown)s case(s) pending triage — authority not yet assigned", unknown=authority_distribution.unknown) }}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="qm-card">
+        <div class="qm-card-inner">
+          <div class="qm-card-lbl">{{ _("Artefact Consumption") }} <span class="qm-card-lbl-line"></span></div>
+          {% if artefact_report %}
+          <div class="qm-trace-row">
+            <div><div class="qm-trace-name">{{ _("Total Cases") }}</div></div>
+            <div class="qm-trace-val">{{ artefact_report.totals.cases | default(0) }}</div>
+          </div>
+          <div class="qm-trace-row">
+            <div>
+              <div class="qm-trace-name">{{ _("Linked Signals") }}</div>
+              <div class="qm-trace-sub">{{ _("Consumed by cases") }}</div>
+            </div>
+            <div class="qm-trace-val">{{ artefact_report.totals.signals_linked | default(0) }}</div>
+          </div>
+          <div class="qm-trace-row">
+            <div>
+              <div class="qm-trace-name">{{ _("Orphan Signals") }}</div>
+              <div class="qm-trace-sub">{{ _("Not yet linked") }}</div>
+            </div>
+            <div class="qm-trace-val warn">{{ artefact_report.totals.signals_orphaned | default(0) }}</div>
+          </div>
+          <div class="qm-trace-row">
+            <div><div class="qm-trace-name">{{ _("Linked Passages") }}</div></div>
+            <div class="qm-trace-val">{{ artefact_report.totals.passages_linked | default(0) }}</div>
+          </div>
+          {% if artefact_report.summary %}
+          <div class="qm-auth-notice" style="margin-top:10px;">{{ artefact_report.summary }}</div>
+          {% endif %}
+          {% else %}
+          <p style="font-size:12px;color:var(--text-faint,#555c70);">
+            {{ _("No artefact data — link signals and tensions to cases to populate.") }}
+          </p>
+          {% endif %}
+          <a href="/projects/{{ project.id }}/decisions" class="qm-ghost-btn">
+            {{ _("View decision case trace links →") }}
+          </a>
+        </div>
+      </div>
+
+    </div>{# /left #}
+
+    {# Center column: GHI + Signal Coverage #}
+    <div class="qm-col">
+
+      <div class="qm-ghi">
+        <div class="qm-ghi-top">
+          <div class="qm-ghi-lbl">{{ _("Governance Health Index") }}</div>
+          <div style="display:flex;align-items:baseline;gap:10px;margin-top:6px;">
+            <span class="qm-ghi-score">{{ health }}</span>
+            <span class="qm-ghi-max">/ 100</span>
+          </div>
+          <div class="qm-ghi-badge {{ hclass }}" style="margin-top:8px;">
+            <span class="qm-badge-dot"></span>
+            <span class="qm-badge-text">{{ hlabel }}</span>
+          </div>
+        </div>
+        <div class="qm-ghi-bar-track">
+          <div class="qm-ghi-bar-fill" style="width:{{ health }}%;"></div>
+        </div>
+        <div class="qm-ghi-comps">
+          <div class="qm-ghi-comp">
+            <div class="qm-ghi-comp-val">{{ (cr * 100) | round(1) }}%</div>
+            <div class="qm-ghi-comp-lbl">{{ _("Closure") }}</div>
+          </div>
+          <div class="qm-ghi-comp">
+            <div class="qm-ghi-comp-val">{{ (ogr * 100) | round(1) }}%</div>
+            <div class="qm-ghi-comp-lbl">{{ _("Option Gen") }}</div>
+          </div>
+          <div class="qm-ghi-comp">
+            <div class="qm-ghi-comp-val">{{ (nor * 100) | round(1) }}%</div>
+            <div class="qm-ghi-comp-lbl">{{ _("No-Option") }}</div>
+          </div>
+        </div>
+        <div class="qm-ghi-desc">
+          {{ _("Composite of closure rate, option generation rate, and no-option rate.
+          Score improves as cases are triaged and resolved.") }}
+        </div>
+      </div>
+
+      {% if artefact_report %}
+      <div class="qm-card qm-chart-card">
+        <div class="qm-chart-hdr">
+          <span class="qm-chart-title">{{ _("Signal Coverage") }}</span>
+          <span style="font-size:12px;color:var(--text-faint,#555c70);">
+            {{ _("%(total_validated)s total", total_validated=artefact_report.signals.total_validated | default(0)) }}
+          </span>
+        </div>
+        <div class="qm-donut-panel">
+          <div style="position:relative;width:84px;height:84px;flex-shrink:0;">
+            <canvas id="covChart"
+              role="img"
+              aria-label="Signal coverage: {{ artefact_report.totals.signals_orphaned | default(0) }} orphan, {{ artefact_report.totals.signals_linked | default(0) }} linked">
+              {{ _("%(signals_orphaned)s orphan signals, %(signals_linked)s linked.", signals_orphaned=artefact_report.totals.signals_orphaned | default(0), signals_linked=artefact_report.totals.signals_linked | default(0)) }}
+            </canvas>
+          </div>
+          <div>
+            <div style="font-size:22px;font-weight:600;color:var(--accent,#f59e42);font-variant-numeric:tabular-nums;">
+              {{ artefact_report.totals.signals_orphaned | default(0) }}
+            </div>
+            <div style="font-size:12px;color:var(--text-faint,#555c70);margin-top:2px;">{{ _("orphan signals") }}</div>
+            <div style="margin-top:10px;display:flex;flex-direction:column;gap:4px;">
+              <span style="font-size:12px;color:var(--text-faint,#555c70);display:flex;align-items:center;gap:5px;">
+                <span style="width:8px;height:8px;border-radius:2px;background:var(--accent,#f59e42);display:inline-block;"></span>
+                {{ _("Orphan (%(signals_orphaned)s)", signals_orphaned=artefact_report.totals.signals_orphaned | default(0)) }}
+              </span>
+              <span style="font-size:12px;color:var(--text-faint,#555c70);display:flex;align-items:center;gap:5px;">
+                <span style="width:8px;height:8px;border-radius:2px;background:var(--primary-light,#4f8cff);display:inline-block;"></span>
+                {{ _("Linked (%(signals_linked)s)", signals_linked=artefact_report.totals.signals_linked | default(0)) }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if metrics.validation_velocity.value %}
+      <div class="qm-card">
+        <div class="qm-card-inner">
+          <div class="qm-card-lbl">{{ _("Velocity") }} <span class="qm-card-lbl-line"></span></div>
+          <div style="font-size:26px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;">
+            {{ metrics.validation_velocity.value }}d
+          </div>
+          <div style="font-size:12px;color:var(--text-faint,#555c70);margin-top:2px;">
+            {{ _("avg days options_ready → validated") }}
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+    </div>{# /center #}
+
+    {# Right column: Pipeline + UAT context #}
+    <div class="qm-col">
+
+      <div class="qm-card">
+        <div class="qm-card-inner">
+          <div class="qm-card-lbl">{{ _("End-to-End · DOM-DL") }} <span class="qm-card-lbl-line"></span></div>
+          {% set sig_linked = artefact_report.signals.linked_to_case | default(0) if artefact_report else 0 %}
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Signal → Decision") }}</span>
+            <span class="qm-pill {% if sig_linked > 0 %}qm-pill-ok{% else %}qm-pill-warn{% endif %}">
+              {% if sig_linked > 0 %}Active{% else %}Pending{% endif %}
+            </span>
+          </div>
+          {% set unk = authority_distribution.unknown | default(0) %}
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Triage") }}</span>
+            <span class="qm-pill {% if unk == 0 %}qm-pill-ok{% else %}qm-pill-warn{% endif %}">
+              {% if unk == 0 %}{{ _('Done') }}{% else %}{{ _('%(unknown)s/%(total)s pending', unknown=unk, total=total_cases) }}{% endif %}
+            </span>
+          </div>
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Option Gen") }}</span>
+            <span class="qm-pill {% if ogr > 0 %}qm-pill-ok{% elif total_cases > 0 %}qm-pill-warn{% else %}qm-pill-na{% endif %}">
+              {% if ogr > 0 %}{{ (ogr*100)|round(1) }}%{% elif total_cases > 0 %}0/{{ total_cases }}{% else %}—{% endif %}
+            </span>
+          </div>
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Validation") }}</span>
+            <span class="qm-pill {% if cr > 0 %}qm-pill-ok{% elif total_cases > 0 %}qm-pill-warn{% else %}qm-pill-na{% endif %}">
+              {% if cr > 0 %}{{ metrics.closure_rate.numerator | default(0) }}/{{ total_cases }}{% elif total_cases > 0 %}0/{{ total_cases }}{% else %}—{% endif %}
+            </span>
+          </div>
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Closure") }}</span>
+            <span class="qm-pill {% if cr >= 0.8 %}qm-pill-ok{% elif cr > 0 %}qm-pill-warn{% else %}qm-pill-na{% endif %}">
+              {% if cr > 0 %}{{ (cr*100)|round(1) }}%{% else %}—{% endif %}
+            </span>
+          </div>
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Re-evaluation") }}</span>
+            <span class="qm-pill {% if rer > 0.3 %}qm-pill-danger{% elif rer > 0 %}qm-pill-warn{% else %}qm-pill-na{% endif %}">
+              {% if rer > 0 %}{{ (rer*100)|round(1) }}%{% else %}—{% endif %}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="qm-card">
+        <div class="qm-card-inner">
+          <div class="qm-card-lbl">{{ _("Context") }} <span class="qm-card-lbl-line"></span></div>
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Project") }}</span>
+            <span style="font-size:12px;color:var(--text-muted,#8b90a0);text-align:right;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              {{ project.name }}
+            </span>
+          </div>
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Module") }}</span>
+            <span style="font-size:12px;color:var(--primary-light,#4f8cff);">{{ _("DOM-DL") }}</span>
+          </div>
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Scope") }}</span>
+            <span style="font-size:12px;color:var(--text-muted,#8b90a0);">{{ _("WP1–WP12") }}</span>
+          </div>
+          <div class="qm-pipe-row">
+            <span class="qm-pipe-label">{{ _("Generated") }}</span>
+            <span style="font-size:12px;color:var(--text-faint,#555c70);">{{ _("%(generated_at)s UTC", generated_at=generated_at) }}</span>
+          </div>
+        </div>
+      </div>
+
+    </div>{# /right #}
+
+  </div>{# /qm-grid #}
+
+  {# ── E2E Traceability pipeline chain ── #}
+  {% if artefact_report %}
+  <div class="qm-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("End-to-End Traceability") }}</span>
+      <span class="badge badge-info">{{ _("DOM-DL Artefact Utility") }}</span>
+    </div>
+    <div class="qm-card" style="padding:16px;">
+      <div class="qm-chain-wrap">
+        {% set chain = [
+          ('📄','Documents',   artefact_report.signals.total_validated | default(0), 'var(--text-muted)'),
+          ('◉', 'Signals',     artefact_report.signals.linked_to_case  | default(0), 'var(--primary-light,#4f8cff)'),
+          ('⇅', 'Tensions',    artefact_report.tensions.linked_to_case | default(0), 'var(--danger,#ef4444)'),
+          ('⚖', 'Cases',       artefact_report.cases.total             | default(0), 'var(--run,#a78bfa)'),
+          ('🎯','w/ Options',  artefact_report.cases.with_options      | default(0), 'var(--build,#34d399)'),
+          ('✓', 'Validated',   artefact_report.cases.validated         | default(0), 'var(--success,#34d399)'),
+          ('🔄','Drift events',artefact_report.drift.total_events      | default(0), 'var(--accent,#f59e42)'),
+        ] %}
+        {% for icon, label, count, color in chain %}
+        <div style="display:flex;align-items:center;">
+          <div class="qm-chain-node">
+            <div class="qm-chain-icon">{{ icon }}</div>
+            <div class="qm-chain-count" style="color:{{ color }};">{{ count }}</div>
+            <div class="qm-chain-lbl">{{ label }}</div>
+          </div>
+          {% if not loop.last %}<div class="qm-chain-arrow">→</div>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="qm-rates-grid">
+        <div class="qm-rate-card">
+          <div class="qm-rate-lbl">{{ _("Signal consumption") }}</div>
+          <div class="qm-rate-val" style="color:{% if artefact_report.signals.consumption_rate|default(0) > 0.5 %}var(--success,#34d399){% else %}var(--accent,#f59e42){% endif %};">
+            {{ (artefact_report.signals.consumption_rate | default(0) * 100) | round(1) }}%
+          </div>
+          <div class="qm-rate-sub">
+            {{ _("%(linked_to_case)s / %(total_validated)s signals linked", linked_to_case=artefact_report.signals.linked_to_case | default(0), total_validated=artefact_report.signals.total_validated | default(0)) }}
+          </div>
+          {% if artefact_report.signals.orphaned | default(0) > 0 %}
+          <div class="qm-rate-warn">{{ _("⚠ %(orphaned)s orphaned", orphaned=artefact_report.signals.orphaned) }}</div>
+          {% endif %}
+        </div>
+        <div class="qm-rate-card">
+          <div class="qm-rate-lbl">{{ _("Tension consumption") }}</div>
+          <div class="qm-rate-val" style="color:{% if artefact_report.tensions.consumption_rate|default(0) > 0.5 %}var(--success,#34d399){% else %}var(--accent,#f59e42){% endif %};">
+            {{ (artefact_report.tensions.consumption_rate | default(0) * 100) | round(1) }}%
+          </div>
+          <div class="qm-rate-sub">
+            {{ _("%(linked_to_case)s / %(total)s tensions linked", linked_to_case=artefact_report.tensions.linked_to_case | default(0), total=artefact_report.tensions.total | default(0)) }}
+          </div>
+          {% if artefact_report.tensions.orphaned | default(0) > 0 %}
+          <div class="qm-rate-warn">{{ _("⚠ %(orphaned)s orphaned", orphaned=artefact_report.tensions.orphaned) }}</div>
+          {% endif %}
+        </div>
+        <div class="qm-rate-card">
+          <div class="qm-rate-lbl">{{ _("Case completion") }}</div>
+          <div class="qm-rate-val" style="color:{% if artefact_report.cases.completion_rate|default(0) > 0.5 %}var(--success,#34d399){% else %}var(--accent,#f59e42){% endif %};">
+            {{ (artefact_report.cases.completion_rate | default(0) * 100) | round(1) }}%
+          </div>
+          <div class="qm-rate-sub">
+            {{ _("%(validated)s validated / %(total)s total", validated=artefact_report.cases.validated | default(0), total=artefact_report.cases.total | default(0)) }}
+          </div>
+        </div>
+        <div class="qm-rate-card">
+          <div class="qm-rate-lbl">{{ _("Drift resolution") }}</div>
+          <div class="qm-rate-val" style="color:{% if artefact_report.drift.total_events|default(0) == 0 %}var(--text-faint){% elif artefact_report.drift.resolution_rate|default(0) > 0.6 %}var(--success,#34d399){% else %}var(--accent,#f59e42){% endif %};">
+            {% if artefact_report.drift.total_events | default(0) == 0 %}—
+            {% else %}{{ (artefact_report.drift.resolution_rate | default(0) * 100) | round(1) }}%{% endif %}
+          </div>
+          <div class="qm-rate-sub">
+            {{ artefact_report.drift.resolved | default(0) }} / {{ artefact_report.drift.total_events | default(0) }} resolved
+            {% if artefact_report.drift.unresolved | default(0) > 0 %}
+            <span style="color:var(--danger,#ef4444);margin-left:4px;">{{ _("· %(unresolved)s open", unresolved=artefact_report.drift.unresolved) }}</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <a href="/projects/{{ project.id }}/decisions" class="btn btn-secondary btn-sm">{{ _("View Decision Cases →") }}</a>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ══════════════════════════════════════════════════════════════════════════
+      AI-06 — Signal Detection Quality (precision / recall / calibration)
+      Loaded asynchronously from /api/v1/projects/{id}/signal-quality
+  ══════════════════════════════════════════════════════════════════════════ #}
+  <div class="qm-section" id="sq-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("Signal Detection Quality — AI-06") }}</span>
+      <button class="qm-ghost-btn" data-on-click='[["call","loadSignalQuality",[],0]]' id="sq-refresh-btn" title="{{ _('Refresh metrics') }}">{{ _("↺ Refresh") }}</button>
+    </div>
+
+    {# Loading / error state #}
+    <div id="sq-loading" style="padding:24px 0;text-align:center;color:var(--text-faint,#555c70);font-size:13px;">
+      {{ _("Loading signal quality metrics…") }}
+    </div>
+    <div id="sq-error" style="display:none;padding:12px 16px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);border-radius:8px;color:#ef4444;font-size:13px;"></div>
+
+    {# Content rendered by JS #}
+    <div id="sq-content" style="display:none;">
+
+      {# Summary bar #}
+      <div id="sq-summary-bar" style="display:grid;grid-template-columns:repeat(5,1fr);gap:0;
+           background:var(--surface-2,#1e222d);border:1px solid var(--border);border-radius:10px;
+           overflow:hidden;margin-bottom:16px;"></div>
+
+      {# Two-column layout: confusion matrices + dimension breakdown #}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+
+        {# Left: Confusion matrices #}
+        <div class="qm-card">
+          <div class="qm-chart-hdr">
+            <span class="qm-chart-title">{{ _("Precision / Recall Matrix") }}</span>
+            <span id="sq-support-badge" style="font-size:12px;color:var(--text-faint,#555c70);"></span>
+          </div>
+          <div style="padding:14px 16px;">
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+                        color:var(--text-faint,#555c70);margin-bottom:8px;">
+              {{ _("Precision mode (high confidence = positive prediction)") }}
+            </div>
+            <div id="sq-matrix-precision" style="margin-bottom:14px;"></div>
+
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+                        color:var(--text-faint,#555c70);margin-bottom:8px;margin-top:6px;">
+              {{ _("Coverage mode (high + medium = positive prediction)") }}
+            </div>
+            <div id="sq-matrix-coverage"></div>
+          </div>
+        </div>
+
+        {# Right: Confidence × decision cross-tab #}
+        <div class="qm-card">
+          <div class="qm-chart-hdr">
+            <span class="qm-chart-title">{{ _("Confidence × Decision Cross-tab") }}</span>
+          </div>
+          <div style="padding:14px 16px;">
+            <div id="sq-crosstab"></div>
+            <div style="margin-top:14px;">
+              <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+                          color:var(--text-faint,#555c70);margin-bottom:8px;">
+                {{ _("Validation rate by Assertion type") }}
+              </div>
+              <div id="sq-assertion"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {# Dimension breakdown — full width #}
+      <div class="qm-card" style="margin-bottom:14px;">
+        <div class="qm-chart-hdr">
+          <span class="qm-chart-title">{{ _("Validation rate by PPSD dimension") }}</span>
+        </div>
+        <div style="padding:14px 16px;">
+          <div id="sq-by-dimension" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;"></div>
+        </div>
+      </div>
+
+      {# Signal class + temporal — two columns #}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+        <div class="qm-card">
+          <div class="qm-chart-hdr"><span class="qm-chart-title">{{ _("Validation rate by Signal class") }}</span></div>
+          <div style="padding:14px 16px;"><div id="sq-by-class"></div></div>
+        </div>
+        <div class="qm-card">
+          <div class="qm-chart-hdr"><span class="qm-chart-title">{{ _("Validation rate over time (by corpus run)") }}</span></div>
+          <div style="padding:14px 16px;"><div id="sq-temporal" style="font-size:12px;"></div></div>
+        </div>
+      </div>
+
+      {# Recommendations #}
+      <div id="sq-recommendations" style="display:none;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+                    color:var(--text-faint,#555c70);margin-bottom:8px;">
+          {{ _("⚡ Auto-calibration recommendations") }}
+        </div>
+        <div id="sq-rec-list"></div>
+      </div>
+
+    </div>{# end #sq-content #}
+  </div>
+
+
+  {# ══════════════════════════════════════════════════════════════════════════
+      R-CAL-3 / R-LLM-2/3/4/7 — LLM Quality Sections (async)
+  ══════════════════════════════════════════════════════════════════════════ #}
+  {# EUF Calibration R-CAL-3 #}
+  <div class="qm-section" id="euf-cal-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("EUF Threshold Calibration — R-CAL-3") }}</span>
+      <button class="qm-ghost-btn" data-on-click='[["when_fn","loadEufCal",[["call","loadEufCal",[],0]]]]' id="euf-cal-refresh">↺</button>
+    </div>
+    <div id="euf-cal-loading" style="padding:14px 0;text-align:center;color:var(--text-faint);font-size:13px;">{{ _("Loading…") }}</div>
+    <div id="euf-cal-error" style="display:none;padding:10px;background:rgba(239,68,68,.08);border-radius:8px;color:#ef4444;font-size:13px;"></div>
+    <div id="euf-cal-content" style="display:none;"></div>
+  </div>
+
+  {# Golden Dataset R-LLM-2 #}
+  <div class="qm-section" id="golden-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("Golden Dataset — R-LLM-2") }}</span>
+      <button class="qm-ghost-btn" data-on-click='[["when_fn","loadGolden",[["call","loadGolden",[],0]]]]' id="golden-refresh">↺</button>
+    </div>
+    <div id="golden-loading" style="padding:14px 0;text-align:center;color:var(--text-faint);font-size:13px;">{{ _("Loading…") }}</div>
+    <div id="golden-error" style="display:none;padding:10px;background:rgba(239,68,68,.08);border-radius:8px;color:#ef4444;font-size:13px;"></div>
+    <div id="golden-content" style="display:none;"></div>
+  </div>
+
+  {# RAG Quality R-LLM-3 #}
+  <div class="qm-section" id="rag-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("RAG Retrieval Quality — R-LLM-3") }}</span>
+      <button class="qm-ghost-btn" data-on-click='[["when_fn","loadRagQuality",[["call","loadRagQuality",[],0]]]]' id="rag-refresh">↺</button>
+    </div>
+    <div id="rag-loading" style="padding:14px 0;text-align:center;color:var(--text-faint);font-size:13px;">{{ _("Loading…") }}</div>
+    <div id="rag-error" style="display:none;padding:10px;background:rgba(239,68,68,.08);border-radius:8px;color:#ef4444;font-size:13px;"></div>
+    <div id="rag-content" style="display:none;"></div>
+  </div>
+
+  {# Backend Equivalence R-LLM-4 #}
+  <div class="qm-section" id="backend-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("Backend Equivalence — R-LLM-4") }}</span>
+      <button class="qm-ghost-btn" data-on-click='[["when_fn","loadBackend",[["call","loadBackend",[],0]]]]' id="backend-refresh">↺</button>
+    </div>
+    <div id="backend-loading" style="padding:14px 0;text-align:center;color:var(--text-faint);font-size:13px;">{{ _("Loading…") }}</div>
+    <div id="backend-error" style="display:none;padding:10px;background:rgba(239,68,68,.08);border-radius:8px;color:#ef4444;font-size:13px;"></div>
+    <div id="backend-content" style="display:none;"></div>
+  </div>
+
+  {# Shadow Prompt Log R-LLM-7 #}
+  <div class="qm-section" id="shadow-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("Prompt A/B Shadow Log — R-LLM-7") }}</span>
+      <button class="qm-ghost-btn" data-on-click='[["when_fn","loadShadow",[["call","loadShadow",[],0]]]]' id="shadow-refresh">↺</button>
+    </div>
+    <div id="shadow-loading" style="padding:14px 0;text-align:center;color:var(--text-faint);font-size:13px;">{{ _("Loading…") }}</div>
+    <div id="shadow-error" style="display:none;padding:10px;background:rgba(239,68,68,.08);border-radius:8px;color:#ef4444;font-size:13px;"></div>
+    <div id="shadow-content" style="display:none;"></div>
+  </div>
+
+  {# ══════════════════════════════════════════════════════════════════════════
+      WP12 — DOM-DL Longitudinal Quality Metrics + Threshold History
+  ══════════════════════════════════════════════════════════════════════════ #}
+  <div class="qm-section" id="longitudinal-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("DOM-DL Longitudinal Metrics — WP12") }}</span>
+      <button class="qm-ghost-btn" data-on-click='[["when_fn","loadLongitudinal",[["call","loadLongitudinal",[],0]]]]' id="long-refresh">{{ _("↺ Refresh") }}</button>
+    </div>
+    <div id="long-loading" style="padding:14px 0;text-align:center;color:var(--text-faint);font-size:13px;">{{ _("Loading…") }}</div>
+    <div id="long-error" style="display:none;padding:10px;background:rgba(239,68,68,.08);border-radius:8px;color:#ef4444;font-size:13px;"></div>
+    <div id="long-content" style="display:none;"></div>
+  </div>
+
+  {# ══════════════════════════════════════════════════════════════════════════
+      R-CAL-2 — Signal Scoring Calibration (feedback loop / precision by bucket)
+  ══════════════════════════════════════════════════════════════════════════ #}
+  <div class="qm-section" id="cal-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("Signal Scoring Calibration — R-CAL-2") }}</span>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <select id="cal-days-select" data-on-change='[["call","loadCalibration",[],0]]' style="font-size:12px;
+          padding:3px 8px;border-radius:6px;background:var(--surface-2);
+          border:1px solid var(--border);color:var(--text);">
+          <option value="30">{{ _("Last 30 days") }}</option>
+          <option value="60">{{ _("Last 60 days") }}</option>
+          <option value="90">{{ _("Last 90 days") }}</option>
+        </select>
+        <button class="qm-ghost-btn" data-on-click='[["call","loadCalibration",[],0]]' id="cal-refresh-btn">{{ _("↺ Refresh") }}</button>
+      </div>
+    </div>
+
+    <div id="cal-loading" style="padding:20px 0;text-align:center;color:var(--text-faint);font-size:13px;">
+      {{ _("Loading calibration data…") }}
+    </div>
+    <div id="cal-error" style="display:none;padding:12px 16px;background:rgba(239,68,68,.08);
+      border:1px solid rgba(239,68,68,.25);border-radius:8px;color:#ef4444;font-size:13px;"></div>
+
+    <div id="cal-content" style="display:none;">
+
+      {# Bucket summary #}
+      <div id="cal-buckets" style="display:grid;grid-template-columns:repeat(3,1fr);
+        gap:0;background:var(--surface-2,#1e222d);border:1px solid var(--border);
+        border-radius:10px;overflow:hidden;margin-bottom:14px;"></div>
+
+      {# Two column: dimension breakdown + recommendations #}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+        <div class="qm-card">
+          <div class="qm-chart-hdr"><span class="qm-chart-title">{{ _("Validation rate by PPSD dimension") }}</span></div>
+          <div style="padding:14px 16px;"><div id="cal-by-dim"></div></div>
+        </div>
+        <div class="qm-card">
+          <div class="qm-chart-hdr"><span class="qm-chart-title">{{ _("⚡ Recalibration recommendations") }}</span></div>
+          <div style="padding:14px 16px;"><div id="cal-recs"></div></div>
+        </div>
+      </div>
+
+      {# Rejection reasons #}
+      <div class="qm-card">
+        <div class="qm-chart-hdr"><span class="qm-chart-title">{{ _("Top rejection reasons by bucket") }}</span></div>
+        <div style="padding:14px 16px;"><div id="cal-rejections"></div></div>
+      </div>
+
+    </div>
+  </div>
+
+  {# ── EUF Settings ── #}
+  {% if euf_settings %}
+  <div class="qm-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("EUF Threshold Settings") }}</span>
+      {% if can_write %}
+      <a href="/projects/{{ project.id }}/decisions/admin/euf-settings-ui" class="btn btn-secondary btn-sm">{{ _("Edit settings") }}</a>
+      {% endif %}
+    </div>
+    <div class="qm-euf-grid">
+      {% for s in euf_settings %}
+      <div class="qm-euf-item">
+        <div class="qm-euf-key">{{ s.key.split('.')[-2:] | join('.') }}</div>
+        <div class="qm-euf-val">{{ s.current_value }}</div>
+        <div class="qm-euf-desc">{{ s.label }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {# ── Cadenced Reviews ── #}
+  {% if reviews %}
+  <div class="qm-section">
+    <div class="qm-section-hdr">
+      <span class="qm-section-title">{{ _("Cadenced Reviews — ExCom Narratives") }}</span>
+    </div>
+    <div class="qm-card">
+      <div style="padding:0 16px;">
+        {% for rev in reviews %}
+        <div class="qm-review-row">
+          <div>
+            <div style="font-size:13px;font-weight:500;">{{ rev.review_label }}</div>
+            <div style="font-size:12px;color:var(--text-faint,#555c70);margin-top:2px;">
+              {{ rev.frequency }} · {{ rev.status }}
+              {% if rev.period_start %} · {{ rev.period_start }}{% if rev.period_end %} → {{ rev.period_end }}{% endif %}{% endif %}
+            </div>
+            <div id="narrative-preview-{{ rev.id }}"
+                 style="font-size:12px;color:var(--text-muted,#8b90a0);margin-top:6px;
+                        max-width:500px;font-style:italic;display:none;"></div>
+          </div>
+          {% if can_write %}
+          <button data-on-click='[["call","generateNarrative",[{{ (rev.id)|tojson }}],0]]'
+                  id="btn-narrative-{{ rev.id }}"
+                  class="btn btn-secondary btn-sm"
+                  style="flex-shrink:0;margin-left:12px;"
+                  title="{{ _('Generate ExCom narrative using LLM') }}">
+            {{ _("✨ Generate") }}
+          </button>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="qm-footer">{{ _("Generated %(generated_at)s UTC", generated_at=generated_at) }}</div>
+
+  {% endif %}{# end total_cases > 0 #}
+</div>
+
+{# Chart.js for donut #}
+{% if artefact_report %}
+<script nonce="{{ csp_nonce() }}" src="/static/vendor/chartjs/chart.umd.js"></script>
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Generation failed": _("Generation failed")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+(function(){
+  var orphan  = {{ artefact_report.totals.signals_orphaned | default(0) }};
+  var linked  = {{ artefact_report.totals.signals_linked   | default(0) }};
+  var isDark  = document.documentElement.getAttribute('data-theme') !== 'light';
+  var ctx     = document.getElementById('covChart');
+  if (!ctx) return;
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Orphan','Linked'],
+      datasets: [{
+        data: [orphan, linked || 0.01],
+        backgroundColor: [
+          isDark ? '#f59e42' : '#d97706',
+          isDark ? 'rgba(79,140,255,0.3)' : 'rgba(37,99,235,0.2)'
+        ],
+        borderWidth: 0, hoverOffset: 3
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '75%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: isDark ? 'rgba(16,18,28,0.92)' : 'rgba(255,255,255,0.95)',
+          borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
+          borderWidth: 1,
+          bodyColor: isDark ? '#e4e6ed' : '#1a1d27'
+        }
+      }
+    }
+  });
+})();
+
+async function generateNarrative(reviewId) {
+  var btn     = document.getElementById('btn-narrative-' + reviewId);
+  var preview = document.getElementById('narrative-preview-' + reviewId);
+  btn.textContent = 'Generating...';
+  btn.disabled    = true;
+  try {
+    var r = await apiFetch('/api/v1/projects/{{ project.id }}/reviews/' + reviewId + '/generate-narrative', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({save: true})
+    });
+    var d = await r.json();
+    if (r.status === 503) { showToast('LLM not configured: ' + d.error, 'warning'); return; }
+    if (!r.ok)            { showToast(d.error || _t('Generation failed'), 'error');     return; }
+    preview.textContent   = d.narrative;
+    preview.style.display = 'block';
+    btn.textContent       = '✓ Saved';
+    btn.style.color       = 'var(--success,#34d399)';
+  } catch(e) {
+    showToast('Network error: ' + e.message, 'error');
+    btn.textContent = 'Generate';
+    btn.disabled    = false;
+  }
+}
+</script>
+{% endif %}
+
+{# ── R-CAL-2 Calibration JS ── #}
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Failed to load calibration data.": _("Failed to load calibration data.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+(function(){
+"use strict";
+function pct(v){ return v==null?'—':(v*100).toFixed(1)+'%'; }
+function esc(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+
+function bucketHtml(b, target) {
+  const prec = b.precision;
+  const ok   = prec == null ? null : prec >= target;
+  const color = prec == null ? 'var(--text-faint)' : ok ? '#34d399' : '#ef4444';
+  const decided = b.decided;
+  return '<div style="padding:14px 16px;border-right:1px solid var(--border);">'
+    + '<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-faint);margin-bottom:4px;">'
+    + esc(b.bucket.toUpperCase()) + ' bucket</div>'
+    + '<div style="font-size:1.4rem;font-weight:700;color:' + color + ';">' + pct(prec) + '</div>'
+    + '<div style="font-size:12px;color:var(--text-faint);margin-top:2px;">'
+    + esc(b.validated) + ' validated · ' + esc(b.rejected) + ' rejected'
+    + (decided < 5 ? ' (n<5)' : '') + '</div>'
+    + '<div style="font-size:12px;color:var(--text-faint);margin-top:1px;">target ≥ ' + pct(target) + '</div>'
+    + '</div>';
+}
+
+function barRowHtml(item) {
+  const prec = item.precision;
+  const rate = prec == null ? 0 : prec;
+  const color = rate >= .7 ? '#34d399' : rate >= .4 ? '#f59e0b' : '#ef4444';
+  return '<div style="padding:6px 10px;background:var(--surface-2,#1e222d);border-radius:6px;margin-bottom:6px;">'
+    + '<div style="display:flex;justify-content:space-between;margin-bottom:4px;">'
+    + '<span style="font-size:12px;font-weight:500;text-transform:capitalize;">' + esc(item.key) + '</span>'
+    + '<span style="font-size:12px;font-weight:700;color:' + color + ';">' + pct(prec) + '</span></div>'
+    + '<div style="background:var(--border);border-radius:2px;height:4px;overflow:hidden;">'
+    + '<div style="background:' + color + ';width:' + Math.round(rate*100) + '%;height:100%;"></div></div>'
+    + '<div style="font-size:12px;color:var(--text-faint);margin-top:2px;">'
+    + item.validated + ' val · ' + item.rejected + ' rej · ' + item.deferred + ' def</div></div>';
+}
+
+function recHtml(recs) {
+  const sevColors = {high:'#ef4444',medium:'#f59e0b',low:'#34d399',info:'#4f8cff'};
+  return recs.map(function(r){
+    const c = sevColors[r.severity] || '#8b90a0';
+    return '<div style="border-left:3px solid '+c+';padding:8px 12px;margin-bottom:8px;'
+      + 'background:var(--surface-2,#1e222d);border-radius:0 6px 6px 0;">'
+      + '<div style="font-size:12px;font-weight:700;color:'+c+';text-transform:uppercase;'
+      + 'letter-spacing:.06em;margin-bottom:3px;">' + esc(r.severity) + ' · ' + esc(r.category) + '</div>'
+      + '<div style="font-size:12px;color:var(--text);margin-bottom:4px;">' + esc(r.message) + '</div>'
+      + '<div style="font-size:12px;color:var(--text-muted);">→ ' + esc(r.action) + '</div></div>';
+  }).join('');
+}
+
+function rejHtml(rejections) {
+  if (!rejections || !rejections.length) return '<div style="color:var(--text-faint);font-size:12px;">No rejection data yet.</div>';
+  return rejections.map(function(r){
+    const entries = Object.entries(r.reasons || {}).sort((a,b)=>b[1]-a[1]);
+    if (!entries.length) return '';
+    return '<div style="margin-bottom:10px;">'
+      + '<div style="font-size:12px;font-weight:700;color:var(--text-faint);text-transform:uppercase;'
+      + 'letter-spacing:.06em;margin-bottom:5px;">' + esc(r.bucket) + ' bucket</div>'
+      + entries.map(([reason, cnt]) =>
+          '<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;'
+          + 'border-bottom:1px solid var(--border);">'
+          + '<span>' + esc(reason) + '</span>'
+          + '<span style="font-weight:600;color:var(--text-muted);">' + cnt + '</span></div>'
+        ).join('')
+      + '</div>';
+  }).join('');
+}
+
+window.loadCalibration = function() {
+  const loading = document.getElementById('cal-loading');
+  const errDiv  = document.getElementById('cal-error');
+  const content = document.getElementById('cal-content');
+  const btn     = document.getElementById('cal-refresh-btn');
+  const days    = document.getElementById('cal-days-select')?.value || 30;
+  if (!loading) return;
+
+  loading.style.display = 'block';
+  errDiv.style.display  = 'none';
+  content.style.display = 'none';
+  if (btn) btn.disabled = true;
+
+  fetch('/api/v1/projects/{{ project.id }}/signal-calibration?days_back=' + days,
+        {headers:{'X-Requested-With':'XMLHttpRequest'}})
+  .then(r => r.json())
+  .then(function(d) {
+    loading.style.display = 'none';
+    if (btn) btn.disabled = false;
+    if (!d.ok) {
+      errDiv.textContent = d.error || _t('Failed to load calibration data.');
+      errDiv.style.display = 'block';
+      return;
+    }
+
+    const B = d.buckets || {};
+    document.getElementById('cal-buckets').innerHTML =
+      bucketHtml(B.alert   || {bucket:'alert',  precision:null,validated:0,rejected:0,decided:0}, 0.70)
+    + bucketHtml(B.suggest || {bucket:'suggest', precision:null,validated:0,rejected:0,decided:0}, 0.50)
+    + bucketHtml(B.low     || {bucket:'low',     precision:null,validated:0,rejected:0,decided:0}, 0.00);
+
+    document.getElementById('cal-by-dim').innerHTML =
+      (d.by_dimension && d.by_dimension.length)
+        ? d.by_dimension.map(barRowHtml).join('')
+        : '<div style="color:var(--text-faint);font-size:12px;">No dimension data yet.</div>';
+
+    document.getElementById('cal-recs').innerHTML =
+      (d.recommendations && d.recommendations.length)
+        ? recHtml(d.recommendations)
+        : '<div style="color:var(--text-faint);font-size:12px;">No recommendations.</div>';
+
+    document.getElementById('cal-rejections').innerHTML = rejHtml(d.rejections || []);
+
+    content.style.display = 'block';
+  })
+  .catch(function(e){
+    loading.style.display = 'none';
+    if (btn) btn.disabled = false;
+    errDiv.textContent = 'Network error: ' + e.message;
+    errDiv.style.display = 'block';
+  });
+};
+
+document.addEventListener('DOMContentLoaded', function(){ window.loadCalibration(); });
+})();
+</script>
+
+{# ── R-CAL-3 / R-LLM-2/3/4/7 JS loaders ── #}
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Failed to load signal quality data.": _("Failed to load signal quality data."), "Current U": _("Current U"), "Current F": _("Current F"), "Optimal U": _("Optimal U"), "Optimal F": _("Optimal F"), "DC agree.": _("DC agree."), "Dir. agree.": _("Dir. agree."), "Avg DC overlap": _("Avg DC overlap"), "Avg signal delta": _("Avg signal delta"), "Cases total": _("Cases total"), "Closure rate": _("Closure rate"), "Avg delay": _("Avg delay"), "No-option freq": _("No-option freq"), "Re-eval rate": _("Re-eval rate")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+(function(){
+"use strict";
+const PID = {{ project.id }};
+const B = "/api/v1/projects/" + PID + "/";
+function esc(s){ const d=document.createElement('div');d.textContent=s||'';return d.innerHTML;}
+function pct(v){ return v==null?'—':(v*100).toFixed(1)+'%'; }
+function col(v,lo,hi){ return v==null?'var(--text-faint)':v>=hi?'#34d399':v>=lo?'#f59e0b':'#ef4444'; }
+function sec(id, errMsg, html){
+  document.getElementById(id+'-loading').style.display='none';
+  const errEl=document.getElementById(id+'-error');
+  const contEl=document.getElementById(id+'-content');
+  if(errMsg){ errEl.textContent=errMsg; errEl.style.display='block'; return; }
+  contEl.innerHTML=html; contEl.style.display='block';
+}
+
+/* ── AI-06 Signal Detection Quality loader ── */
+window.loadSignalQuality = function(){
+  const loading  = document.getElementById('sq-loading');
+  const errDiv   = document.getElementById('sq-error');
+  const content  = document.getElementById('sq-content');
+  const btn      = document.getElementById('sq-refresh-btn');
+  if(!loading) return;
+  loading.style.display = 'block';
+  errDiv.style.display  = 'none';
+  content.style.display = 'none';
+  if(btn) btn.disabled = true;
+
+  fetch('/api/v1/projects/{{ project.id }}/signal-quality',
+        {headers:{'X-Requested-With':'XMLHttpRequest'}})
+  .then(function(r){ return r.json(); })
+  .then(function(d){
+    loading.style.display = 'none';
+    if(btn) btn.disabled = false;
+    if(!d.ok){
+      errDiv.textContent = d.error || _t('Failed to load signal quality data.');
+      errDiv.style.display = 'block';
+      return;
+    }
+    var s = d.summary;
+    var ovr = s.decided>0 ? (s.validated/s.decided*100).toFixed(1)+'%' : '—';
+    var ovrColor = s.decided>0?(s.validated/s.decided>=0.7?'#34d399':s.validated/s.decided>=0.4?'#f59e0b':'#ef4444'):'var(--text-faint)';
+    document.getElementById('sq-summary-bar').innerHTML =
+      '<div style="padding:12px 16px;border-right:1px solid var(--border);">'
+      +'<div style="font-size:12px;color:var(--text-faint,#555c70);text-transform:uppercase;letter-spacing:.06em;">Total Signals</div>'
+      +'<div style="font-size:1.4rem;font-weight:700;">'+s.total_signals+'</div></div>'
+      +'<div style="padding:12px 16px;border-right:1px solid var(--border);">'
+      +'<div style="font-size:12px;color:var(--text-faint,#555c70);text-transform:uppercase;letter-spacing:.06em;">Decided</div>'
+      +'<div style="font-size:1.4rem;font-weight:700;">'+s.decided+'</div>'
+      +'<div style="font-size:12px;color:var(--text-faint);margin-top:1px;">'+s.pending+' pending</div></div>'
+      +'<div style="padding:12px 16px;border-right:1px solid var(--border);">'
+      +'<div style="font-size:12px;color:var(--text-faint,#555c70);text-transform:uppercase;letter-spacing:.06em;">Validated</div>'
+      +'<div style="font-size:1.4rem;font-weight:700;color:#34d399;">'+s.validated+'</div></div>'
+      +'<div style="padding:12px 16px;border-right:1px solid var(--border);">'
+      +'<div style="font-size:12px;color:var(--text-faint,#555c70);text-transform:uppercase;letter-spacing:.06em;">Rejected</div>'
+      +'<div style="font-size:1.4rem;font-weight:700;color:#ef4444;">'+s.rejected+'</div></div>'
+      +'<div style="padding:12px 16px;">'
+      +'<div style="font-size:12px;color:var(--text-faint,#555c70);text-transform:uppercase;letter-spacing:.06em;">Validation rate</div>'
+      +'<div style="font-size:1.4rem;font-weight:700;color:'+ovrColor+';">'+ovr+'</div>'
+      +'<div style="font-size:12px;color:var(--text-faint);">of decided</div></div>';
+
+    var sb = document.getElementById('sq-support-badge');
+    if(sb) sb.textContent = 'n='+d.precision_mode.support+' decided signals';
+    document.getElementById('sq-matrix-precision').innerHTML = matrixHtml(d.precision_mode);
+    document.getElementById('sq-matrix-coverage').innerHTML  = matrixHtml(d.coverage_mode);
+    document.getElementById('sq-crosstab').innerHTML   = crossTabHtml(d.cross_tab);
+    document.getElementById('sq-assertion').innerHTML  = breakdownBarsHtml(d.by_assertion);
+    document.getElementById('sq-by-dimension').innerHTML = breakdownBarsHtml(d.by_dimension);
+    document.getElementById('sq-by-class').innerHTML      = breakdownBarsHtml(d.by_class);
+    document.getElementById('sq-temporal').innerHTML = temporalHtml(d.temporal);
+    if(d.recommendations && d.recommendations.length){
+      document.getElementById('sq-rec-list').innerHTML = recsHtml(d.recommendations);
+      document.getElementById('sq-recommendations').style.display = 'block';
+    } else {
+      document.getElementById('sq-recommendations').style.display = 'none';
+    }
+    content.style.display = 'block';
+  })
+  .catch(function(e){
+    loading.style.display = 'none';
+    if(btn) btn.disabled = false;
+    errDiv.textContent = 'Network error: ' + e.message;
+    errDiv.style.display = 'block';
+  });
+};
+
+/* AI-06 helpers */
+function matrixHtml(m){
+  var prec=pct(m.precision),rec=pct(m.recall),f1=pct(m.f1),acc=pct(m.accuracy);
+  var precColor=m.precision>=0.7?'#34d399':m.precision>=0.5?'#f59e0b':'#ef4444';
+  return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">'
+    +'<div style="padding:8px 10px;background:var(--surface-2,#1e222d);border-radius:6px;">'
+    +'<div style="font-size:12px;color:var(--text-faint);">Precision</div>'
+    +'<div style="font-size:1.15rem;font-weight:700;color:'+precColor+';">'+prec+'</div>'
+    +'<div style="font-size:12px;color:var(--text-faint);">TP/(TP+FP) = '+m.tp+'/'+(m.tp+m.fp)+'</div></div>'
+    +'<div style="padding:8px 10px;background:var(--surface-2,#1e222d);border-radius:6px;">'
+    +'<div style="font-size:12px;color:var(--text-faint);">Recall</div>'
+    +'<div style="font-size:1.15rem;font-weight:700;">'+rec+'</div>'
+    +'<div style="font-size:12px;color:var(--text-faint);">TP/(TP+FN) = '+m.tp+'/'+(m.tp+m.fn)+'</div></div>'
+    +'<div style="padding:8px 10px;background:var(--surface-2,#1e222d);border-radius:6px;">'
+    +'<div style="font-size:12px;color:var(--text-faint);">F1</div>'
+    +'<div style="font-size:1.15rem;font-weight:700;">'+f1+'</div></div>'
+    +'<div style="padding:8px 10px;background:var(--surface-2,#1e222d);border-radius:6px;">'
+    +'<div style="font-size:12px;color:var(--text-faint);">Accuracy</div>'
+    +'<div style="font-size:1.15rem;font-weight:700;">'+acc+'</div></div>'
+    +'</div>';
+}
+function crossTabHtml(ct){
+  var confs=['high','medium','low'],labels={high:'High',medium:'Medium',low:'Low'};
+  var html='<table style="width:100%;border-collapse:collapse;font-size:12px;">'
+    +'<tr><th style="padding:4px 8px;text-align:left;color:var(--text-faint);font-size:12px;">Confidence</th>'
+    +'<th style="padding:4px 8px;text-align:right;color:var(--text-faint);font-size:12px;">Total</th>'
+    +'<th style="padding:4px 8px;text-align:right;color:var(--text-faint);font-size:12px;">Validated</th>'
+    +'<th style="padding:4px 8px;text-align:right;color:var(--text-faint);font-size:12px;">Rejected</th>'
+    +'<th style="padding:4px 8px;text-align:right;color:var(--text-faint);font-size:12px;">Vld rate</th></tr>';
+  if(!ct) return html+'</table>';
+  confs.forEach(function(c){
+    var row=ct[c]||{total:0,validated:0,rejected:0,pending:0};
+    var decided=row.validated+row.rejected;
+    var rate=decided>0?(row.validated/decided*100).toFixed(1)+'%':'—';
+    var rateColor=decided>0?(row.validated/decided>=0.7?'#34d399':row.validated/decided>=0.4?'#f59e0b':'#ef4444'):'var(--text-faint)';
+    html+='<tr style="border-top:1px solid var(--border);">'
+      +'<td style="padding:5px 8px;">'+labels[c]+'</td>'
+      +'<td style="padding:5px 8px;text-align:right;">'+row.total+'</td>'
+      +'<td style="padding:5px 8px;text-align:right;color:#34d399;">'+row.validated+'</td>'
+      +'<td style="padding:5px 8px;text-align:right;color:#ef4444;">'+row.rejected+'</td>'
+      +'<td style="padding:5px 8px;text-align:right;font-weight:600;color:'+rateColor+';">'+rate+'</td></tr>';
+  });
+  return html+'</table>';
+}
+function breakdownBarsHtml(items){
+  if(!items||!items.length) return '<div style="color:var(--text-faint);font-size:12px;">No data</div>';
+  return items.map(function(item){
+    var decided=item.validated+item.rejected;
+    var rate=decided>0?item.validated/decided:0;
+    var rateStr=decided>0?pct(rate):'—';
+    var barColor=rate>=0.7?'#34d399':rate>=0.4?'#f59e0b':'#ef4444';
+    return '<div style="padding:6px 10px;background:var(--surface-2,#1e222d);border-radius:6px;margin-bottom:6px;">'
+      +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">'
+      +'<span style="font-size:12px;font-weight:500;text-transform:capitalize;">'+esc(item.key||'')+'</span>'
+      +'<span style="font-size:12px;font-weight:700;color:'+barColor+';">'+rateStr+'</span></div>'
+      +'<div style="background:var(--border);border-radius:2px;height:4px;overflow:hidden;">'
+      +'<div style="background:'+barColor+';width:'+Math.round(rate*100)+'%;height:100%;"></div></div>'
+      +'<div style="font-size:12px;color:var(--text-faint,#555c70);margin-top:3px;">'
+      +item.validated+' validated · '+item.rejected+' rejected · '+item.pending+' pending</div></div>';
+  }).join('');
+}
+function temporalHtml(items){
+  if(!items||!items.length) return '<div style="color:var(--text-faint);font-size:12px;">No corpus runs yet</div>';
+  return '<table style="width:100%;border-collapse:collapse;font-size:12px;">'
+    +'<tr><th style="padding:4px 6px;text-align:left;color:var(--text-faint);font-size:12px;">Run</th>'
+    +'<th style="padding:4px 6px;text-align:right;color:var(--text-faint);font-size:12px;">Signals</th>'
+    +'<th style="padding:4px 6px;text-align:right;color:var(--text-faint);font-size:12px;">Val. rate</th></tr>'
+    +items.map(function(r){
+      var rate=r.validation_rate;
+      var c=rate>=0.7?'#34d399':rate>=0.4?'#f59e0b':'#ef4444';
+      return '<tr style="border-top:1px solid var(--border);">'
+        +'<td style="padding:4px 6px;">'+esc(r.label||'')+'</td>'
+        +'<td style="padding:4px 6px;text-align:right;">'+r.total+'</td>'
+        +'<td style="padding:4px 6px;text-align:right;font-weight:600;color:'+c+';">'+pct(rate)+'</td></tr>';
+    }).join('')+'</table>';
+}
+function recsHtml(recs){
+  var sevColors={high:'#ef4444',medium:'#f59e0b',low:'#34d399',info:'#4f8cff'};
+  return recs.map(function(r){
+    var c=sevColors[r.severity]||'#8b90a0';
+    return '<div style="border-left:3px solid '+c+';padding:8px 12px;margin-bottom:8px;background:var(--surface-2,#1e222d);border-radius:0 6px 6px 0;">'
+      +'<div style="font-size:12px;font-weight:700;color:'+c+';text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">'+esc(r.severity)+' · '+esc(r.category)+'</div>'
+      +'<div style="font-size:12px;color:var(--text);margin-bottom:4px;">'+esc(r.message)+'</div>'
+      +'<div style="font-size:12px;color:var(--text-muted,#8b90a0);">→ '+esc(r.action)+'</div></div>';
+  }).join('');
+}
+
+document.addEventListener('DOMContentLoaded', function(){ window.loadSignalQuality(); });
+
+window.loadEufCal=function(){
+  document.getElementById('euf-cal-loading').style.display='block';
+  document.getElementById('euf-cal-content').style.display='none';
+  document.getElementById('euf-cal-error').style.display='none';
+  fetch(B+'euf-calibration').then(r=>r.json()).then(function(d){
+    if(!d.ok){sec('euf-cal',d.error||'Error','');return;}
+    const cu=d.current_thresholds.usability,cf=d.current_thresholds.feasibility;
+    const ou=d.optimal_thresholds.usability,of_=d.optimal_thresholds.feasibility;
+    const imp=d.improvement;
+    let h='<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:0;background:var(--surface-2,#1e222d);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:12px;">';
+    [[_t('Current U'),cu,.4,.6],[_t('Current F'),cf,.4,.6],[_t('Optimal U'),ou,.4,.6],[_t('Optimal F'),of_,.4,.6],
+     ['F1 gain',imp==null?'—':(imp>=0?'+':'')+pct(imp),imp>0?'#34d399':imp<0?'#ef4444':'var(--text-faint)']].forEach(function([l,v,lo,hi]){
+      const c=typeof lo==='number'?col(v,lo,hi):lo;
+      h+='<div style="padding:10px 14px;border-right:1px solid var(--border);"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-faint);margin-bottom:3px;">'+esc(l)+'</div>'
+        +'<div style="font-size:1.1rem;font-weight:700;color:'+c+';">'+esc(String(v))+'</div></div>';
+    });
+    h+='</div><div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">n='+d.total_options+' options · '+d.selected_options+' selected</div>';
+    (d.recommendations||[]).forEach(function(r){h+='<div style="padding:8px 12px;margin-bottom:6px;background:var(--surface-2,#1e222d);border-left:3px solid #4f8cff;border-radius:0 6px 6px 0;font-size:12px;">'+esc(r)+'</div>';});
+    sec('euf-cal','',h);
+  }).catch(function(e){sec('euf-cal','Error: '+e.message,'');});
+};
+
+window.loadGolden=function(){
+  document.getElementById('golden-loading').style.display='block';
+  document.getElementById('golden-content').style.display='none';
+  document.getElementById('golden-error').style.display='none';
+  fetch(B+'golden-signals').then(r=>r.json()).then(function(d){
+    if(!d.ok){sec('golden',d.error||'Error','');return;}
+    const s=d.summary;
+    let h='<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:0;background:var(--surface-2,#1e222d);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:12px;">';
+    [['Total',s.total,'var(--text)'],['Correct',s.correct,'#34d399'],['False+',s.false_positive,'#ef4444'],
+     ['Misclassified',s.misclassified,'#f59e0b'],['Precision',pct(s.precision),'#4f8cff']].forEach(function([l,v,c]){
+      h+='<div style="padding:10px 14px;border-right:1px solid var(--border);"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-faint);margin-bottom:3px;">'+esc(l)+'</div>'
+        +'<div style="font-size:1.1rem;font-weight:700;color:'+c+';">'+esc(String(v))+'</div></div>';
+    });
+    h+='</div>';
+    if(s.total===0) h+='<div style="font-size:12px;color:var(--text-faint);padding:8px 0;">No golden signals yet. Open a validated signal and annotate it via the API: POST /api/v1/projects/'+PID+'/golden-signals</div>';
+    sec('golden','',h);
+  }).catch(function(e){sec('golden','Error: '+e.message,'');});
+};
+
+window.loadRagQuality=function(){
+  document.getElementById('rag-loading').style.display='block';
+  document.getElementById('rag-content').style.display='none';
+  document.getElementById('rag-error').style.display='none';
+  fetch(B+'rag-quality?k=15').then(r=>r.json()).then(function(d){
+    if(!d.ok){sec('rag',d.error||'Error','');return;}
+    let h='<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0;background:var(--surface-2,#1e222d);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:12px;">';
+    [['Queries',d.queries_run,'var(--text)',''],['Precision@'+d.k,pct(d.precision_at_k),col(d.precision_at_k,.4,.7),''],
+     ['Recall@'+d.k,pct(d.recall_at_k),col(d.recall_at_k,.6,.9),''],['MRR',d.mrr!=null?d.mrr.toFixed(3):'—',col(d.mrr,.4,.7),'']].forEach(function([l,v,c]){
+      h+='<div style="padding:10px 14px;border-right:1px solid var(--border);"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-faint);margin-bottom:3px;">'+esc(l)+'</div>'
+        +'<div style="font-size:1.1rem;font-weight:700;color:'+c+';">'+esc(String(v))+'</div></div>';
+    });
+    h+='</div>';
+    (d.alerts||[]).forEach(function(a){h+='<div style="padding:8px 12px;margin-bottom:6px;background:rgba(245,158,11,.08);border-left:3px solid #f59e0b;border-radius:0 6px 6px 0;font-size:12px;">⚡ '+esc(a)+'</div>';});
+    sec('rag','',h);
+  }).catch(function(e){sec('rag','Error: '+e.message,'');});
+};
+
+window.loadBackend=function(){
+  document.getElementById('backend-loading').style.display='block';
+  document.getElementById('backend-content').style.display='none';
+  document.getElementById('backend-error').style.display='none';
+  fetch(B+'backend-equivalence').then(r=>r.json()).then(function(d){
+    if(!d.ok){sec('backend',d.error||'Error','');return;}
+    const vc={'equivalent':'#34d399','partial':'#f59e0b','divergent':'#ef4444','insufficient_data':'var(--text-faint)'};
+    const bc=d.counts||{};
+    let h='<div style="padding:12px 16px;background:var(--surface-2,#1e222d);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;display:flex;gap:14px;align-items:center;">'
+      +'<div><div style="font-size:12px;font-weight:700;text-transform:uppercase;color:var(--text-faint);">Verdict</div>'
+      +'<div style="font-size:1.1rem;font-weight:700;color:'+(vc[d.verdict]||'var(--text)')+';">'+esc(d.verdict||'—')+'</div></div>'
+      +'<div style="flex:1;display:flex;gap:10px;flex-wrap:wrap;">';
+    [['Anthropic',bc.anthropic||0],['Ollama',bc.ollama||0],
+     [_t('DC agree.'),pct(d.dc_agreement)],[_t('Dir. agree.'),pct(d.direction_agreement)]].forEach(function([l,v]){
+      h+='<div><div style="font-size:12px;color:var(--text-faint);">'+esc(l)+'</div><div style="font-size:12px;font-weight:600;">'+esc(String(v))+'</div></div>';
+    });
+    h+='</div></div>';
+    (d.recommendations||[]).forEach(function(r){h+='<div style="padding:8px 12px;margin-bottom:6px;background:var(--surface-2,#1e222d);border-left:3px solid #4f8cff;border-radius:0 6px 6px 0;font-size:12px;">'+esc(r)+'</div>';});
+    sec('backend','',h);
+  }).catch(function(e){sec('backend','Error: '+e.message,'');});
+};
+
+window.loadShadow=function(){
+  document.getElementById('shadow-loading').style.display='block';
+  document.getElementById('shadow-content').style.display='none';
+  document.getElementById('shadow-error').style.display='none';
+  fetch(B+'shadow-prompt-log?limit=20').then(r=>r.json()).then(function(d){
+    if(!d.ok){sec('shadow',d.error||'Error','');return;}
+    const s=d.summary;
+    let h='';
+    if(s.total_comparisons===0){
+      h='<div style="font-size:12px;color:var(--text-faint);padding:8px 0;">No A/B comparisons yet. Set NODE_DETECTION_SYSTEM_PROMPT_B in core/pipeline/signal_service.py and enable via AppSettings llm.shadow_prompt_enabled=true.</div>';
+    } else {
+      h='<div style="display:flex;gap:10px;margin-bottom:12px;">';
+      [['Comparisons',String(s.total_comparisons)],
+       [_t('Avg DC overlap'),pct(s.avg_dc_overlap_pct)],
+       [_t('Avg signal delta'),(s.avg_signal_delta!=null?(s.avg_signal_delta>=0?'+':'')+s.avg_signal_delta.toFixed(1):'—')]].forEach(function([l,v]){
+        h+='<div style="background:var(--surface-2,#1e222d);border:1px solid var(--border);border-radius:8px;padding:8px 12px;">'
+          +'<div style="font-size:12px;color:var(--text-faint);">'+esc(l)+'</div><div style="font-size:1.1rem;font-weight:700;">'+esc(v)+'</div></div>';
+      });
+      h+='</div>';
+    }
+    sec('shadow','',h);
+  }).catch(function(e){sec('shadow','Error: '+e.message,'');});
+};
+
+window.loadLongitudinal=function(){
+  document.getElementById('long-loading').style.display='block';
+  document.getElementById('long-content').style.display='none';
+  document.getElementById('long-error').style.display='none';
+  Promise.all([
+    fetch(B+'longitudinal-metrics').then(r=>r.json()),
+    fetch(B+'settings-log?limit=10').then(r=>r.json()).catch(()=>({ok:false,entries:[]})),
+  ]).then(function([d, sl]){
+    if(!d.ok){
+      document.getElementById('long-loading').style.display='none';
+      const e=document.getElementById('long-error');
+      e.textContent=d.error||'Error';e.style.display='block';return;
+    }
+
+    // KPI ribbon
+    let h='<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:0;background:var(--surface-2,#1e222d);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:12px;">';
+    const cr=d.case_closure_rate;
+    const nof=d.no_option_frequency;
+    const rr=d.re_evaluation_rate;
+    const del_=d.avg_validation_delay_days;
+    [
+      [_t('Cases total'),d.total_cases,'var(--text)'],
+      [_t('Closure rate'),pct(cr),col(cr,.5,.75)],
+      [_t('Avg delay'),del_!=null?del_+'d':'—',del_!=null?col(1-del_/60,.4,.7):'var(--text-faint)'],
+      [_t('No-option freq'),pct(nof),nof!=null?col(1-nof,.6,.85):'var(--text-faint)'],
+      [_t('Re-eval rate'),rr!=null?rr.toFixed(2):'—',rr!=null?col(1-Math.min(rr,1),.5,.8):'var(--text-faint)'],
+    ].forEach(function([l,v,c]){
+      h+='<div style="padding:10px 14px;border-right:1px solid var(--border);">'
+        +'<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-faint);margin-bottom:3px;">'+esc(l)+'</div>'
+        +'<div style="font-size:1.1rem;font-weight:700;color:'+c+';">'+esc(String(v))+'</div></div>';
+    });
+    h+='</div>';
+
+    // Monthly trend sparkline (bar chart)
+    if(d.monthly_trend && d.monthly_trend.length){
+      h+='<div style="margin-bottom:12px;">'
+        +'<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-faint);margin-bottom:6px;">Monthly trend</div>'
+        +'<div style="display:flex;gap:4px;align-items:flex-end;height:48px;">';
+      const maxCases=Math.max(...d.monthly_trend.map(m=>Math.max(m.cases_opened,m.cases_closed,1)));
+      d.monthly_trend.forEach(function(m){
+        const h2=Math.max(4,Math.round(m.cases_closed/maxCases*44));
+        const h3=Math.max(2,Math.round(m.cases_opened/maxCases*44));
+        h+='<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;">'
+          +'<div style="display:flex;gap:2px;align-items:flex-end;">'
+          +'<div style="width:8px;height:'+h3+'px;background:#4f8cff55;border-radius:2px 2px 0 0;" title="Opened: '+m.cases_opened+'"></div>'
+          +'<div style="width:8px;height:'+h2+'px;background:#34d399;border-radius:2px 2px 0 0;" title="Closed: '+m.cases_closed+'"></div>'
+          +'</div>'
+          +'<div style="font-size:12px;color:var(--text-faint);transform:rotate(-45deg);margin-top:2px;">'+esc(m.month.slice(5))+'</div>'
+          +'</div>';
+      });
+      h+='</div>'
+        +'<div style="font-size:12px;color:var(--text-faint);margin-top:4px;">'
+        +'<span style="display:inline-block;width:8px;height:8px;background:#4f8cff55;border-radius:2px;margin-right:3px;"></span>Opened '
+        +'<span style="display:inline-block;width:8px;height:8px;background:#34d399;border-radius:2px;margin-left:8px;margin-right:3px;"></span>Closed'
+        +'</div></div>';
+    }
+
+    // Threshold history
+    const thr = (sl && sl.ok && sl.entries && sl.entries.length) ? sl.entries : null;
+    if(thr){
+      h+='<div style="margin-top:4px;">'
+        +'<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-faint);margin-bottom:6px;">Threshold change history</div>'
+        +'<table style="width:100%;border-collapse:collapse;font-size:12px;">'
+        +'<tr><th style="padding:4px 8px;text-align:left;color:var(--text-faint);border-bottom:1px solid var(--border);">Key</th>'
+        +'<th style="padding:4px 8px;color:var(--text-faint);border-bottom:1px solid var(--border);">Old</th>'
+        +'<th style="padding:4px 8px;color:var(--text-faint);border-bottom:1px solid var(--border);">New</th>'
+        +'<th style="padding:4px 8px;color:var(--text-faint);border-bottom:1px solid var(--border);">By</th>'
+        +'<th style="padding:4px 8px;color:var(--text-faint);border-bottom:1px solid var(--border);">Date</th></tr>';
+      thr.slice(0,8).forEach(function(e){
+        const date=(e.changed_at||'').slice(0,10);
+        h+='<tr style="border-top:1px solid var(--border);">'
+          +'<td style="padding:4px 8px;font-size:12px;color:var(--text-faint);">'+esc((e.key||'').replace('dom_dl.',''))+'</td>'
+          +'<td style="padding:4px 8px;color:#ef4444;">'+esc(e.old_value||'—')+'</td>'
+          +'<td style="padding:4px 8px;color:#34d399;">'+esc(e.new_value||'—')+'</td>'
+          +'<td style="padding:4px 8px;color:var(--text-muted);">'+esc(e.changed_by||'system')+'</td>'
+          +'<td style="padding:4px 8px;color:var(--text-faint);">'+esc(date)+'</td></tr>';
+      });
+      h+='</table></div>';
+    } else {
+      h+='<div style="font-size:12px;color:var(--text-faint);margin-top:8px;">No threshold changes recorded yet. Changes to dom_dl.* AppSettings will appear here.</div>';
+    }
+
+    document.getElementById('long-loading').style.display='none';
+    document.getElementById('long-content').innerHTML=h;
+    document.getElementById('long-content').style.display='block';
+  }).catch(function(e){
+    document.getElementById('long-loading').style.display='none';
+    const errEl=document.getElementById('long-error');
+    errEl.textContent='Error: '+e.message; errEl.style.display='block';
+  });
+};
+
+document.addEventListener('DOMContentLoaded',function(){
+  // The LLM quality sections are rendered only once the project has decision cases.
+  if(!document.getElementById('euf-cal-section')) return;
+  loadEufCal(); loadGolden(); loadRagQuality(); loadBackend(); loadShadow();
+  loadLongitudinal();
+});
+})();
+</script>
+{% endblock %}

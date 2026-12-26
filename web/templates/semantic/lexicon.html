@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "analyst/_macros.html" import styles %}
+{% block title %}{{ _("Unrecognised terms") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}?overview=1">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/vocabulary-work">{{ _("My vocabulary work") }}</a> / <strong>{{ _("Unrecognised terms") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+<div class="page-header"><div>
+  <h1>{{ _("Unrecognised terms") }}</h1>
+  <p class="aj-muted" style="margin:0.2rem 0 0;">{{ _("Acronyms and names that recur in the project's documents but are not in the glossary, the most widespread first. Each passage that uses one is read without glossary grounding: promote the ones that matter to a draft term, then define it.") }}</p>
+</div></div>
+{% if notice %}<div class="alert alert-success" role="status">{{ notice }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+{% if terms %}
+<table class="data-table" style="font-size:0.8rem;"><thead><tr><th>{{ _("Term") }}</th><th>{{ _("Kind") }}</th><th>{{ _("Documents") }}</th><th>{{ _("Occurrences") }}</th><th>{{ _("Example") }}</th><th></th></tr></thead><tbody>
+{% for t in terms %}<tr><td><strong>{{ t.term }}</strong></td><td>{{ _("acronym") if t.kind == 'acronym' else _("name") }}</td><td>{{ t.docs }}</td><td>{{ t.freq }}</td><td class="aj-muted">… {{ t.example }} …</td>
+  <td>{% if can_align %}<form method="POST" action="/projects/{{ project.id }}/lexicon/promote"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="term" value="{{ t.term }}"><input type="hidden" name="kind" value="{{ t.kind }}">
+    <button class="btn btn-primary btn-sm" type="submit">{{ _("Promote") }}</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p class="aj-muted">{{ _("No recurring term outside the glossary was found in the project's documents.") }}</p>{% endif %}
+{% endblock %}

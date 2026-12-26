@@ -1,0 +1,286 @@
+#!/usr/bin/env python
+"""
+STRADA pre-commit hook — security checks before each commit.
+
+Install:
+    cp scripts/pre-commit .git/hooks/pre-commit
+    chmod +x .git/hooks/pre-commit
+
+Checks:
+  1. XSS — innerHTML interpolation without escHtml()
+  2. json.loads — bare usage without safe_json_field()
+  3. Silent exceptions — except/pass without logging
+  4. Jinja2 block tags inside <script> — {% if/for/while %} crash the JS parser
+  5. LLM backend bypass — ANTHROPIC_MODEL used without _get_backend_config()
+     (confidentiality: documents must never reach external API when Ollama configured)
+
+Exits 0 (allow commit) or 1 (block commit).
+"""
+
+import re
+import sys
+import os
+import subprocess
+
+# ── Utility ──────────────────────────────────────────────────────────────────
+
+def get_staged_files():
+    """Return list of staged files (added/modified)."""
+    result = subprocess.run(
+        ['git', 'diff', '--cached', '--name-only', '--diff-filter=ACM'],
+        capture_output=True, text=True
+    )
+    return result.stdout.strip().splitlines()
+
+def read_file(path):
+    # Explicit UTF-8: on Windows the default encoding is cp1252, which fails on any non-ASCII byte;
+    # the error was swallowed here and the file silently skipped by checks 1-4.
+    try:
+        with open(path, encoding='utf-8', errors='replace') as fh:
+            src = fh.read()
+        return src, src.splitlines(keepends=True)
+    except OSError:
+        return '', []
+
+BOLD   = '\033[1m'
+RED    = '\033[91m'
+YELLOW = '\033[93m'
+GREEN  = '\033[92m'
+RESET  = '\033[0m'
+
+# ── Check 1: XSS innerHTML ────────────────────────────────────────────────────
+
+SAFE_INNERHTML = re.compile(
+    r'escHtml\('
+    r'|\$\{\d+\}'
+    r'|\$\{[\w.]+\.id\}'
+    r'|\$\{[\w.]+\.length\}'
+    r'|\$\{parseInt\('
+    r'|\$\{Math\.'
+    r'|\$\{[a-z_]+Id\}'
+    r'|\$\{[a-z_]+Count\}'
+    r'|\$\{run_id\}|\$\{sig_id\}|\$\{prop_id\}|\$\{pid\}|\$\{i\}'
+    r'|\$\{n\s*\+\s*1\}'
+    r'|textDiv\.innerHTML\s*=\s*html'
+    r'|\$\{ok\}|\$\{dupes\}|\$\{errors\}'
+    r'|\$\{dupes\s*!==|\$\{errors\s*!=='
+    r'|\$\{doc\.signals\}'
+    r'|data\.stats\.(terms|documents|relations)'
+    r'|data\.nodes\.length|data\.links\.length'
+    r'|\$\{labelMap\['
+    r'|onclick=.del\w+\(\$\{id\}\)'
+)
+
+def check_xss(staged):
+    issues = []
+    for path in staged:
+        if not path.endswith('.html'):
+            continue
+        _, lines = read_file(path)
+        for i, line in enumerate(lines):
+            if '.innerHTML' in line and '${' in line:
+                if not SAFE_INNERHTML.search(line):
+                    issues.append(f'  {path}:{i+1}: {line.strip()[:100]}')
+    return issues
+
+# ── Check 2: json.loads guard ─────────────────────────────────────────────────
+
+EXEMPT_JSON = {
+    'core/ai_json.py', 'packages/core/utils/helpers.py',
+    'api/main.py', 'api/routes/auth.py', 'run.py',
+    # Strict parsing on purpose: malformed input must fail, never fall back to a default
+    # (agreed by Pascal, 13 Dec 2026).
+    'packages/core/auth/jwt_service.py',                       # auth token payload
+    'packages/core/services/backup_service.py',                # backup restore
+    'packages/documents/services/reparse_restore_service.py',  # re-parse archive restore
+    'core/pipeline/_anthropic.py',                             # raw LLM server response
+    'packages/ticket_ingestion/services/connectors.py',        # Jira / Azure DevOps HTTP responses
+}
+
+def check_json_loads(staged):
+    issues = []
+    for path in staged:
+        if not path.endswith('.py') or 'test_' in path or 'migration' in path:
+            continue
+        # Normalise path
+        relpath = path.lstrip('./')
+        if relpath in EXEMPT_JSON:
+            continue
+        src, _ = read_file(path)
+        if re.search(r'(?<!\w)(?:json|_json)\.loads\(', src):
+            if 'safe_json_field' not in src:
+                issues.append(f'  {path} — bare json.loads without safe_json_field import')
+    return issues
+
+# ── Check 3: Silent exceptions ────────────────────────────────────────────────
+
+def check_silent_exceptions(staged):
+    issues = []
+    for path in staged:
+        if not path.endswith('.py') or 'test_' in path or 'migration' in path:
+            continue
+        _, lines = read_file(path)
+        for i, line in enumerate(lines):
+            if re.match(r'\s+except Exception:\s*$', line):
+                if i + 1 < len(lines) and lines[i + 1].strip() == 'pass':
+                    issues.append(f'  {path}:{i+1}: except Exception: pass')
+    return issues
+
+# ── Check 4: Jinja2 block tags inside <script> ───────────────────────────────
+# {% if %}, {% for %}, {% while %}, {% endif %}, {% endfor %} inside a <script>
+# block cause a JS SyntaxError at parse time, breaking the entire script block.
+#
+# Rule: ALL dynamic data inside <script> must use {{ var | tojson }} expressions.
+# Jinja2 BLOCK tags ({% %}) are never allowed inside <script> blocks.
+# Exception: {% set %} and {% with %} are allowed (they produce no JS output).
+
+_JINJA_BLOCK_IN_SCRIPT = re.compile(
+    r'\{%-?\s*(?:if|elif|else|endif|for|endfor|while|endwhile|block|endblock|macro|endmacro|call|endcall|include|import|from)\b'
+)
+_JINJA_EXEMPT_IN_SCRIPT = re.compile(
+    r'\{%-?\s*(?:set|with|endwith|comment|endcomment|-?\s*#)\b'
+)
+
+def check_jinja_in_script(staged):
+    issues = []
+    for path in staged:
+        if not path.endswith('.html'):
+            continue
+        _, lines = read_file(path)
+        in_script = False
+        for i, line in enumerate(lines):
+            stripped = line.strip()
+            if '<script' in stripped and 'src=' not in stripped:
+                in_script = True
+            if '</script>' in stripped:
+                in_script = False
+            if in_script and _JINJA_BLOCK_IN_SCRIPT.search(stripped):
+                if not _JINJA_EXEMPT_IN_SCRIPT.search(stripped):
+                    issues.append(f'  {path}:{i+1}: {stripped[:100]}')
+    return issues
+
+# ── Main ──────────────────────────────────────────────────────────────────────
+
+def check_backend_bypass(staged: list[str]) -> list[str]:
+    """
+    Check #5 — LLM backend bypass (confidentiality risk).
+
+    Flags any Python file in core/pipeline/ or api/routes/ that:
+    - Calls _anthropic_post_with_retry() without being inside a backend branch
+    - Uses ANTHROPIC_MODEL in a payload without checking _get_backend_config()
+
+    Heuristic: flag files that import/use ANTHROPIC_MODEL in a new LLM call
+    context but do NOT reference _get_backend_config or BACKEND_OLLAMA nearby.
+    """
+    issues = []
+    pipeline_paths = ('core/pipeline/', 'api/routes/', 'packages/')
+
+    for path in staged:
+        if not path.endswith('.py'):
+            continue
+        if not any(p in path for p in pipeline_paths):
+            continue
+        try:
+            src, _ = read_file(path)
+        except OSError:
+            continue
+
+        # Skip files that correctly implement backend routing
+        if '_get_backend_config' in src and 'BACKEND_OLLAMA' in src:
+            continue
+
+        # Flag if file makes direct Anthropic calls with hardcoded model
+        # without any backend routing
+        has_direct_call = (
+            '_anthropic_post_with_retry' in src or
+            '_anthropic_post' in src
+        )
+        uses_anthropic_model = 'ANTHROPIC_MODEL' in src
+        has_routing = '_get_backend_config' in src
+
+        if (has_direct_call or uses_anthropic_model) and not has_routing:
+            issues.append(
+                f'  {path} — LLM call without backend routing '
+                f'(ANTHROPIC_MODEL/post_with_retry used without _get_backend_config)'
+            )
+
+    return issues
+
+
+def main():
+    staged = get_staged_files()
+    if not staged:
+        sys.exit(0)
+
+    all_clean = True
+
+    # Check 1 — XSS
+    xss = check_xss(staged)
+    if xss:
+        print(f'\n{BOLD}{RED}❌ XSS RISK — innerHTML without escHtml() ({len(xss)} occurrence(s)){RESET}')
+        for issue in xss:
+            print(issue)
+        print(f'  {YELLOW}Fix: escHtml(${{variable}}) around all string interpolations{RESET}')
+        all_clean = False
+    else:
+        print(f'{GREEN}✅ XSS check passed{RESET}')
+
+    # Check 2 — json.loads
+    jl = check_json_loads(staged)
+    if jl:
+        print(f'\n{BOLD}{YELLOW}⚠️  json.loads without safe_json_field ({len(jl)} file(s)){RESET}')
+        for issue in jl:
+            print(issue)
+        print(f'  {YELLOW}Fix: from core.ai_json import safe_json_field{RESET}')
+        all_clean = False
+    else:
+        print(f'{GREEN}✅ json.loads check passed{RESET}')
+
+    # Check 3 — Silent exceptions
+    se = check_silent_exceptions(staged)
+    if se:
+        print(f'\n{BOLD}{YELLOW}⚠️  Silent exceptions — except/pass ({len(se)} occurrence(s)){RESET}')
+        for issue in se[:10]:
+            print(issue)
+        print(f'  {YELLOW}Fix: replace pass with logger.debug("...: %s", e){RESET}')
+        all_clean = False
+    else:
+        print(f'{GREEN}✅ Silent exception check passed{RESET}')
+
+    # Check 4 — Jinja2 block tags inside <script>
+    ji = check_jinja_in_script(staged)
+    if ji:
+        print(f'\n{BOLD}{RED}❌ JINJA2 IN SCRIPT — {{% if/for %}} inside <script> crashes JS parser ({len(ji)} occurrence(s)){RESET}')
+        for issue in ji[:10]:
+            print(issue)
+        print(f'  {YELLOW}Fix: use {{{{ var | tojson }}}} expressions only inside <script>.{RESET}')
+        print(f'  {YELLOW}Pre-serialize complex data in the route and pass as a context variable.{RESET}')
+        all_clean = False
+    else:
+        print(f'{GREEN}✅ Jinja2-in-script check passed{RESET}')
+
+    # Check 5 — LLM backend bypass (confidentiality risk)
+    # Every LLM call in pipeline/routes MUST route via _get_backend_config().
+    # Hardcoding ANTHROPIC_MODEL or calling _anthropic_post_with_retry directly
+    # outside the Anthropic branch sends confidential documents to an external API
+    # even when the admin has configured a local Ollama backend.
+    bc = check_backend_bypass(staged)
+    if bc:
+        print(f'\n{BOLD}{RED}❌ LLM BACKEND BYPASS — CONFIDENTIALITY RISK ({len(bc)} occurrence(s)){RESET}')
+        for issue in bc[:10]:
+            print(issue)
+        print(f'  {YELLOW}Fix: read _get_backend_config() and branch on BACKEND_OLLAMA.{RESET}')
+        print(f'  {YELLOW}Never hardcode ANTHROPIC_MODEL in a new LLM call.{RESET}')
+        all_clean = False
+    else:
+        print(f'{GREEN}✅ LLM backend check passed{RESET}')
+
+    if not all_clean:
+        print(f'\n{BOLD}{RED}Commit blocked. Fix the issues above and try again.{RESET}')
+        print(f'To bypass (use sparingly): git commit --no-verify\n')
+        sys.exit(1)
+
+    sys.exit(0)
+
+if __name__ == '__main__':
+    main()

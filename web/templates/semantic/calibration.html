@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "analyst/_macros.html" import styles %}
+{% block title %}{{ _("Calibration") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}?overview=1">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/vocabulary-work">{{ _("My vocabulary work") }}</a> / <strong>{{ _("Calibration") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{% set names = {'threshold_alert': _('Alert threshold'), 'threshold_suggest': _('Suggestion threshold')} %}
+<div class="page-header"><div>
+  <h1>{{ _("Calibration of signal detection") }}</h1>
+  <p class="aj-muted" style="margin:0.2rem 0 0;">{{ _("A signal whose readiness score reaches the alert threshold is put forward for a decision case; from the suggestion threshold it is suggested. A threshold changes only on measured evidence, with a written reason, and every change is journalled.") }}</p>
+</div></div>
+{% if notice %}<div class="alert alert-success" role="status">{{ notice }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+
+<section class="aj-section"><h2>{{ _("What the figures rest on") }}</h2>
+  <p style="margin:0;">{{ _("%(d)s arbitrations logged with a validation or a rejection, of which %(r)s rejections.", d=sample.decided, r=sample.rejected) }}
+  {% if sample.enough %}<strong>{{ _("Precision: %(p)s %%.", p=sample.precision) }}</strong>
+  {% else %}<span class="aj-down">{{ _("Not enough evidence to measure precision: at least %(d)s arbitrations and %(r)s rejections are needed.", d=MIN_DECIDED, r=MIN_REJECTED) }}</span>{% endif %}</p>
+</section>
+
+{% if report.buckets %}
+<section class="aj-section"><h2>{{ _("Precision by score bucket") }}</h2>
+  <table class="data-table" style="font-size:0.8rem;"><thead><tr><th>{{ _("Bucket") }}</th><th>{{ _("Validated") }}</th><th>{{ _("Rejected") }}</th><th>{{ _("Deferred") }}</th><th>{{ _("Precision") }}</th></tr></thead><tbody>
+  {% for k, b in report.buckets | dictsort %}<tr><td>{{ k }}</td><td>{{ b.validated }}</td><td>{{ b.rejected }}</td><td>{{ b.deferred }}</td><td>{{ ((b.precision * 100) | round | int) ~ ' %' if b.precision is not none else _('too few') }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endif %}
+
+<section class="aj-section"><h2>{{ _("Thresholds") }}</h2>
+  <p class="aj-muted" style="margin-top:0;">{{ _("These thresholds apply to every project of this STRADA installation.") }}</p>
+  {% for key, value in thresholds | dictsort %}
+  <form method="POST" action="/projects/{{ project.id }}/calibration/thresholds" style="display:flex; gap:0.5rem; align-items:end; flex-wrap:wrap; margin-bottom:0.6rem;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="key" value="{{ key }}">
+    <label style="min-width:10rem;"><strong>{{ names[key] }}</strong><br><input class="form-control" type="number" min="0" max="100" name="value" value="{{ value }}" {{ 'disabled' if not can_align }}></label>
+    <label style="flex:1; min-width:16rem;">{{ _("Why, from the figures above") }}<br><input class="form-control" type="text" name="reason" required minlength="15" {{ 'disabled' if not can_align }}></label>
+    {% if can_align %}<button class="btn btn-primary btn-sm" type="submit" {{ 'disabled' if not sample.enough }}>{{ _("Change") }}</button>{% endif %}
+  </form>
+  {% endfor %}
+</section>
+
+<section class="aj-section"><h2>{{ _("Journal of the changes") }}</h2>
+{% if history %}<ul class="aj-list">{% for a in history %}<li>{{ a.timestamp.strftime('%Y-%m-%d') if a.timestamp is defined and a.timestamp else '' }} · {{ a.description }}</li>{% endfor %}</ul>
+{% else %}<p class="aj-muted">{{ _("No threshold has been changed yet.") }}</p>{% endif %}
+</section>
+{% endblock %}

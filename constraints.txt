@@ -1,0 +1,42 @@
+# Versions STRADA was tested with on 15 November 2026 (Python 3.13, full suite green).
+# Reproducible install:  pip install -r requirements.txt -c constraints.txt
+
+fastapi==0.162.0
+uvicorn==0.54.0
+python-multipart==0.0.32
+sqlalchemy==2.1.6
+psycopg2-binary==2.9.13
+psycopg==3.3.9
+psycopg-binary==3.3.9
+pgvector==0.5.1
+jinja2==3.1.6
+httpx==0.28.1
+pandas==3.0.5
+openpyxl==3.1.5
+networkx==3.7; python_version >= "3.12"
+networkx==3.6.1; python_version < "3.12"   # 3.7 needs Python 3.12
+PyMuPDF==2.0
+python-docx==1.2.0
+python-pptx==1.0.2
+beautifulsoup4==4.15.0
+rdflib==7.6.0
+argon2-cffi==25.1.0
+babel==2.18.0
+reportlab==5.0.1
+chromadb==1.5.9
+extract-msg==0.58.2
+
+# Latest release on the package index on 15 November 2026. It installs but the suite does not exercise it
+# (the embedding model is optional and STRADA falls back to TF-IDF without it).
+sentence-transformers==6.3.0
+
+# Named-entity recognition (optional at run time; see scripts/download_ner_models.py)
+gliner==0.2.30
+spacy==3.8.18
+protobuf==7.36.2                 # see requirements.txt (GLiNER tokenizer); opentelemetry-proto<7 pin is over-cautious
+cryptography==50.0.1
+defusedxml==0.7.1
+PyYAML==6.0.4
+python-dateutil==4.0.0
+requests==2.34.2
+scikit-learn==1.9.1

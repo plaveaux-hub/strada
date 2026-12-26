@@ -1,0 +1,81 @@
+{# The analyst's inbox (R1 / R5): one queue across runs, keyboard triage. Expects `inbox`, `project`, `is_writer`. #}
+<style>
+.ib-row { display:grid; grid-template-columns:1fr auto; gap:0.6rem; padding:0.55rem 0.9rem; border-bottom:1px solid var(--border); font-size:0.82rem; outline:none; }
+.ib-row.ib-current { background:rgba(91,79,211,0.07); box-shadow:inset 3px 0 0 var(--strada-accent, #5B4FD3); }
+.ib-row.ib-done { opacity:0.45; }
+.ib-row.ib-busy { opacity:0.7; }
+.ib-meta { font-size:0.75rem; color:var(--text-muted); margin-bottom:0.15rem; }
+.ib-acts { display:flex; gap:0.3rem; align-items:start; }
+.ib-acts .btn { padding:0.15rem 0.45rem; font-size:0.75rem; }
+.ib-reason { width:9rem; font-size:0.75rem; padding:0.15rem 0.3rem; }
+.ib-keys { font-size:0.75rem; color:var(--text-muted); }
+.ib-keys kbd { border:1px solid var(--border); border-radius:3px; padding:0 0.25rem; font-family:inherit; }
+.ib-item { display:block; padding:0.5rem 0.9rem; border-bottom:1px solid var(--border); font-size:0.82rem; color:var(--text); text-decoration:none; }
+.ib-item:hover { background:var(--surface-2); }
+.ib-align { display:flex; flex-wrap:wrap; gap:0.4rem; padding:0.45rem 0.9rem; border-bottom:1px solid var(--border); font-size:0.75rem; }
+.ib-align a { text-decoration:none; border-radius:4px; padding:0.1rem 0.45rem; border:1px solid var(--border); color:var(--text); }
+.ib-align .al-to_align { border-color:rgba(232,160,40,.5); background:rgba(232,160,40,.10); }
+.ib-align .al-aligned { border-color:rgba(15,155,126,.4); }
+.ib-tag-align { color:#A86A00; }
+</style>
+<div class="ws-card" data-inbox-root data-base="/projects/{{ project.id }}" style="border-color:rgba(91,79,211,.35);">
+  <div class="ws-card-head">
+    <span class="ws-card-title">{{ _("What waits for you") }} · <span data-ib-count>{{ inbox.signals | length }}</span> {{ _("signals to arbitrate") }}</span>
+    {% if inbox.signals and is_writer %}<span class="ib-keys"><kbd>J</kbd>/<kbd>K</kbd> {{ _("move") }} · <kbd>V</kbd> {{ _("validate") }} · <kbd>R</kbd> {{ _("reject") }} · <kbd>D</kbd> {{ _("defer") }} · <kbd>O</kbd> {{ _("open") }}</span>{% endif %}
+  </div>
+  {% if inbox.scopes %}
+  <div class="ib-align" aria-label="{{ _('Which signals') }}">
+    {% for key, label in [('mine', _('Mine and to assign')), ('to_assign', _('On a DC nobody holds')), ('all', _('All'))] %}
+    <a class="{{ 'al-aligned' if inbox.scope == key }}" href="?scope={{ key }}">{{ label }} · {{ inbox.scopes[key] if key != 'mine' else inbox.scopes.mine + inbox.scopes.to_assign }}</a>
+    {% endfor %}
+    {% if inbox.stale %}<span style="color:var(--danger);">⏱ {{ ngettext("%(num)s signal waits for more than 7 days", "%(num)s signals wait for more than 7 days", inbox.stale) }}</span>{% endif %}
+    {% if not inbox.scopes.mine and inbox.scope == 'all' %}<span class="aj-muted">{{ _("No DC is assigned to you: DCs are assigned in the Admin Workspace.") }}</span>{% endif %}
+  </div>
+  {% endif %}
+  {% if inbox.alignment %}
+  <div class="ib-align" aria-label="{{ _('Alignment of the runs') }}">
+    {% for a in inbox.alignment[:8] %}
+    <a class="al-{{ a.state }}" href="/projects/{{ project.id }}/documents/analysis/{{ a.id }}/review"
+       title="{{ _('First the semantic layer aligns the run (anchors to check, new DC proposals), then the analyst arbitrates.') }}">
+      {% if a.state == 'to_align' %}⏳ {{ a.run }} · {{ ngettext("%(num)s signal to align", "%(num)s signals to align", a.left) }}
+      {% elif a.state == 'not_checked' %}○ {{ a.run }} · {{ _("anchors not checked") }}
+      {% else %}✓ {{ a.run }} · {{ _("aligned — ready to arbitrate") }}{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% for s in inbox.signals %}
+  <div class="ib-row" tabindex="-1" data-sig="{{ s.id }}" data-review="/projects/{{ project.id }}/documents/analysis/{{ s.run_id }}/review#sig-{{ s.id }}">
+    <div>
+      <div class="ib-meta">{{ s.run }} · {{ s.units | join(', ') }} · {{ s.dimension }} · {{ {'degradation': '▼', 'reinforcement': '▲'}.get(s.direction, '◆') }} {{ s.direction }}{% if not s.dated %} · <span title="{{ _('Undated: it is opened in its review to be dated') }}">⚠ {{ _("undated") }}</span>{% endif %}{% if s.to_align %} · <span class="ib-tag-align" title="{{ _('Its anchor is still to be settled by the semantic layer: arbitrate it once aligned') }}">⏳ {{ _("to align") }}</span>{% endif %}</div>
+      <div>{{ s.description }}</div>
+    </div>
+    {% if is_writer %}
+    <div class="ib-acts">
+      <button type="button" class="btn btn-primary" data-ib-act="validate">{{ _("Validate") }}</button>
+      <input class="ib-reason form-control" type="text" placeholder="{{ _('Reason (optional)') }}" aria-label="{{ _('Rejection reason') }}">
+      <button type="button" class="btn btn-secondary" data-ib-act="reject">{{ _("Reject") }}</button>
+      <button type="button" class="btn btn-secondary" data-ib-act="defer">{{ _("Defer") }}</button>
+    </div>
+    {% endif %}
+  </div>
+  {% else %}
+  <div style="padding:1rem; color:var(--text-muted); font-size:0.82rem;">✓ {{ _("No signal waits for arbitration.") }}</div>
+  {% endfor %}
+</div>
+
+{% set groups = [(_('Contradictions to settle'), inbox.contradictions, '⚡'), (_('Ruptures'), inbox.ruptures, '⛓'), (_('Overdue recoveries and expired promises'), inbox.overdue, '⏰')] %}
+{% for title, rows, icon in groups %}{% if rows %}
+<div class="ws-card">
+  <div class="ws-card-head"><span class="ws-card-title">{{ icon }} {{ title }} · {{ rows | length }}</span></div>
+  {% for t in rows[:15] %}<a class="ib-item" href="/projects/{{ project.id }}/documents/tensions#tension-{{ t.id }}"><strong>{{ t.label }}</strong> <span class="aj-muted">· {{ t.reason }}</span></a>{% endfor %}
+</div>
+{% endif %}{% endfor %}
+{% if my_cases %}
+{% from "decisions/_step_names.html" import step_name with context %}
+<div class="ws-card" id="my-cases">
+  <div class="ws-card-head"><span class="ws-card-title">⚖ {{ _("Decision cases: your turn") }} · {{ my_cases | length }}</span></div>
+  {% for c in my_cases[:15] %}<a class="ib-item" href="/projects/{{ project.id }}/decisions/{{ c.id }}"><strong>{{ step_name(c.code) }}</strong> · #{{ c.id }} {{ c.title }}
+    {% if c.sent_back %}<div style="color:var(--warning);font-size:0.8rem;">↩ {{ _("Sent back by %(who)s", who=c.sent_back.by) }}: {{ c.sent_back.reason }}</div>{% endif %}</a>{% endfor %}
+</div>
+{% endif %}

@@ -1,0 +1,16 @@
+{#
+    ui-kit/_command-palette.html — Ctrl+K command palette
+
+    Required context:
+        - project: Project object (optional, adds project-scoped items)
+
+    CSS classes: .cmd-overlay, .cmd-palette, .cmd-input, .cmd-results, .cmd-item
+#}
+<div class="cmd-overlay hidden" id="cmd-palette" data-on-click='[["when_self",[["call","window.STRADA.cmdPalette.close",[],0]]]]'>
+    <div class="cmd-palette">
+        <input type="text" class="cmd-input" id="cmd-input"
+               placeholder="{{ _('Search projects, levels, matrices…') }}"
+               autocomplete="off">
+        <div class="cmd-results" id="cmd-results"></div>
+    </div>
+</div>

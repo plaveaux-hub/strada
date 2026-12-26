@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Project Access & Roles — Settings{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/admin/settings">{{ _("Settings") }}</a> / <strong>{{ _("Project Access & Roles") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+.pm-header { display:flex; align-items:center; gap:1rem; margin-bottom:1.5rem; }
+.pm-title  { font-size:1.3rem; font-weight:600; color:var(--text); margin:0; }
+.pm-sub    { font-size:0.82rem; color:var(--text-muted); margin-top:0.2rem; }
+
+.pm-project { margin-bottom:2rem; }
+.pm-proj-head {
+    display:flex; align-items:center; gap:0.75rem;
+    padding:0.65rem 1rem; background:var(--surface-2);
+    border-radius:8px 8px 0 0; border:1px solid var(--border);
+    cursor:pointer;
+}
+.pm-proj-name { font-weight:600; color:var(--text); }
+.pm-proj-id   { font-size:0.75rem; color:var(--text-muted); }
+.pm-proj-count { margin-left:auto; font-size:0.75rem; color:var(--text-muted); }
+
+.pm-table { width:100%; border-collapse:collapse;
+            border:1px solid var(--border); border-top:none; border-radius:0 0 8px 8px;
+            overflow:hidden; }
+.pm-table th { background:var(--surface); padding:0.5rem 1rem; font-size:0.75rem;
+               color:var(--text-muted); text-align:left; font-weight:500;
+               text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--border); }
+.pm-table td { padding:0.55rem 1rem; border-bottom:1px solid var(--border);
+               font-size:0.87rem; color:var(--text); vertical-align:middle; }
+.pm-table tr:last-child td { border-bottom:none; }
+.pm-table tr:hover td { background:var(--surface-2); }
+
+.role-sel {
+    background:var(--surface-2); border:1px solid var(--border); border-radius:5px;
+    padding:0.25rem 0.5rem; color:var(--text); font-size:0.82rem; cursor:pointer;
+}
+.role-sel:focus { outline:none; border-color:var(--primary-light); }
+
+.role-badge { display:inline-block; padding:0.15rem 0.5rem; border-radius:4px;
+              font-size:0.75rem; font-weight:600; }
+.role-admin            { background:rgba(239,68,68,.15);   color:#f87171; }
+.role-analyst          { background:rgba(110,168,254,.12); color:var(--primary-light); }
+.role-semantic_engineer{ background:rgba(168,85,247,.12);  color:#c084fc; }
+.role-readonly         { background:rgba(120,120,120,.12); color:var(--text-muted); }
+.role-none             { background:transparent; color:var(--text-faint); font-style:italic; }
+
+.pm-note { font-size:0.78rem; color:var(--text-muted); margin-top:0.3rem; }
+</style>
+
+<div class="pm-header">
+    <div>
+        <h1 class="pm-title">{{ _("🔐 Project Access & Roles") }}</h1>
+        <div class="pm-sub">
+            {{ _("Assign users to projects with specific roles. Global STRADA admins always have full access.") }}
+        </div>
+    </div>
+    <a href="/admin/settings" class="btn btn-secondary btn-small" style="margin-left:auto;">{{ _("← Back to Settings") }}</a>
+</div>
+
+<div style="background:var(--surface-2); border:1px solid var(--border); border-radius:8px;
+            padding:0.75rem 1rem; margin-bottom:1.5rem; font-size:0.82rem; color:var(--text-muted);">
+    <strong>{{ _("Roles:") }}</strong>
+    <span class="role-badge role-admin">{{ _("admin") }}</span> {{ _("Full CRUD on project data, can manage members &nbsp;·&nbsp;") }}
+    <span class="role-badge role-analyst">{{ _("analyst") }}</span> {{ _("Score matrices, validate nodes, submit reviews &nbsp;·&nbsp;") }}
+    <span class="role-badge role-semantic_engineer">{{ _("semantic_engineer") }}</span> {{ _("Manage glossary, vocabulary, SKOS mappings &amp; LLM quality &nbsp;·&nbsp;") }}
+    <span class="role-badge role-readonly">{{ _("readonly") }}</span> {{ _("View all data, no mutations") }}
+</div>
+
+{% if not projects %}
+<div style="color:var(--text-muted); padding:2rem; text-align:center;">{{ _("No active projects found.") }}</div>
+{% endif %}
+
+{% for project in projects %}
+{% set proj_members = membership_map.get(project.id, {}) %}
+<div class="pm-project">
+    <div class="pm-proj-head">
+        <span class="pm-proj-name">{{ project.name }}</span>
+        {% if project.client_name %}
+        <span style="font-size:0.78rem; color:var(--text-muted);">· {{ project.client_name }}</span>
+        {% endif %}
+        <span class="pm-proj-count">
+            {{ _("%(proj_members)s member(s) assigned", proj_members=proj_members|length) }}
+        </span>
+    </div>
+    <table class="pm-table">
+        <thead>
+            <tr>
+                <th style="width:30%">{{ _("User") }}</th>
+                <th style="width:20%">{{ _("Global Role") }}</th>
+                <th style="width:25%">{{ _("Project Role") }}</th>
+                <th style="width:25%">{{ _("Action") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for user in users %}
+            {% if user.role != 'admin' %}{# Global admins skip — they always have full access #}
+            {% set current_role = proj_members.get(user.id, '') %}
+            <tr>
+                <td>
+                    <strong>{{ user.display_name or user.username }}</strong>
+                    {% if user.display_name %}
+                    <span style="color:var(--text-muted); font-size:0.78rem;"> ({{ user.username }})</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span style="font-size:0.8rem; color:var(--text-muted);">{{ user.role }}</span>
+                </td>
+                <td>
+                    {% if current_role %}
+                    <span class="role-badge role-{{ current_role }}">{{ current_role }}</span>
+                    {% else %}
+                    <span class="role-badge role-none">{{ _("No access") }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <form method="POST" action="/admin/project-members/set"
+                          style="display:flex; gap:0.4rem; align-items:center;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="project_id" value="{{ project.id }}">
+                        <input type="hidden" name="user_id" value="{{ user.id }}">
+                        <select name="role" class="role-sel" data-on-change='[["when_fn","_csrfInject",[["call","_csrfInject",[{"$":"form"}],0]]],["submit"]]'>
+                            <option value="remove" {% if not current_role %}selected{% endif %}>{{ _("— No access —") }}</option>
+                            {% for r in roles %}
+                            <option value="{{ r }}" {% if current_role == r %}selected{% endif %}>{{ r }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                </td>
+            </tr>
+            {% endif %}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endfor %}
+
+<!-- ── Cross-project view by user ── -->
+{% if user_projects_map is defined %}
+<h2 style="font-size:1.1rem;font-weight:600;color:var(--text);margin:2rem 0 1rem;">
+    {{ _("👤 View by user — cross-project access") }}
+</h2>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>{{ _("User") }}</th>
+            <th>{{ _("Username") }}</th>
+            <th>{{ _("Global Role") }}</th>
+            <th>{{ _("Accessible projects") }}</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for user in users %}
+    {% if not user.role == 'admin' %}
+    {% set uproj = user_projects_map.get(user.id, {}) %}
+    <tr>
+        <td><strong>{{ user.display_name }}</strong></td>
+        <td style="color:var(--text-muted);font-size:0.85rem;">{{ user.username }}</td>
+        <td><span class="role-badge role-{{ user.role }}">{{ user.role }}</span></td>
+        <td>
+            {% if uproj %}
+            <div style="display:flex;flex-wrap:wrap;gap:0.3rem;">
+            {% for pid, role in uproj.items() %}
+            <span style="font-size:0.75rem;padding:0.1rem 0.4rem;border-radius:4px;
+                         background:var(--surface-2);border:1px solid var(--border);">
+                {{ proj_name_map.get(pid, '?') }}
+                <span class="role-badge role-{{ role }}" style="margin-left:0.2rem;">{{ role }}</span>
+            </span>
+            {% endfor %}
+            </div>
+            {% else %}
+            <span style="color:var(--text-muted);font-size:0.82rem;font-style:italic;">{{ _("No project") }}</span>
+            {% endif %}
+        </td>
+    </tr>
+    {% endif %}
+    {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
+{% endblock %}

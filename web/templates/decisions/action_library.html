@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "decisions/_workbench.html" import styles, lever, ability with context %}
+{% from "diagnosis/_macros.html" import banners with context %}
+{% block title %}{{ _("Action library") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/decisions">{{ _("Decisions") }}</a> / <strong>{{ _("Action library") }}</strong></div>
+{% endblock %}
+{% macro row_form(t=None, lever_name='') %}
+<form method="post" action="/projects/{{ project.id }}/decisions/action-library" class="rd-form dg-form">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  {% if t %}<input type="hidden" name="id" value="{{ t.id }}">{% endif %}
+  <label style="flex:2 1 16rem;">{{ _("Action") }}<input type="text" name="label" maxlength="200" required value="{{ t.label if t else '' }}"></label>
+  <label>{{ _("Lever") }}<select name="lever">{% for lv in ACTION_LEVERS %}<option value="{{ lv }}" {% if lv | lower == lever_name | lower %}selected{% endif %}>{{ lever(lv) }}</option>{% endfor %}</select></label>
+  <label>{{ _("Category") }}<select name="category">{% for c in CATEGORIES %}<option value="{{ c }}" {% if t and t.category == c %}selected{% endif %}>{{ c | replace('_', ' ') }}</option>{% endfor %}</select></label>
+  <label>{{ _("Effort (person-days)") }}<input type="number" name="effort_days" min="0" step="0.5" style="width:7rem;" value="{{ t.effort_days if t and t.effort_days is not none else '' }}"></label>
+  <label>{{ _("Direct cost") }}<input type="number" name="cost_estimate" min="0" step="any" style="width:8rem;" value="{{ t.cost_estimate if t and t.cost_estimate is not none else '' }}"></label>
+  <label>{{ _("Reversible") }}<select name="reversible"><option value="1" {% if not t or t.reversible %}selected{% endif %}>{{ _("Yes") }}</option><option value="0" {% if t and not t.reversible %}selected{% endif %}>{{ _("No") }}</option></select></label>
+  <label>{{ _("What AI changes in its execution") }}<select name="ai_ability">{% for a in AI_ABILITY_LEVELS %}<option value="{{ a }}" {% if t and (t.ai_ability or 'none') == a %}selected{% endif %}>{{ ability(a) }}</option>{% endfor %}</select></label>
+  <label style="flex:1 1 12rem;">{{ _("Skills needed (comma separated)") }}<input type="text" name="skills" value="{{ t.skills or '' if t else '' }}"></label>
+  <button class="btn btn-secondary btn-sm" type="submit" name="do" value="save">{{ _("Save") }}</button>
+</form>
+{% endmacro %}
+{% block content %}
+{{ styles() }}
+<div class="page-header"><div><h1>{{ _("Action library") }}</h1>
+<p class="rd-muted" style="margin:0.2rem 0 0;">{{ _("The actions the options of a decision are made of. STRADA delivers a starting set with orders of magnitude: correct them, remove what does not fit, add your own. An option keeps a copy of its actions, so a change here never rewrites a decision.") }}</p>
+</div></div>
+{{ banners(error, notice) }}
+<section class="rd-card">
+  <h2>{{ _("What the project can absorb") }}</h2>
+  <p class="rd-muted">{{ _("The net capacity and the money available for new decisions, not the size of the teams. Without them, STRADA cannot say whether an option is affordable and asks for an assessment.") }}</p>
+  {% if can_write %}
+  <form method="post" action="/projects/{{ project.id }}/decisions/action-library" class="rd-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Available capacity (person-days)") }}<input type="number" name="capacity_days" min="0" step="any" value="{{ means.capacity_days if means.capacity_days is not none else '' }}"></label>
+    <label>{{ _("Available budget") }}<input type="number" name="budget" min="0" step="any" value="{{ means.budget if means.budget is not none else '' }}"></label>
+    <button class="btn btn-secondary btn-sm" type="submit" name="do" value="means">{{ _("Save") }}</button>
+  </form>
+  {% else %}
+  <p>{{ _("Available capacity (person-days)") }}: {{ means.capacity_days if means.capacity_days is not none else '—' }} · {{ _("Available budget") }}: {{ means.budget if means.budget is not none else '—' }}</p>
+  {% endif %}
+</section>
+<section class="rd-card">
+  <h2>{{ _("Exchange") }}</h2>
+  <div class="dg-inline">
+    <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/decisions/action-library/export.csv">{{ _("Export (CSV)") }}</a>
+    {% if can_write %}
+    <form method="post" enctype="multipart/form-data" action="/projects/{{ project.id }}/decisions/action-library" class="rd-form">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <label>{{ _("CSV file with the columns of the export") }}<input type="file" name="file" accept=".csv,text/csv" required></label>
+      <button class="btn btn-secondary btn-sm" type="submit" name="do" value="import">{{ _("Import") }}</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% for g in groups %}
+<section class="rd-card">
+  <h2>{{ lever(g.lever) }} <span class="dg-tag">{{ g.actions | selectattr('is_active') | list | length }}</span></h2>
+  <div class="wb-scroll"><table class="wb-table">
+    <thead><tr><th>{{ _("Action") }}</th><th>{{ _("Effort (person-days)") }}</th><th>{{ _("Direct cost") }}</th><th>{{ _("Reversible") }}</th><th>{{ _("AI") }}</th><th>{{ _("Skills") }}</th>{% if can_write %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for t in g.actions %}
+    <tr {% if not t.is_active %}class="off"{% endif %}>
+      <td>{{ t.label }}{% if can_write %}<details class="dg-more"><summary>{{ _("Change") }}</summary>{{ row_form(t, g.lever) }}</details>{% endif %}</td>
+      <td>{{ '%g' | format(t.effort_days) if t.effort_days is not none else '—' }}</td>
+      <td>{{ '%g' | format(t.cost_estimate) if t.cost_estimate is not none else '—' }}</td>
+      <td>{{ _("Yes") if t.reversible else _("No") }}</td><td>{{ ability(t.ai_ability) }}</td><td>{{ t.skills or '—' }}</td>
+      {% if can_write %}<td><form method="post" action="/projects/{{ project.id }}/decisions/action-library">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="id" value="{{ t.id }}">
+        <button class="btn btn-ghost btn-sm" type="submit" name="do" value="{{ 'disable' if t.is_active else 'enable' }}">{{ _("Remove") if t.is_active else _("Put back") }}</button></form></td>{% endif %}
+    </tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% if can_write %}<details class="dg-more" style="margin-top:0.6rem;"><summary>{{ _("Add an action") }}</summary>{{ row_form(None, g.lever) }}</details>{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

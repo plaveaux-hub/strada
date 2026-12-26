@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "analyst/_macros.html" import styles, level, milestone_strip %}
+{% block title %}{{ _("Value of the work") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <strong>{{ _("Value of the work") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+<div class="page-header">
+  <div>
+    <h1>{{ _("Value of the work") }}</h1>
+    <p class="aj-muted" style="margin:0.2rem 0 0;">{{ _("What the Data Office's evidence work produced over the period, for the analysts, the Data Office and the business. Every figure opens what is behind it.") }}</p>
+  </div>
+  <form method="GET" style="display:flex; gap:0.4rem; align-items:end; margin-left:auto;">
+    <label class="aj-muted">{{ _("From") }}<br><input type="date" name="since" value="{{ L.since.isoformat() }}" class="form-control"></label>
+    <label class="aj-muted">{{ _("To") }}<br><input type="date" name="until" value="{{ L.until.isoformat() }}" class="form-control"></label>
+    <button class="btn btn-secondary btn-sm" type="submit">{{ _("Show") }}</button>
+  </form>
+</div>
+
+<section class="aj-section" aria-labelledby="aj-ms"><h2 id="aj-ms">{{ _("Milestones of the project") }}</h2>
+  {{ milestone_strip(milestones) }}
+  <p class="aj-muted" style="margin:0.5rem 0 0;">{{ _("Milestones reward closure, resolution, evidence coverage and calibration — never the number of signals validated, and never one person against another.") }}</p>
+</section>
+
+<div class="aj-grid">
+  <a class="aj-tile" href="/projects/{{ project.id }}/documents/arrivals"><div class="aj-num">{{ L.received }}</div><div class="aj-lbl">{{ _("documents received") }}</div></a>
+  <a class="aj-tile" href="/projects/{{ project.id }}/my-workspace"><div class="aj-num">{{ L.arbitrated }}</div><div class="aj-lbl">{{ _("signals arbitrated") }}</div>
+    {% if L.kept_share is not none %}<div class="aj-sub">{{ _("%(n)s %% of the AI characterisations kept as proposed", n=L.kept_share) }}</div>{% endif %}</a>
+  <a class="aj-tile" href="#aj-levels"><div class="aj-num"><span class="aj-up">▲ {{ L.levels_up | length }}</span> <span class="aj-down">▼ {{ L.levels_down | length }}</span></div><div class="aj-lbl">{{ _("levels raised / lowered on evidence") }}</div></a>
+  <a class="aj-tile" href="/projects/{{ project.id }}/documents/tensions"><div class="aj-num">{{ L.contradictions_settled }}</div><div class="aj-lbl">{{ _("contradictions settled") }}</div>
+    <div class="aj-sub">{{ _("%(n)s with a written reason", n=L.settled_with_reason) }}</div></a>
+  <a class="aj-tile" href="#aj-cases"><div class="aj-num">{{ L.cases | length }}</div><div class="aj-lbl">{{ _("decision cases built on evidence") }}</div>
+    <div class="aj-sub">{{ _("of %(n)s opened", n=L.cases_total) }}</div></a>
+  <a class="aj-tile" href="#aj-bt"><div class="aj-num">{{ L.bt_protected | length }}</div><div class="aj-lbl">{{ _("business targets these decisions protect") }}</div></a>
+  <div class="aj-tile"><div class="aj-num">{{ L.median_days_to_arbitrate if L.median_days_to_arbitrate is not none else '—' }}</div><div class="aj-lbl">{{ _("median days from detection to arbitration") }}</div></div>
+  <div class="aj-tile"><div class="aj-num">{{ L.early_warning_days if L.early_warning_days is not none else '—' }}</div><div class="aj-lbl">{{ _("median days the evidence saw a drop before the level did") }}</div></div>
+  <a class="aj-tile" href="/projects/{{ project.id }}/evidence-map"><div class="aj-num">{{ emap.covered_share if emap.covered_share is not none else 0 }} %</div><div class="aj-lbl">{{ _("capabilities with fresh evidence (under 90 days)") }}</div></a>
+</div>
+
+<section class="aj-section" aria-labelledby="aj-sem-h"><h2 id="aj-sem-h">{{ _("Semantic layer") }}</h2>
+  <p class="aj-muted" style="margin-top:0;">{{ _("The vocabulary work that makes the evidence count: signals on a capability, grounding in the glossary, mappings of the organisation's vocabulary onto DOM.") }}</p>
+  <div class="aj-grid" style="margin:0;">
+    <a class="aj-tile" href="/projects/{{ project.id }}/vocabulary-work"><div class="aj-num">{{ sem.anchored if sem.anchored is not none else '—' }} %</div><div class="aj-lbl">{{ _("capability signals anchored") }}</div></a>
+    <a class="aj-tile" href="/projects/{{ project.id }}/vocabulary-work"><div class="aj-num">{{ sem.grounded if sem.grounded is not none else '—' }} %</div><div class="aj-lbl">{{ _("signals grounded in the glossary") }}</div></a>
+    <a class="aj-tile" href="/projects/{{ project.id }}/dc-matrix"><div class="aj-num">{{ sem.skos_covered }} / {{ sem.active }}</div><div class="aj-lbl">{{ _("active capabilities with a validated SKOS mapping") }}</div></a>
+    <a class="aj-tile" href="/projects/{{ project.id }}/calibration"><div class="aj-num">{% if sem.calibration.enough %}{{ sem.calibration.precision }} %{% else %}—{% endif %}</div><div class="aj-lbl">{{ _("detection precision") }}</div></a>
+  </div>
+</section>
+
+<section class="aj-section" id="aj-levels" aria-labelledby="aj-levels-h"><h2 id="aj-levels-h">{{ _("Levels moved on evidence") }}</h2>
+{% if L.levels_up or L.levels_down %}
+  <table class="data-table" style="font-size:0.8rem;"><thead><tr><th>{{ _("Capability") }}</th><th>{{ _("Component") }}</th><th>{{ _("Before") }}</th><th>{{ _("After") }}</th><th>{{ _("On") }}</th></tr></thead><tbody>
+  {% for h in L.levels_up + L.levels_down %}<tr><td>{{ h.unit }}</td><td>{{ h.component or '—' }}</td><td>{{ level(h.before) }}</td>
+    <td class="{{ 'aj-up' if h in L.levels_up else 'aj-down' }}">{{ level(h.after) }}</td><td>{{ h.on.strftime('%Y-%m-%d') if h.on else '' }}</td></tr>{% endfor %}
+  </tbody></table>
+{% else %}<p class="aj-muted">{{ _("No level moved over the period.") }}</p>{% endif %}
+</section>
+
+<section class="aj-section" id="aj-cases" aria-labelledby="aj-cases-h"><h2 id="aj-cases-h">{{ _("Decision cases built on evidence") }}</h2>
+{% if L.cases %}<ul class="aj-list">{% for c in L.cases %}<li><a href="/projects/{{ project.id }}/decisions/{{ c.id }}">#{{ c.id }} {{ c.title }}</a> <span class="aj-muted">· {{ _("from a contradiction") if c['from'] == 'tension' else _("from a signal") }} · {{ c.status }}</span></li>{% endfor %}</ul>
+{% else %}<p class="aj-muted">{{ _("No decision case was opened from a signal or a contradiction over the period.") }}</p>{% endif %}
+</section>
+
+<section class="aj-section" id="aj-bt" aria-labelledby="aj-bt-h"><h2 id="aj-bt-h">{{ _("Business targets these decisions protect") }}</h2>
+{% if L.bt_protected %}<ul class="aj-list">{% for b in L.bt_protected %}<li>{{ b }}</li>{% endfor %}</ul>
+{% else %}<p class="aj-muted">{{ _("None yet: decision cases reach a business target through the capabilities they act on and the BP → DC, CC → BP and BT → CC scores.") }}</p>{% endif %}
+</section>
+{% endblock %}

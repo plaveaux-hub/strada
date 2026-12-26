@@ -1,0 +1,351 @@
+{% extends "base.html" %}
+{% block title %}RE Staging Review — {{ project.name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">{{ _("Realization Import — Staging Review") }}</h1>
+        <p class="page-subtitle">{{ project.name }}</p>
+    </div>
+    <div style="display:flex;gap:.5rem;align-items:center;">
+        {% if is_admin %}
+        <a href="/projects/{{ project.id }}/import/re" class="btn btn-secondary btn-small">
+            {{ _("Admin dashboard") }}
+        </a>
+        {% endif %}
+        <button class="btn btn-primary" id="commit-btn" data-on-click='[["call","commitSelected",[],0]]' disabled>
+            {{ _("Commit selected") }} <span id="selected-count" style="margin-left:.25rem;opacity:.7;">(0)</span>
+        </button>
+    </div>
+</div>
+
+<!-- Progress bar (shown while AI is running) -->
+<div id="ai-progress-wrap" style="display:none;margin-bottom:1rem;">
+    <div style="display:flex;justify-content:space-between;font-size:.8rem;color:var(--text-muted);margin-bottom:.35rem;">
+        <span>{{ _("AI qualification in progress…") }}</span>
+        <span id="ai-pct">0%</span>
+    </div>
+    <div style="background:var(--surface-2);border-radius:4px;height:6px;overflow:hidden;">
+        <div id="ai-bar" style="background:var(--primary);height:100%;width:0%;transition:width .4s ease;"></div>
+    </div>
+    <div style="font-size:.75rem;color:var(--text-faint);margin-top:.3rem;" id="ai-status-detail"></div>
+</div>
+
+<!-- Filter bar -->
+<div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;">
+    <input type="text" id="search-input" placeholder="{{ _('Search by name…') }}"
+           data-on-input='[["call","debounceLoad",[],0]]' style="flex:1;min-width:180px;padding:.35rem .6rem;font-size:.85rem;
+           background:var(--surface-2);border:1px solid var(--border);border-radius:4px;color:var(--text);">
+
+    <select id="filter-decision" data-on-change='[["call","loadRows",[],0]]' style="padding:.35rem .6rem;font-size:.85rem;
+            background:var(--surface-2);border:1px solid var(--border);border-radius:4px;color:var(--text);">
+        <option value="">{{ _("All decisions") }}</option>
+        <option value="undecided">{{ _("Undecided") }}</option>
+        <option value="selected">{{ _("Selected") }}</option>
+        <option value="rejected">{{ _("Rejected") }}</option>
+        <option value="deferred">{{ _("Deferred") }}</option>
+    </select>
+
+    <select id="filter-subtype" data-on-change='[["call","loadRows",[],0]]' style="padding:.35rem .6rem;font-size:.85rem;
+            background:var(--surface-2);border:1px solid var(--border);border-radius:4px;color:var(--text);">
+        <option value="">{{ _("All types") }}</option>
+        <option value="programme">{{ _("Programme") }}</option>
+        <option value="mvp">{{ _("MVP") }}</option>
+        <option value="change_request">{{ _("Change Request") }}</option>
+        <option value="dc_initiative">{{ _("DC Initiative") }}</option>
+    </select>
+
+    <label style="font-size:.8rem;color:var(--text-muted);display:flex;align-items:center;gap:.3rem;cursor:pointer;">
+        <input type="checkbox" id="filter-relevant" data-on-change='[["call","loadRows",[],0]]' checked>
+        {{ _("Relevant only (score ≥") }} <span id="threshold-label">{{ threshold }}</span>)
+    </label>
+
+    <!-- Bulk actions -->
+    <button class="btn btn-secondary btn-small" data-on-click='[["call","bulkAction",["selected"],0]]' id="bulk-select-btn">
+        ✓ {{ _("Select all visible") }}
+    </button>
+    <button class="btn btn-secondary btn-small" data-on-click='[["call","bulkAction",["rejected"],0]]'>
+        ✗ {{ _("Reject all visible") }}
+    </button>
+</div>
+
+<!-- Table -->
+<div class="table-responsive">
+<table class="data-table" id="staging-table">
+    <thead>
+        <tr>
+            <th style="width:2rem;"><input type="checkbox" id="select-all" data-on-change='[["call","toggleSelectAll",[{"$":"el"}],0]]'></th>
+            <th>{{ _("Name") }}</th>
+            <th style="width:100px;">{{ _("Type") }}</th>
+            <th style="width:80px;">{{ _("DC Score") }}</th>
+            <th style="width:120px;">{{ _("Origin / Domain") }}</th>
+            <th style="width:100px;">{{ _("Assigned to") }}</th>
+            <th style="width:120px;">{{ _("Decision") }}</th>
+        </tr>
+    </thead>
+    <tbody id="staging-tbody">
+        <tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted);">{{ _("Loading…") }}</td></tr>
+    </tbody>
+</table>
+</div>
+
+<div id="pagination" style="display:flex;justify-content:space-between;align-items:center;margin-top:.75rem;font-size:.8rem;color:var(--text-muted);">
+    <span id="row-count"></span>
+    <div style="display:flex;gap:.5rem;">
+        <button class="btn btn-secondary btn-small" id="prev-btn" data-on-click='[["call","changePage",[-1],0]]' disabled>‹ {{ _("Prev") }}</button>
+        <span id="page-indicator" style="padding:.3rem .5rem;"></span>
+        <button class="btn btn-secondary btn-small" id="next-btn" data-on-click='[["call","changePage",[1],0]]' disabled>{{ _("Next") }} ›</button>
+    </div>
+</div>
+
+<!-- Reason tooltip -->
+<div id="reason-tooltip" style="display:none;position:fixed;max-width:320px;background:var(--surface-2);
+     border:1px solid var(--border);border-radius:6px;padding:.6rem .8rem;font-size:.78rem;
+     color:var(--text);z-index:999;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.3);"></div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Commit all selected RE to project nodes? This cannot be undone.": _("Commit all selected RE to project nodes? This cannot be undone.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID  = {{ project.id }};
+const THRESHOLD   = {{ threshold }};
+const IS_ADMIN    = {{ 'true' if is_admin else 'false' }};
+const BASE_URL    = `/api/v1/projects/${PROJECT_ID}/import`;
+
+let currentPage   = 0;
+const PAGE_SIZE   = 100;
+let totalRows     = 0;
+let visibleIds    = [];
+let selectedIds   = new Set();
+let aiPollTimer   = null;
+let searchTimer   = null;
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+    checkAiProgress();
+    loadRows();
+});
+
+// ── AI progress polling ───────────────────────────────────────────────────────
+async function checkAiProgress() {
+    const r = await apiFetch(`${BASE_URL}/re/stage/progress`, {headers:{'X-Requested-With':'XMLHttpRequest'}});
+    const j = await r.json();
+    const d = j.data;
+    if (!d.complete && d.total > 0) {
+        document.getElementById('ai-progress-wrap').style.display = 'block';
+        document.getElementById('ai-bar').style.width  = d.pct + '%';
+        document.getElementById('ai-pct').textContent  = d.pct + '%';
+        document.getElementById('ai-status-detail').textContent =
+            `${d.done} / ${d.total} qualified — ${d.error} errors`;
+        // Trigger next batch
+        await apiFetch(`${BASE_URL}/re/stage/ai-batch?batch_offset=${d.done}`, {
+            method:'POST', headers:{'X-Requested-With':'XMLHttpRequest'}
+        });
+        aiPollTimer = setTimeout(checkAiProgress, 1200);
+    } else {
+        document.getElementById('ai-progress-wrap').style.display = 'none';
+        if (aiPollTimer) clearTimeout(aiPollTimer);
+        loadRows();
+    }
+}
+
+// ── Row loading ───────────────────────────────────────────────────────────────
+async function loadRows() {
+    const search   = document.getElementById('search-input').value;
+    const decision = document.getElementById('filter-decision').value;
+    const subtype  = document.getElementById('filter-subtype').value;
+    const relevant = document.getElementById('filter-relevant').checked;
+    const minScore = relevant ? THRESHOLD : 0;
+
+    const params = new URLSearchParams({
+        limit: PAGE_SIZE, offset: currentPage * PAGE_SIZE,
+        min_score: minScore,
+        ...(decision && {decision}),
+        ...(subtype  && {subtype}),
+        ...(search   && {search}),
+    });
+
+    const r = await apiFetch(`${BASE_URL}/re/stage/list?${params}`, {headers:{'X-Requested-With':'XMLHttpRequest'}});
+    const j = await r.json();
+    totalRows  = j.meta.total;
+    visibleIds = j.data.map(x => x.id);
+    renderRows(j.data);
+    renderPagination();
+    updateCommitButton();
+}
+
+function debounceLoad() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadRows, 320);
+}
+
+function changePage(delta) {
+    const maxPage = Math.ceil(totalRows / PAGE_SIZE) - 1;
+    currentPage = Math.max(0, Math.min(maxPage, currentPage + delta));
+    loadRows();
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+const SUBTYPE_LABELS = {programme:'Programme', mvp:'MVP', change_request:'CR', dc_initiative:'DC Init.'};
+const DECISION_CLASSES = {selected:'badge-success', rejected:'badge-danger', deferred:'badge-warning'};
+const SCORE_COLOR = (s) => s >= 0.7 ? 'var(--success)' : s >= 0.4 ? 'var(--warning)' : 'var(--text-muted)';
+
+function renderRows(rows) {
+    const tbody = document.getElementById('staging-tbody');
+    if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted);">No rows match filters.</td></tr>`;
+        document.getElementById('row-count').textContent = '';
+        return;
+    }
+    document.getElementById('row-count').textContent = `${totalRows} rows total`;
+
+    tbody.innerHTML = rows.map(row => {
+        const checked  = selectedIds.has(row.id) ? 'checked' : '';
+        const subtype  = SUBTYPE_LABELS[row.effective_subtype] || row.effective_subtype || '—';
+        const score    = row.dc_relevance_score != null ? row.dc_relevance_score.toFixed(2) : '—';
+        const scoreCol = row.dc_relevance_score != null ? SCORE_COLOR(row.dc_relevance_score) : 'inherit';
+        const origin   = row.source_origin ? row.source_origin.split(':').pop() : '—';
+        const domain   = row.raw_source_domain || '';
+        const assignee = row.assignee_name || '<span style="opacity:.5">pool</span>';
+        const decision = row.analyst_decision;
+        const badgeCls = DECISION_CLASSES[decision] || '';
+        const badgeTxt = decision ? decision.charAt(0).toUpperCase() + decision.slice(1) : '—';
+        const reason   = row.dc_relevance_reason || '';
+
+        return `<tr data-id="${row.id}">
+            <td><input type="checkbox" ${checked} data-on-change="${dataOn([["call","toggleRow",[((row.id)),{"$":"checked"}],0]])}"></td>
+            <td>
+                <div style="font-weight:500;font-size:.87rem;">${esc(row.raw_name)}</div>
+                ${row.raw_description ? `<div style="font-size:.75rem;color:var(--text-muted);margin-top:.15rem;">${esc(row.raw_description.slice(0,100))}${row.raw_description.length>100?'…':''}</div>` : ''}
+            </td>
+            <td>
+                <select style="font-size:.78rem;background:var(--surface-2);border:1px solid var(--border);border-radius:3px;padding:.2rem .3rem;color:var(--text);width:100%;"
+                        data-on-change="${dataOn([["call","updateSubtype",[((row.id)),{"$":"value"}],0]])}">
+                    ${['programme','mvp','change_request','dc_initiative'].map(s =>
+                        `<option value="${s}" ${row.effective_subtype===s?'selected':''}>${SUBTYPE_LABELS[s]}</option>`
+                    ).join('')}
+                </select>
+            </td>
+            <td style="text-align:center;">
+                <span style="font-weight:600;color:${scoreCol};cursor:help;"
+                      data-reason="${escAttr(reason)}" data-on-mouseenter='[["call","showReason",[{"$":"event"},{"$":"attr","n":"data-reason"}],0]]'
+                      data-on-mouseleave="${dataOn([["call","hideReason",[],0]])}">${score}</span>
+            </td>
+            <td style="font-size:.78rem;color:var(--text-muted);">${esc(origin)}<br>${esc(domain)}</td>
+            <td style="font-size:.78rem;">${assignee}</td>
+            <td>
+                <div style="display:flex;gap:.25rem;">
+                    <button class="btn btn-small ${decision==='selected'?'btn-primary':'btn-secondary'}" style="padding:.2rem .45rem;font-size:0.75rem;"
+                            data-on-click="${dataOn([["call","decide",[((row.id)),"selected"],0]])}">✓</button>
+                    <button class="btn btn-small ${decision==='deferred'?'btn-warning':'btn-secondary'}" style="padding:.2rem .45rem;font-size:0.75rem;"
+                            data-on-click="${dataOn([["call","decide",[((row.id)),"deferred"],0]])}">~</button>
+                    <button class="btn btn-small ${decision==='rejected'?'btn-danger':'btn-secondary'}" style="padding:.2rem .45rem;font-size:0.75rem;"
+                            data-on-click="${dataOn([["call","decide",[((row.id)),"rejected"],0]])}">✗</button>
+                    <button class="ann-trigger-btn" style="padding:.2rem .35rem;font-size:0.75rem;"
+                            data-on-click="${dataOn([["call","openAnnotationDrawer",["re_staging",String(row.id),"RE: "+(row.raw_name||'').substring(0,60)],0]])}"
+                            title="Annotate">
+                        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+                    </button>
+                </div>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+function renderPagination() {
+    const maxPage = Math.max(0, Math.ceil(totalRows / PAGE_SIZE) - 1);
+    document.getElementById('prev-btn').disabled = currentPage <= 0;
+    document.getElementById('next-btn').disabled = currentPage >= maxPage;
+    document.getElementById('page-indicator').textContent =
+        totalRows > PAGE_SIZE ? `Page ${currentPage+1} / ${maxPage+1}` : '';
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+async function decide(id, decision) {
+    await apiFetch(`${BASE_URL}/re/stage/${id}/decide?decision=${decision}`, {
+        method: 'PATCH', headers: {'X-Requested-With':'XMLHttpRequest'}
+    });
+    if (decision === 'selected') selectedIds.add(id);
+    else selectedIds.delete(id);
+    updateCommitButton();
+    loadRows();
+}
+
+async function updateSubtype(id, subtype) {
+    await apiFetch(`${BASE_URL}/re/stage/${id}/decide?decision=selected&analyst_subtype=${subtype}`, {
+        method: 'PATCH', headers: {'X-Requested-With':'XMLHttpRequest'}
+    });
+}
+
+async function bulkAction(decision) {
+    if (!visibleIds.length) return;
+    const ids = visibleIds;
+    for (const id of ids) {
+        if (decision === 'selected') selectedIds.add(id);
+        else selectedIds.delete(id);
+    }
+    // Batch — call decide for each (small batches in practice)
+    await Promise.all(ids.map(id =>
+        apiFetch(`${BASE_URL}/re/stage/${id}/decide?decision=${decision}`, {
+            method:'PATCH', headers:{'X-Requested-With':'XMLHttpRequest'}
+        })
+    ));
+    updateCommitButton();
+    loadRows();
+}
+
+async function commitSelected() {
+    if (!confirm(_t('Commit all selected RE to project nodes? This cannot be undone.'))) return;
+    const r = await apiFetch(`${BASE_URL}/re/stage/commit`, {
+        method:'POST', headers:{'X-Requested-With':'XMLHttpRequest'}
+    });
+    const j = await r.json();
+    alert(`Committed ${j.data.committed} RE to project nodes (batch #${j.data.batch_id}).`);
+    window.location.href = `/projects/{{ project.id }}/nodes/realization`;
+}
+
+function toggleRow(id, checked) {
+    if (checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+    updateCommitButton();
+}
+
+function toggleSelectAll(cb) {
+    visibleIds.forEach(id => { if (cb.checked) selectedIds.add(id); else selectedIds.delete(id); });
+    document.querySelectorAll('#staging-tbody input[type=checkbox]').forEach(c => c.checked = cb.checked);
+    updateCommitButton();
+}
+
+function updateCommitButton() {
+    const btn = document.getElementById('commit-btn');
+    const cnt = document.getElementById('selected-count');
+    // Count from API selection state (simpler: count visible selected)
+    apiFetch(`${BASE_URL}/re/stage/list?limit=1&decision=selected`, {headers:{'X-Requested-With':'XMLHttpRequest'}})
+        .then(r => r.json()).then(j => {
+            const n = j.meta.total;
+            btn.disabled = n === 0;
+            cnt.textContent = `(${n})`;
+        });
+}
+
+// ── Tooltip ───────────────────────────────────────────────────────────────────
+function showReason(ev, text) {
+    if (!text) return;
+    const tt = document.getElementById('reason-tooltip');
+    tt.textContent = text;
+    tt.style.display = 'block';
+    tt.style.left = (ev.clientX + 12) + 'px';
+    tt.style.top  = (ev.clientY + 12) + 'px';
+}
+function hideReason() { document.getElementById('reason-tooltip').style.display='none'; }
+
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "re_staging" %}
+{% set ann_object_id        = 0 %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

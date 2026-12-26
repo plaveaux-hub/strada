@@ -1,0 +1,528 @@
+{% extends "base.html" %}
+{% block title %}New Project — STRADA{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ _("New Project") }}</h1>
+    <p style="color:var(--text-muted);font-size:0.85rem;margin-top:0.25rem;">{{ _("3 steps to configure your new project") }}</p>
+</div>
+
+<style>
+.wizard-steps  { display:flex; gap:0; margin-bottom:2rem; }
+.wz-step       { flex:1; display:flex; align-items:center; gap:0.5rem; padding:0.6rem 1rem;
+                 background:var(--surface-2); border:1px solid var(--border); font-size:0.82rem;
+                 color:var(--text-muted); transition:all 0.2s; }
+.wz-step:first-child { border-radius:var(--radius-md) 0 0 var(--radius-md); }
+.wz-step:last-child  { border-radius:0 var(--radius-md) var(--radius-md) 0; }
+.wz-step.active { background:var(--btn-primary-bg); border-color:var(--btn-primary-bg); color:#fff; font-weight:600; }
+.wz-step.done   { background:var(--surface-2); color:var(--success,#22c55e); border-color:var(--border); }
+.wz-num        { width:22px; height:22px; border-radius:50%; display:flex; align-items:center;
+                 justify-content:center; font-size:0.75rem; font-weight:700;
+                 background:rgba(255,255,255,.2); flex-shrink:0; }
+.wz-step.active .wz-num { background:rgba(255,255,255,.3); }
+
+.wz-panel      { display:none; }
+.wz-panel.active { display:block; }
+
+
+.tx            { display:grid; grid-template-columns:1fr auto 1fr; gap:0.6rem; align-items:stretch; margin-top:0.5rem; }
+.tx-pane       { border:1px solid var(--border); border-radius:var(--radius-md); background:var(--surface-2); min-width:0; display:flex; flex-direction:column; }
+.tx-head       { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.45rem 0.7rem; border-bottom:1px solid var(--border); font-size:0.8rem; font-weight:600; }
+.tx-head input[type=search] { max-width:9rem; font-size:0.76rem; padding:0.15rem 0.4rem; }
+.tx-root       { display:flex; align-items:center; gap:0.4rem; }
+.tx-tree       { overflow-y:auto; max-height:300px; min-height:140px; padding:0.3rem 0; }
+.tx-buttons    { display:flex; flex-direction:column; justify-content:center; gap:0.4rem; }
+.tx-group      { display:flex; align-items:center; gap:0.4rem; padding:0.28rem 0.7rem; font-size:0.82rem; font-weight:600; }
+.tx-caret      { cursor:pointer; width:1rem; text-align:center; color:var(--text-muted); user-select:none; }
+.tx-doc        { display:flex; align-items:center; gap:0.4rem; padding:0.22rem 0.7rem 0.22rem 2.3rem; font-size:0.8rem; }
+.tx-doc.missing { opacity:0.55; }
+.tx-note       { font-size:0.75rem; color:var(--text-muted); font-weight:400; }
+.tx-empty      { padding:0.8rem; font-size:0.78rem; color:var(--text-muted); text-align:center; }
+@media (max-width: 720px) { .tx { grid-template-columns:1fr; } .tx-buttons { flex-direction:row; justify-content:center; } }
+.users-checklist { max-height:240px; overflow-y:auto; border:1px solid var(--border);
+                   border-radius:var(--radius-md); }
+.user-check-row  { display:flex; align-items:center; gap:0.75rem; padding:0.6rem 1rem;
+                   border-bottom:1px solid var(--border); cursor:pointer; transition:background 0.1s; }
+.user-check-row:last-child { border-bottom:none; }
+.user-check-row:hover { background:var(--surface-2); }
+.role-sel-inline { background:var(--surface-2); border:1px solid var(--border); border-radius:4px;
+                   padding:0.2rem 0.4rem; font-size:0.78rem; color:var(--text); cursor:pointer; }
+</style>
+
+<!-- Steps wizard -->
+<div class="wizard-steps">
+    <div class="wz-step active" id="step-tab-1">
+        <span class="wz-num">1</span> {{ _("Project information") }}
+    </div>
+    <div class="wz-step" id="step-tab-2">
+        <span class="wz-num">2</span> {{ _("Team & Members") }}
+    </div>
+    <div class="wz-step" id="step-tab-3">
+        <span class="wz-num">3</span> {{ _("Confirmation") }}
+    </div>
+</div>
+
+<form method="POST" action="/projects/new" id="project-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <!-- Member fields encoded as JSON -->
+    <input type="hidden" name="wizard_members" id="wizard-members-json" value="[]">
+
+    <!-- ── Step 1: Details ── -->
+    <div class="wz-panel active form-card" id="wz-panel-1">
+        <h2 style="font-size:1rem;font-weight:600;margin-bottom:1.25rem;color:var(--text);">{{ _("📋 Project information") }}</h2>
+        <div class="form-group">
+            <label for="name">{{ _("Project Name *") }}</label>
+            <input type="text" id="name" name="name" required placeholder="{{ _('e.g. Data Transformation 2026') }}">
+        </div>
+        <div class="form-group">
+            <label for="client">{{ _("Client") }}</label>
+            <input type="text" id="client" name="client" placeholder="{{ _('e.g. Acme Corp') }}">
+        </div>
+        <div class="form-group">
+            <label for="version_label">{{ _("Version label") }}</label>
+            <input type="text" id="version_label" name="version_label" placeholder="v1.0">
+        </div>
+        <div class="form-group">
+            <label>{{ _("Description") }}</label>
+            <div class="rich-editor-wrap">
+                <div id="editor-description"></div>
+            </div>
+            <input type="hidden" name="description" id="input-description">
+        </div>
+        {% if form_error %}
+        <div class="toast-inline toast-warning" style="margin-bottom:1rem;">
+            {% if form_error == 'forbidden' %}{{ _("You need the analyst or admin role on the source project to copy its documents.") }}
+            {% elif form_error == 'clone' %}{{ _("The documents could not be copied: check the selection. Nothing was created.") }}
+            {% else %}{{ _("Choose a source project.") }}{% endif %}
+        </div>
+        {% endif %}
+
+        {% if source_projects %}
+        <div class="form-group" style="border-top:1px solid var(--border);padding-top:1rem;margin-top:0.5rem;">
+            <label style="font-weight:600;">{{ _("Start from existing material (optional)") }}</label>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin:0.2rem 0 0.6rem;">
+                {{ _("Copies the documents and their collections only. Passages, signals, decisions and indexes are not copied: everything is parsed again with this project's own models. Use this to try other models on the same material.") }}
+            </div>
+            <select id="source_project_id" name="source_project_id" data-on-change='[["call","loadSources",[],0]]'>
+                <option value="">{{ _("— None: start empty —") }}</option>
+                {% for p in source_projects %}
+                <option value="{{ p.id }}" {% if from_project|string == p.id|string %}selected{% endif %}>{{ p.name }}</option>
+                {% endfor %}
+            </select>
+            <div id="clone-options" hidden style="margin-top:0.75rem;">
+                <div style="font-weight:600;font-size:0.85rem;">{{ _("Documents & collections") }}</div>
+                <input type="hidden" name="clone_scope" id="clone-scope" value="none">
+                <input type="hidden" name="source_document_ids" id="source-document-ids" value="">
+                <input type="hidden" name="source_collection_ids" id="source-collection-ids" value="">
+                <div class="tx" id="tx">
+                    <div class="tx-pane">
+                        <div class="tx-head">
+                            <label class="tx-root"><input type="checkbox" id="tx-root" data-on-change='[["call","txToggleRoot",[{"$":"checked"}],0]]'> <span id="tx-left-title"></span></label>
+                            <input type="search" id="tx-filter" data-on-input='[["call","txRender",[],0]]' placeholder="{{ _('Filter…') }}">
+                        </div>
+                        <div class="tx-tree" id="tx-left"></div>
+                    </div>
+                    <div class="tx-buttons">
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","txMove",[false],0]]' title="{{ _('Add the checked items') }}">&gt;</button>
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","txMove",[true],0]]' title="{{ _('Add everything') }}">&gt;&gt;</button>
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","txBack",[false],0]]' title="{{ _('Remove the checked items') }}">&lt;</button>
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","txBack",[true],0]]' title="{{ _('Remove everything') }}">&lt;&lt;</button>
+                    </div>
+                    <div class="tx-pane">
+                        <div class="tx-head"><span class="tx-root" id="tx-right-title"></span></div>
+                        <div class="tx-tree" id="tx-right"></div>
+                    </div>
+                </div>
+                <div id="clone-summary" style="margin-top:0.5rem;font-size:0.8rem;color:var(--text-muted);"></div>
+
+                <div style="margin-top:1rem;">
+                    <div style="font-weight:600;font-size:0.85rem;">{{ _("Also carry over") }}</div>
+                    <div id="carry-list" class="users-checklist" style="margin-top:0.4rem;max-height:none;"></div>
+                    <input type="hidden" name="carry_components" id="carry-components" value="">
+                    <div id="carry-hint" style="margin-top:0.4rem;font-size:0.76rem;color:var(--text-muted);"></div>
+                    <details style="margin-top:0.4rem;font-size:0.76rem;color:var(--text-muted);">
+                        <summary style="cursor:pointer;">{{ _("What is never copied") }}</summary>
+                        <ul id="carry-never" style="margin:0.3rem 0 0 1.1rem;"></ul>
+                    </details>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="form-actions">
+            <button type="button" class="btn btn-primary" data-on-click='[["call","goStep",[2],0]]' id="btn-next-1">
+                {{ _("Next: Team") }} →
+            </button>
+            <a href="/projects/" class="btn btn-secondary">{{ _("Cancel") }}</a>
+        </div>
+    </div>
+
+    <!-- ── Step 2: Members ── -->
+    <div class="wz-panel form-card" id="wz-panel-2">
+        <h2 style="font-size:1rem;font-weight:600;margin-bottom:0.5rem;color:var(--text);">👥 {{ _("Team & Members") }}</h2>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1.25rem;">
+            {{ _("Select members to add to the project. You will automatically be added as admin.") }}
+        </p>
+
+        {% if all_users %}
+        <div class="users-checklist" id="users-checklist">
+            {% for u in all_users %}
+            {% if not u.role == 'admin' %}
+            <div class="user-check-row" data-on-click='[["call","toggleUser",[{"$":"el"},{{ (u.id)|tojson }},{{ (u.display_name | htmlattr_json)|tojson }}],0]]'>
+                <input type="checkbox" data-user-id="{{ u.id }}" data-stop
+                       data-on-change='[["call","toggleUser",[{"$":"closest","s":".user-check-row"},{{ u.id|tojson }},{{ (u.display_name|string)|tojson }}],0]]'>
+                <div style="flex:1;">
+                    <div style="font-weight:600;font-size:0.85rem;">{{ u.display_name }}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);">{{ u.username }} · {{ u.role }}</div>
+                </div>
+                <select class="role-sel-inline" data-user-id="{{ u.id }}"
+                        data-on-change='[["stop"]]' data-stop
+                        disabled>
+                    <option value="analyst" selected>{{ _("analyst") }}</option>
+                    <option value="semantic_engineer">{{ _("semantic engineer") }}</option>
+                    <option value="admin">{{ _("admin") }}</option>
+                    <option value="readonly">{{ _("readonly") }}</option>
+                </select>
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+        <div id="selected-summary" style="margin-top:0.75rem;font-size:0.82rem;color:var(--text-muted);">
+            {{ _("0 member(s) selected") }}
+        </div>
+        {% else %}
+        <div style="padding:1.5rem;text-align:center;color:var(--text-muted);font-size:0.85rem;">
+            {{ _("No other users available. Create users in Settings → Users.") }}
+        </div>
+        {% endif %}
+
+        <div class="form-actions" style="margin-top:1.25rem;">
+            <button type="button" class="btn btn-primary" data-on-click='[["call","goStep",[3],0]]'>
+                {{ _("Next: Confirmation") }} →
+            </button>
+            <button type="button" class="btn btn-secondary" data-on-click='[["call","goStep",[1],0]]'>{{ _("← Back") }}</button>
+        </div>
+    </div>
+
+    <!-- ── Step 3: Confirmation ── -->
+    <div class="wz-panel form-card" id="wz-panel-3">
+        <h2 style="font-size:1rem;font-weight:600;margin-bottom:1.25rem;color:var(--text);">{{ _("✅ Confirmation") }}</h2>
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-md);
+                    padding:1rem 1.25rem;margin-bottom:1.25rem;">
+            <div style="margin-bottom:0.6rem;">
+                <span style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">{{ _("Project") }}</span>
+                <div style="font-weight:700;font-size:1rem;color:var(--text);" id="confirm-name">—</div>
+                <div style="font-size:0.82rem;color:var(--text-muted);" id="confirm-client"></div>
+            </div>
+            <div>
+                <span style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">{{ _("Members added") }}</span>
+                <div id="confirm-members" style="font-size:0.85rem;color:var(--text);margin-top:0.25rem;">{{ _("None") }}</div>
+            </div>
+        </div>
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:0.75rem;" id="confirm-clone"></div>
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1.25rem;">
+            {{ _("Models are pinned the first time the project is processed and cannot be changed afterwards. Today's defaults:") }}
+            <strong>{{ model_defaults.embedding }}</strong> ({{ _("embedding") }}), <strong>{{ model_defaults.llm }}</strong> {{ _("(LLM).") }}
+        </div>
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1.25rem;">
+            {{ _("The project will be created with all DOM DCs enabled by default (L2). You can refine activation in the DOM Taxonomy.") }}
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary" data-on-click='[["call","prepareSubmit",[],0]]'>
+                🚀 {{ _("Create project") }}
+            </button>
+            <button type="button" class="btn btn-secondary" data-on-click='[["call","goStep",[2],0]]'>{{ _("← Back") }}</button>
+        </div>
+    </div>
+</form>
+
+<script nonce="{{ csp_nonce() }}">
+const editorDesc = new Quill('#editor-description', {
+    theme: 'snow',
+    modules: { toolbar: [['bold','italic','underline'],[{'list':'ordered'},{'list':'bullet'}],['link'],['clean']] },
+    placeholder: 'Brief description of the engagement scope...'
+});
+
+let selectedMembers = {}; // {userId: {name, role}}
+document.addEventListener('DOMContentLoaded', function () {
+    const el = document.getElementById('source_project_id');
+    if (el && el.value) loadSources();
+});
+
+function goStep(n) {
+    if (n === 2) {
+        const name = document.getElementById('name').value.trim();
+        if (!name) { document.getElementById('name').focus(); return; }
+    }
+    if (n === 3) updateConfirm();
+
+    [1,2,3].forEach(i => {
+        document.getElementById('wz-panel-'+i).classList.toggle('active', i===n);
+        const tab = document.getElementById('step-tab-'+i);
+        tab.classList.remove('active','done');
+        if (i < n) tab.classList.add('done');
+        if (i === n) tab.classList.add('active');
+    });
+}
+
+function toggleUser(row, userId, name) {
+    const cb   = row.querySelector('input[type=checkbox]');
+    const sel  = row.querySelector('select');
+    cb.checked = !cb.checked;
+    sel.disabled = !cb.checked;
+    if (cb.checked) {
+        selectedMembers[userId] = { name, role: sel.value };
+    } else {
+        delete selectedMembers[userId];
+    }
+    sel.onchange = () => { if (selectedMembers[userId]) selectedMembers[userId].role = sel.value; };
+    const count = Object.keys(selectedMembers).length;
+    document.getElementById('selected-summary').textContent = count + ' {{ _('member(s) selected') }}';
+}
+
+function updateConfirm() {
+    document.getElementById('confirm-name').textContent   = document.getElementById('name').value || '—';
+    document.getElementById('confirm-client').textContent = document.getElementById('client').value || '';
+    const cc = document.getElementById('confirm-clone');
+    if (cc) {
+        const bits = [];
+        if (scope() !== 'none' && window._cloneSummary) bits.push('📄 ' + window._cloneSummary);
+        const labels = {};
+        ((cloneSources && cloneSources.components) || []).forEach(c => { labels[c.key] = c.label; });
+        (window._carryKeys || []).forEach(k => bits.push(labels[k] || k));
+        cc.textContent = bits.join(' · ');
+    }
+    const members = Object.values(selectedMembers);
+    document.getElementById('confirm-members').textContent = members.length
+        ? members.map(m => m.name + ' (' + m.role + ')').join(', ')
+        : 'None';
+}
+
+let cloneSources = null;
+
+function scope() { return document.getElementById('clone-scope').value; }
+
+async function loadSources() {
+    const sel = document.getElementById('source_project_id');
+    const box = document.getElementById('clone-options');
+    cloneSources = null;
+    if (!sel.value) {
+        box.hidden = true;
+        txReset();
+        document.getElementById('carry-components').value = '';
+        window._carryKeys = [];
+        scopeChanged();
+        return;
+    }
+    try {
+        const r = await fetch('/projects/' + encodeURIComponent(sel.value) + '/clone-sources', {headers: {'X-Requested-With': 'XMLHttpRequest'}});
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || 'error');
+        cloneSources = d;
+    } catch (e) { box.hidden = true; return; }
+    box.hidden = false;
+    txReset();
+    renderCarryList();
+    scopeChanged();
+}
+
+function renderCarryList() {
+    const list = document.getElementById('carry-list');
+    list.innerHTML = '';
+    (cloneSources.components || []).forEach(c => {
+        const row = document.createElement('label');
+        row.className = 'user-check-row';
+        row.title = c.description;
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.value = c.key;
+        cb.checked = c.default && c.count > 0; cb.disabled = c.count === 0;
+        cb.addEventListener('change', carryChanged);
+        const box = document.createElement('div');
+        box.style.flex = '1';
+        const title = document.createElement('div');
+        title.style.cssText = 'font-weight:600;font-size:0.84rem;';
+        title.textContent = c.label + ' (' + c.count + ')';
+        const desc = document.createElement('div');
+        desc.style.cssText = 'font-size:0.75rem;color:var(--text-muted);';
+        desc.textContent = c.description;
+        box.appendChild(title); box.appendChild(desc);
+        row.appendChild(cb); row.appendChild(box);
+        list.appendChild(row);
+    });
+    const never = document.getElementById('carry-never');
+    never.innerHTML = '';
+    (cloneSources.not_carried || []).forEach(t => { const li = document.createElement('li'); li.textContent = t; never.appendChild(li); });
+    carryChanged();
+}
+
+function carryChanged() {
+    const keys = Array.from(document.querySelectorAll('#carry-list input:checked')).map(i => i.value);
+    document.getElementById('carry-components').value = keys.join(',');
+    const hint = document.getElementById('carry-hint');
+    hint.textContent = (keys.indexOf('annotations') >= 0 && scope() === 'none')
+        ? {{ _("Annotations on documents are only carried when those documents are copied too.") | tojson }} : '';
+    window._carryKeys = keys;
+}
+
+// ── Transfer lists: source project > collections > documents ────────────────
+const tx = {docs: new Set(), cols: new Set(), lchk: {d: new Set(), c: new Set()}, rchk: {d: new Set(), c: new Set()}, folded: new Set()};
+const TXT = {
+    noCollection: {{ _("No collection") | tojson }},
+    missing:      {{ _("file missing") | tojson }},
+    nothing:      {{ _("Nothing to show") | tojson }},
+    baseline:     {{ _("becomes a baseline") | tojson }},
+    toCopy:       {{ _("To copy") | tojson }},
+    docsIn:       {{ _("document(s) in") | tojson }},
+    collections:  {{ _("collection(s) will be copied") | tojson }},
+    selectAll:    {{ _("select all") | tojson }}
+};
+
+function txGroups() {
+    if (!cloneSources) return [];
+    const groups = cloneSources.collections.map(c => ({id: c.id, label: c.label, col: c,
+        docs: cloneSources.documents.filter(d => d.collection_run_id === c.id)}));
+    const free = cloneSources.documents.filter(d => !d.collection_run_id);
+    if (free.length) groups.push({id: null, label: TXT.noCollection, col: null, docs: free});
+    return groups;
+}
+
+function txReset() {
+    tx.docs.clear(); tx.cols.clear();
+    ['lchk', 'rchk'].forEach(k => { tx[k].d.clear(); tx[k].c.clear(); });
+    tx.folded.clear();
+    const f = document.getElementById('tx-filter'); if (f) f.value = '';
+    txRender();
+}
+
+function txRender() {
+    const left = document.getElementById('tx-left'), right = document.getElementById('tx-right');
+    if (!left) return;
+    const q = (document.getElementById('tx-filter').value || '').trim().toLowerCase();
+    const name = cloneSources ? cloneSources.project.name : '';
+    document.getElementById('tx-left-title').textContent = name;
+    document.getElementById('tx-right-title').textContent = TXT.toCopy + (name ? ' — ' + name : '');
+    left.innerHTML = ''; right.innerHTML = '';
+    const groups = txGroups();
+    const involved = new Set();
+
+    groups.forEach(g => {
+        const key = g.id === null ? 'free' : String(g.id);
+        const remaining = g.docs.filter(d => !tx.docs.has(d.id));
+        const chosen = g.docs.filter(d => tx.docs.has(d.id));
+        const matches = d => !q || d.title.toLowerCase().indexOf(q) >= 0 || g.label.toLowerCase().indexOf(q) >= 0;
+
+        const showLeft = (g.id !== null && !tx.cols.has(g.id)) || remaining.length > 0;
+        if (showLeft) {
+            const shown = remaining.filter(matches);
+            if (!q || shown.length || g.label.toLowerCase().indexOf(q) >= 0)
+                txGroupRow(left, 'l', key, g, shown, g.docs.length ? remaining.length + '/' + g.docs.length : '0');
+        }
+        const showRight = (g.id !== null && tx.cols.has(g.id)) || chosen.length > 0;
+        if (showRight) {
+            let note = '';
+            if (g.col && !g.col.is_baseline && g.col.baseline_run_id && !tx.cols.has(g.col.baseline_run_id)
+                && !groups.some(o => o.id === g.col.baseline_run_id && o.docs.some(d => tx.docs.has(d.id))))
+                note = TXT.baseline;
+            txGroupRow(right, 'r', key, g, chosen, String(chosen.length), note);
+            if (g.id !== null) involved.add(g.id);
+        }
+    });
+    if (!left.children.length) txEmpty(left);
+    if (!right.children.length) txEmpty(right);
+
+    const root = document.getElementById('tx-root');
+    root.checked = groups.length > 0 && groups.every(g => tx.lchk.c.has(g.id === null ? 'free' : g.id)) &&
+        cloneSources.documents.every(d => tx.docs.has(d.id) || tx.lchk.d.has(d.id) || !d.available);
+
+    document.getElementById('clone-scope').value = (tx.docs.size || tx.cols.size) ? 'selection' : 'none';
+    document.getElementById('source-document-ids').value = Array.from(tx.docs).join(',');
+    document.getElementById('source-collection-ids').value = Array.from(tx.cols).join(',');
+    const text = (tx.docs.size || tx.cols.size)
+        ? tx.docs.size + ' ' + TXT.docsIn + ' ' + involved.size + ' ' + TXT.collections : '';
+    document.getElementById('clone-summary').textContent = text;
+    window._cloneSummary = text;
+    if (typeof carryChanged === 'function' && cloneSources) carryChanged();
+}
+
+function txEmpty(el) {
+    const d = document.createElement('div'); d.className = 'tx-empty'; d.textContent = TXT.nothing; el.appendChild(d);
+}
+
+function txGroupRow(el, side, key, g, docs, count, note) {
+    const chk = side === 'l' ? tx.lchk : tx.rchk;
+    const folded = tx.folded.has(side + key);
+    const row = document.createElement('div'); row.className = 'tx-group';
+    const caret = document.createElement('span'); caret.className = 'tx-caret'; caret.textContent = folded ? '▸' : '▾';
+    caret.onclick = () => { folded ? tx.folded.delete(side + key) : tx.folded.add(side + key); txRender(); };
+    const cb = document.createElement('input'); cb.type = 'checkbox';
+    cb.checked = chk.c.has(g.id === null ? 'free' : g.id);
+    cb.onchange = () => {
+        const id = g.id === null ? 'free' : g.id;
+        cb.checked ? chk.c.add(id) : chk.c.delete(id);
+        docs.forEach(d => { if (d.available || side === 'r') cb.checked ? chk.d.add(d.id) : chk.d.delete(d.id); });
+        txRender();
+    };
+    const label = document.createElement('span');
+    label.textContent = g.label + (g.col && g.col.is_baseline ? ' ★' : '') + ' (' + count + ')';
+    row.appendChild(caret); row.appendChild(cb); row.appendChild(label);
+    if (note) { const nt = document.createElement('span'); nt.className = 'tx-note'; nt.textContent = '— ' + note; row.appendChild(nt); }
+    el.appendChild(row);
+    if (folded) return;
+    docs.forEach(d => {
+        const r = document.createElement('label'); r.className = 'tx-doc' + (d.available ? '' : ' missing');
+        const c = document.createElement('input'); c.type = 'checkbox'; c.disabled = side === 'l' && !d.available;
+        c.checked = chk.d.has(d.id);
+        c.onchange = () => { c.checked ? chk.d.add(d.id) : chk.d.delete(d.id); txRender(); };
+        const t = document.createElement('span');
+        t.textContent = d.title + (d.available ? '' : ' — ' + TXT.missing);
+        r.appendChild(c); r.appendChild(t); el.appendChild(r);
+    });
+}
+
+function txToggleRoot(on) {
+    tx.lchk.c.clear(); tx.lchk.d.clear();
+    if (on) {
+        txGroups().forEach(g => {
+            const remaining = g.docs.filter(d => !tx.docs.has(d.id));
+            if (g.id !== null && !tx.cols.has(g.id) || remaining.length) tx.lchk.c.add(g.id === null ? 'free' : g.id);
+            remaining.forEach(d => { if (d.available) tx.lchk.d.add(d.id); });
+        });
+    }
+    txRender();
+}
+
+function txMove(all) {
+    txGroups().forEach(g => {
+        const id = g.id === null ? 'free' : g.id;
+        const whole = all || tx.lchk.c.has(id);
+        if (whole && g.id !== null) tx.cols.add(g.id);
+        g.docs.forEach(d => { if (d.available && (whole || tx.lchk.d.has(d.id))) tx.docs.add(d.id); });
+    });
+    tx.lchk.c.clear(); tx.lchk.d.clear();
+    txRender();
+}
+
+function txBack(all) {
+    if (all) { tx.docs.clear(); tx.cols.clear(); }
+    else {
+        txGroups().forEach(g => {
+            const id = g.id === null ? 'free' : g.id;
+            if (tx.rchk.c.has(id)) { if (g.id !== null) tx.cols.delete(g.id); g.docs.forEach(d => tx.docs.delete(d.id)); }
+            g.docs.forEach(d => { if (tx.rchk.d.has(d.id)) tx.docs.delete(d.id); });
+        });
+    }
+    tx.rchk.c.clear(); tx.rchk.d.clear();
+    txRender();
+}
+
+function scopeChanged() { txRender(); }
+
+function prepareSubmit() {
+    const html = editorDesc.root.innerHTML;
+    document.getElementById('input-description').value = html === '<p><br></p>' ? '' : html;
+    document.getElementById('wizard-members-json').value = JSON.stringify(
+        Object.entries(selectedMembers).map(([id, m]) => ({user_id: parseInt(id), role: m.role}))
+    );
+}
+</script>
+{% endblock %}

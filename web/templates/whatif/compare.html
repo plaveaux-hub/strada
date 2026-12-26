@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Compare scenarios") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/whatif">{{ _("What-If") }}</a> / <strong>{{ _("Compare") }}</strong></div>
+{% endblock %}
+{% block content %}
+{% set tab = 'scenarios' %}{% set page_title = _("Compare") %}
+{% include "whatif/_head.html" %}
+<section class="wi-card" aria-labelledby="wi-cmp">
+    <h2 id="wi-cmp">{{ _("Scenarios side by side") }}</h2>
+    <div style="overflow-x:auto;">
+    <table class="data-table" style="font-size:0.82rem;">
+        <thead><tr><th>{{ _("Scenario") }}</th><th>{{ _("Pareto front") }}</th><th>{{ _("Sufficient") }}</th>
+            <th>{{ _("Targets met (last checkpoint)") }}</th><th>{{ _("At stake met") }}</th><th>{{ _("Last target met") }}</th>
+            <th>{{ _("Held effects") }}</th>
+            {% if cmp.budget_compared %}<th style="text-align:right;">{{ _("Build allocated") }} ({{ cmp.currency }})</th>{% endif %}
+            <th>{{ _("Reversibility") }}</th></tr></thead>
+        <tbody>
+        {% for sc in scenarios %}{% set r = cmp.results[sc.id] %}{% set last = r.checkpoints[-1] if r.checkpoints else none %}
+        <tr>
+            <td><a href="/projects/{{ project.id }}/whatif/{{ sc.id }}"><strong>{{ sc.name }}</strong></a><br><span class="wi-muted">{{ r.checkpoints | map(attribute='label') | join(', ') }}</span></td>
+            <td>{% if sc.id in cmp.front %}★ {{ _("on the front") }}{% else %}<span class="wi-muted">{{ _("dominated") }}</span>{% endif %}</td>
+            <td>{% if r.sufficient is none %}—{% elif r.sufficient %}<span class="wi-st wi-met">✓</span>{% else %}<span class="wi-st wi-not_met">✗ {{ _("insufficient") }}</span>{% endif %}</td>
+            <td>{% if last %}{{ last.met }} / {{ last.total }}{% if r.targets_met_share is not none %} ({{ (r.targets_met_share * 100) | round | int }} %){% endif %}{% endif %}</td>
+            <td>{% if last and last.at_stake_total %}{{ last.at_stake_met }} / {{ last.at_stake_total }}{% else %}—{% endif %}</td>
+            <td>{{ r.last_target_date or '—' }}</td>
+            <td>{{ r.held | length }}</td>
+            {% if cmp.budget_compared %}<td style="text-align:right;">{{ '{:,.0f}'.format(r.budget.totals[cmp.currency].build.allocated) }}</td>{% endif %}
+            <td>{{ (r.reversibility * 100) | round | int }} %</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <p class="wi-muted" style="margin-top:0.5rem;">
+        {{ _("The Pareto front keeps every scenario that no other beats on all criteria at once: share of targets met, date of the last target met, reversibility, and build budget when every scenario is in the same currency. Sufficiency is shown, not used to rank: an insufficient scenario stays visible, marked, whatever its rank.") }}
+    </p>
+    {% if not cmp.budget_compared %}<p class="wi-muted">{{ _("Budgets are in several currencies: they are not compared.") }}</p>{% endif %}
+</section>
+{% endblock %}

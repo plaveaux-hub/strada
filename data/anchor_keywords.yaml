@@ -1,0 +1,500 @@
+bp:
+  en:
+  - business activity
+  - business flow
+  - business operations
+  - business process
+  - business workflow
+  - operational functioning
+  - operational procedure
+  - operational process
+  - value chain
+  - value stream
+  - work stream
+  fr:
+  - activité métier
+  - chaîne de valeur
+  - flux de travail
+  - flux métier
+  - fonctionnement opérationnel
+  - opérations métier
+  - processus métier
+  - processus opérationnel
+  - procédure opérationnelle
+  - value stream
+  - workflow métier
+bt:
+  en:
+  - corporate priority
+  - group objective
+  - group priority
+  - long-term plan
+  - medium-term plan
+  - strategic ambition
+  - strategic axis
+  - strategic objective
+  - strategic plan
+  - strategic priority
+  - strategic target
+  - strategic transformation
+  - strategic vision
+  fr:
+  - ambition stratégique
+  - axe stratégique
+  - cible stratégique
+  - objectif groupe
+  - objectif stratégique
+  - plan stratégique
+  - plan à long terme
+  - plan à moyen terme
+  - priorité entreprise
+  - priorité groupe
+  - priorité stratégique
+  - transformation stratégique
+  - vision stratégique
+cc:
+  en:
+  - capability
+  - core competency
+  - critical capability
+  - key competency
+  - organisational aptitude
+  - organisational capability
+  - strategic capability
+  - strategic competency
+  fr:
+  - aptitude organisationnelle
+  - capability
+  - capacité critique
+  - capacité organisationnelle
+  - capacité stratégique
+  - compétence clé
+  - compétence organisationnelle
+  - compétence stratégique
+dc_budget:
+  en:
+  - data budget
+  - data budget allocation
+  - data capex
+  - data envelope
+  - data financial plan
+  - data financial resources
+  - data financing
+  - data investment
+  - data office budget
+  - data office financial plan
+  - data office funding
+  - data operating cost
+  - data opex
+  - dc financing
+  - dc funding
+  - dc operating cost
+  - dc run cost
+  fr:
+  - allocation budget data
+  - budget data
+  - budget data office
+  - budget données
+  - budget du data office
+  - capex data
+  - coût fonctionnement dc
+  - coût opérationnel data
+  - coût run dc
+  - dotation data
+  - enveloppe data
+  - enveloppe données
+  - financement data
+  - financement data office
+  - financement dc
+  - financement des dc
+  - investissement data
+  - opex data
+  - plan financier data
+  - plan financier data office
+  - ressources financières data
+dc_data:
+  en:
+  - anonymisation
+  - data asset
+  - data catalog
+  - data classification
+  - data confidentiality
+  - data consent
+  - data criticality
+  - data dependency
+  - data dictionary
+  - data encryption
+  - data entity
+  - data impact
+  - data lineage
+  - data model
+  - data modelling
+  - data ownership
+  - data quality
+  - data quality control
+  - data residency
+  - data schema
+  - data sensitivity
+  - data stewardship
+  - data traceability
+  - dataset
+  - dq
+  - dq rule
+  - gdpr
+  - master data
+  - mdm
+  - metadata
+  - personal data
+  - pseudonymisation
+  - quality rule
+  - quality score
+  - reference data
+  fr:
+  - actif data
+  - actif données
+  - anonymisation
+  - asset données
+  - catalogue données
+  - chiffrement données
+  - classification données
+  - confidentialité données
+  - consentement données
+  - contrôle qualité données
+  - criticité données
+  - data dictionary
+  - data ownership
+  - dataset
+  - dictionnaire données
+  - données de référence
+  - données maîtres
+  - données personnelles
+  - données référentielles
+  - dq
+  - dépendance données
+  - entité données
+  - gdpr données
+  - impact données
+  - indicateur qualité données
+  - intendance données
+  - jeu de données
+  - lignage données
+  - lineage données
+  - master data
+  - mdm
+  - metadata
+  - modèle données
+  - modélisation données
+  - métadonnées
+  - ownership données
+  - propriété données
+  - pseudonymisation
+  - qualité data
+  - qualité données
+  - rgpd données
+  - règle dq
+  - règle qualité
+  - référentiel
+  - schéma données
+  - score qualité
+  - sensibilité données
+  - stewardship données
+  - taux qualité
+  - traçabilité données
+dc_people:
+  en:
+  - accountability
+  - accountable
+  - cdo
+  - chief data officer
+  - consulted
+  - data analyst
+  - data architect
+  - data certification
+  - data chapter
+  - data citizen
+  - data citizenship
+  - data council
+  - data engineer
+  - data governance manager
+  - data lead
+  - data literacy
+  - data manager
+  - data office
+  - data officer
+  - data org chart
+  - data owner
+  - data quality manager
+  - data recruitment
+  - data reporting line
+  - data scientist
+  - data skills
+  - data squad
+  - data steward
+  - data team
+  - data training
+  - governance committee
+  - informed
+  - owner
+  - raci
+  - responsible
+  - steward
+  - upskilling
+  fr:
+  - accountability
+  - accountable
+  - analyste données
+  - architecte données
+  - bureau data
+  - cdo
+  - certification data
+  - chapter data
+  - chief data officer
+  - citoyenneté données
+  - comité de gouvernance
+  - compétences data
+  - consulted
+  - data analyst
+  - data architect
+  - data citizen
+  - data citizenship
+  - data council
+  - data engineer
+  - data lead
+  - data literacy
+  - data manager
+  - data office
+  - data officer
+  - data owner
+  - data scientist
+  - data steward
+  - data team
+  - formation data
+  - gestionnaire données
+  - guild data
+  - hiérarchie data
+  - informed
+  - intendant données
+  - montée en compétences
+  - nomination data
+  - organigramme data
+  - propriétaire données
+  - raci
+  - rattachement data
+  - recrutement data
+  - reporting data
+  - responsabilisation
+  - responsable données
+  - responsable qualité données
+  - responsible
+  - squad data
+  - steward
+  - équipe data
+dc_process:
+  en:
+  - data archiving
+  - data audit
+  - data charter
+  - data committee
+  - data compliance
+  - data council meeting
+  - data cycle
+  - data directive
+  - data governance
+  - data lifecycle
+  - data policy
+  - data procedure
+  - data quality control
+  - data quality review
+  - data regulation
+  - data review
+  - data service agreement
+  - data service level
+  - data sla
+  - governance framework
+  - monthly data review
+  - quarterly data review
+  - retention policy
+  fr:
+  - archivage données
+  - audit data
+  - audit données
+  - cadre gouvernance
+  - charte data
+  - charte données
+  - comité data
+  - comité de données
+  - comité gouvernance données
+  - conformité data
+  - conformité données
+  - contrat service données
+  - contrôle qualité données
+  - cycle data
+  - cycle de vie données
+  - directive données
+  - engagement service données
+  - framework gouvernance
+  - gouvernance data
+  - gouvernance données
+  - norme données
+  - politique data
+  - politique données
+  - politique rétention
+  - procédure data
+  - procédure données
+  - revue data
+  - revue mensuelle data
+  - revue qualité données
+  - revue trimestrielle data
+  - règlement données
+  - sla data
+  - sla données
+dc_roadmap:
+  en:
+  - data milestones
+  - data office roadmap
+  - data office schedule
+  - data prioritisation
+  - data programme
+  - data replanning
+  - data roadmap
+  - dc evolution plan
+  - dc improvement plan
+  - dc milestones
+  - dc prioritisation
+  - dc programme
+  - dc replanning
+  - dc roadmap
+  - dc schedule
+  fr:
+  - calendrier data office
+  - calendrier dc
+  - feuille de route data
+  - feuille de route data office
+  - feuille de route des dc
+  - jalons data
+  - jalons dc
+  - plan d'évolution des dc
+  - plan évolution dc
+  - priorisation data
+  - prioritisation dc
+  - programme data
+  - programme dc
+  - replanification data
+  - replanification dc
+  - roadmap data
+  - roadmap data office
+  - roadmap dc
+  - roadmap des dc
+dc_system:
+  en:
+  - data api
+  - data architecture
+  - data catalog
+  - data connector
+  - data decommission
+  - data elt
+  - data etl
+  - data fabric
+  - data flow
+  - data hub
+  - data ingestion
+  - data integration
+  - data lake
+  - data mesh
+  - data migration
+  - data orchestration
+  - data pipeline
+  - data platform
+  - data platform deployment
+  - data production release
+  - data quality tool
+  - data solution
+  - data tool
+  - data tool shutdown
+  - data warehouse
+  - lakehouse
+  - platform architecture
+  - platform migration
+  fr:
+  - api données
+  - architecture data
+  - architecture données
+  - architecture plateforme données
+  - arrêt outil data
+  - catalogue données
+  - connecteur données
+  - data fabric
+  - data hub
+  - data lake
+  - data mesh
+  - data warehouse
+  - décommissionnement données
+  - déploiement plateforme data
+  - elt données
+  - entrepôt données
+  - etl données
+  - flux données
+  - ingestion données
+  - intégration données
+  - lac données
+  - lakehouse
+  - migration data
+  - migration données
+  - migration plateforme
+  - mise en production données
+  - orchestration données
+  - outil data
+  - outil données
+  - outil qualité données
+  - pipeline data
+  - pipeline données
+  - plateforme data
+  - plateforme données
+  - solution data
+  - urbanisme données
+re:
+  en:
+  - deliverable
+  - delivered
+  - delivered programme
+  - delivered tool
+  - deployed
+  - deployed solution
+  - deployment
+  - go-live
+  - implementation
+  - in production
+  - initiative
+  - launch
+  - mvp
+  - pilot
+  - pilot project
+  - poc
+  - proof of concept
+  - prototype
+  - release
+  - rollout
+  fr:
+  - déploiement
+  - déployé
+  - déployée
+  - go-live
+  - implémentation
+  - initiative
+  - lancement
+  - livrable
+  - livré
+  - livrée
+  - mise en production
+  - mise en œuvre
+  - mvp
+  - outil livré
+  - pilote
+  - poc
+  - programme livré
+  - projet pilote
+  - proof of concept
+  - prototype
+  - release
+  - rollout
+  - solution déployée

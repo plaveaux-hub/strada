@@ -1,0 +1,2081 @@
+{% extends "base.html" %}
+{% block title %}Settings — {{ project.name }} — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ _("Settings") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+.stg { max-width: 860px; margin: 0 auto; }
+.stg-tabs {
+    display: flex; gap: 0; border-bottom: 2px solid var(--border);
+    margin-bottom: 1.5rem; overflow-x: auto;
+}
+.stg-tab {
+    padding: 0.6rem 1.2rem; font-size: 0.82rem; font-weight: 600;
+    color: var(--text-muted); cursor: pointer; border: none; background: none;
+    border-bottom: 2px solid transparent; margin-bottom: -2px;
+    white-space: nowrap; transition: color 0.15s, border-color 0.15s;
+    font-family: inherit;
+}
+.stg-tab:hover { color: var(--text); }
+.stg-tab.active { color: var(--primary-light); border-bottom-color: var(--primary-light); }
+.stg-panel { display: none; animation: stgFade 0.2s ease; }
+.stg-panel.active { display: block; }
+@keyframes stgFade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+
+.stg-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); margin-bottom: 1rem; overflow: hidden;
+}
+.stg-card-head {
+    display: flex; align-items: center; gap: 0.75rem;
+    padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+}
+.stg-card-icon {
+    width: 32px; height: 32px; border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.95rem; flex-shrink: 0;
+}
+.stg-card-title { font-size: 0.88rem; font-weight: 600; color: var(--text); }
+.stg-card-sub   { font-size: 0.75rem; color: var(--text-muted); margin-top: 1px; }
+.stg-card-body  { padding: 1.25rem; }
+.stg-stat-box   { border:1px solid var(--border); border-radius:8px; padding:.65rem .75rem; text-align:center; background:var(--surface-2); }
+.stg-stat-n     { font-size:1.4rem; font-weight:700; color:var(--text1); line-height:1; }
+.stg-stat-l     { font-size:0.75rem; color:var(--text3); margin-top:.25rem; text-transform:uppercase; letter-spacing:.05em; }
+
+/* Members table */
+.pm-table { width: 100%; border-collapse: collapse; }
+.pm-table th { padding: 0.4rem 0.75rem; font-size: 0.75rem; font-weight: 700;
+               text-transform: uppercase; letter-spacing: .07em; color: var(--text-faint);
+               border-bottom: 1px solid var(--border); text-align: left; }
+.pm-table td { padding: 0.5rem 0.75rem; font-size: 0.82rem; border-bottom: 1px solid var(--border); }
+.pm-table tr:last-child td { border-bottom: none; }
+.pm-table tr:hover td { background: var(--surface-2); }
+.role-badge { display:inline-block; padding:.15rem .5rem; border-radius:4px; font-size:0.75rem; font-weight:600; }
+.role-admin    { background:rgba(239,68,68,.15);   color:#f87171; }
+.role-analyst  { background:rgba(110,168,254,.12); color:var(--primary-light); }
+.role-readonly { background:rgba(120,120,120,.12); color:var(--text-muted); }
+
+/* Scope chips */
+.scopes-active { display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem; }
+.scope-card { display:flex; align-items:center; justify-content:space-between; gap:0.5rem;
+              background:var(--surface); border:1px solid var(--border);
+              border-radius:var(--radius-md); padding:0.5rem 0.75rem; min-width:160px; }
+.scope-card.scope-system { border-color:var(--primary-light); background:var(--surface-2); }
+.scope-name { font-size:0.85rem; font-weight:600; }
+.scope-meta { font-size:0.75rem; color:var(--text-muted); }
+.scope-remove-btn { background:none; border:none; color:var(--text-faint); cursor:pointer; font-size:1.2rem; padding:0 0.2rem; }
+.scope-remove-btn:hover { color:var(--danger); }
+.scope-lock { font-size:0.8rem; color:var(--text-faint); }
+</style>
+
+<div class="stg">
+
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.25rem; flex-wrap:wrap; gap:.5rem;">
+        <div>
+            <h1 style="font-size:1.4rem; font-weight:700;">{{ _("⚙ %(name)s — Settings", name=project.name) }}</h1>
+            {% if project.client %}<p class="page-subtitle">{{ project.client }}</p>{% endif %}
+        </div>
+        <a href="/projects/{{ project.id }}" class="btn btn-ghost btn-small">{{ _("← Dashboard") }}</a>
+    </div>
+
+    {% if msg == 'saved' %}<div class="toast-inline toast-success" style="margin-bottom:1rem;">{{ _("✓ Saved.") }}</div>{% endif %}
+
+    <!-- Tabs -->
+    <div class="stg-tabs">
+        <button class="stg-tab {% if active_tab == 'general' or not active_tab %}active{% endif %}"
+                data-on-click='[["call","stgTab",["general",{"$":"el"}],0]]'>{{ _("General") }}</button>
+        <button class="stg-tab {% if active_tab == 'members' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["members",{"$":"el"}],0]]'>{{ _("Members") }}</button>
+        <button class="stg-tab {% if active_tab == 'glossary' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["glossary",{"$":"el"}],0]]'>{{ _("Glossary") }}</button>
+        <button class="stg-tab {% if active_tab == 'doctypes' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["doctypes",{"$":"el"}],0]]'>{{ _("Document Types") }}</button>
+        <button class="stg-tab {% if active_tab == 'analysis' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["analysis",{"$":"el"}],0]]'>{{ _("Analysis") }}</button>
+        <button class="stg-tab {% if active_tab == 'periods' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["periods",{"$":"el"}],0]]'>{{ _("Periods") }}</button>
+        {# Always shown (15 Dec 2026): hidden until a STRADA admin enabled e-mail ingestion, the tab left no way to
+           know the feature existed — and it hid the RE connectors tab, which does not depend on it #}
+        <button class="stg-tab {% if active_tab == 'email' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["email",{"$":"el"}],0]]'>{{ _("✉ Email Ingestion") }}</button>
+        <button class="stg-tab {% if active_tab == 're_connectors' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["re_connectors",{"$":"el"}],0]]'>{{ _("⚡ RE Connectors") }}</button>
+        <button class="stg-tab {% if active_tab == 'signal-quality' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["signal-quality",{"$":"el"}],0]]'>{{ _("Signal Quality") }}</button>
+        <button class="stg-tab {% if active_tab == 'ai' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["ai",{"$":"el"}],0]]'>🧠 {{ _("AI") }}</button>
+        <button class="stg-tab {% if active_tab == 'drift' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["drift",{"$":"el"}],0],["call","loadDriftTreemap",[],0]]'>⚠ {{ _("Catalogue Drift") }}</button>
+        <button class="stg-tab {% if active_tab == 'danger' %}active{% endif %}"
+                data-on-click='[["call","stgTab",["danger",{"$":"el"}],0]]' style="color:var(--danger);">{{ _("Danger") }}</button>
+    </div>
+
+    {# ═══════════ GENERAL ═══════════ #}
+    <div id="stg-general" class="stg-panel {% if active_tab == 'general' or not active_tab %}active{% endif %}">
+
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(79,140,255,0.1);">✏️</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Project Information") }}</div>
+                    <div class="stg-card-sub">{{ _("Name, client, owner, description and version") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <form method="POST" action="/projects/{{ project.id }}/edit" id="edit-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <div class="form-row">
+                        <div class="form-group form-group-grow">
+                            <label class="map-label">{{ _("Name") }}</label>
+                            <input type="text" name="name" value="{{ project.name }}" required>
+                        </div>
+                        <div class="form-group form-group-grow">
+                            <label class="map-label">{{ _("Client") }}</label>
+                            <input type="text" name="client" value="{{ project.client or '' }}">
+                        </div>
+                        <div class="form-group form-group-grow">
+                            <label class="map-label">{{ _("Owner") }}</label>
+                            <select name="owner_id" class="map-select">
+                                <option value="0">{{ _("— None —") }}</option>
+                                {% for u in users %}
+                                <option value="{{ u.id }}" {{ 'selected' if project.owner_id == u.id }}>{{ u.display_name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div style="margin-top:0.75rem;">
+                        <label class="map-label">{{ _("Description") }}</label>
+                        <div class="rich-editor-wrap compact">
+                            <div id="editor-desc"></div>
+                        </div>
+                        <input type="hidden" name="description" id="input-desc">
+                    </div>
+                    <div class="form-row" style="margin-top:0.75rem;">
+                        <div class="form-group" style="min-width:140px;">
+                            <label class="map-label">{{ _("Version label") }}</label>
+                            <input type="text" name="version_label" value="{{ project.version_label or '' }}" placeholder="v1.0...">
+                        </div>
+                        <div class="form-group" style="justify-content:flex-end; margin-left:auto;">
+                            <label class="map-label" style="visibility:hidden;">_</label>
+                            <button type="submit" class="btn btn-primary btn-small">{{ _("Save") }}</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(52,211,153,0.1);">📋</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Clone &amp; Version") }}</div>
+                    <div class="stg-card-sub">{{ _("Create a versioned copy of this project") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <form method="POST" action="/projects/{{ project.id }}/clone">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <div class="form-row">
+                        <div class="form-group form-group-grow">
+                            <label class="map-label">{{ _("New name") }}</label>
+                            <input type="text" name="new_name" value="{{ project.name }}" placeholder="{{ _('New name') }}">
+                        </div>
+                        <div class="form-group" style="min-width:130px;">
+                            <label class="map-label">{{ _("Version") }}</label>
+                            <input type="text" name="new_version" placeholder="v2.0..." class="input-compact">
+                        </div>
+                        <div class="form-group" style="justify-content:flex-end;">
+                            <label class="map-label" style="visibility:hidden;">_</label>
+                            <button type="submit" class="btn btn-secondary btn-small">{{ _("Clone") }}</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(245,158,66,0.1);">📦</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Export &amp; Archive") }}</div>
+                    <div class="stg-card-sub">{{ _("Export to ZIP or archive this project") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div class="btn-group">
+                    <a href="/projects/{{ project.id }}/export" class="btn btn-secondary btn-small">{{ _("📦 Export ZIP") }}</a>
+                    {% if user_project_role in ('admin', 'analyst') %}<a href="/projects/{{ project.id }}/backup" class="btn btn-secondary btn-small" title="{{ _('Full backup — data + files + vocab') }}">{{ _("💾 Full Backup") }}</a>{% endif %}
+                    <form method="POST" action="/projects/{{ project.id }}/archive" style="display:inline">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn btn-ghost btn-small">
+                            {{ '📂 Unarchive' if project.archived else '🗄️ Archive' }}
+                        </button>
+                    </form>
+                </div>
+                <div class="cell-muted" style="font-size:0.75rem;margin-top:0.4rem;">
+                    {{ _("Full Backup includes all data, source documents, and vocabulary — use to migrate to a new installation.") }}
+                </div>
+            </div>
+        </div>
+
+        <script nonce="{{ csp_nonce() }}">
+        const editorDesc = new Quill('#editor-desc', {
+            theme: 'snow',
+            modules: { toolbar: [['bold','italic'],[{'list':'bullet'}],['link'],['clean']] },
+            placeholder: 'Project description...'
+        });
+        const _projDescHtml = {{ (project.description or '') | tojson }};
+        if (_projDescHtml) editorDesc.root.innerHTML = _projDescHtml;
+        document.getElementById('edit-form').addEventListener('submit', function() {
+            const html = editorDesc.root.innerHTML;
+            document.getElementById('input-desc').value = html === '<p><br></p>' ? '' : html;
+        });
+        </script>
+    </div>
+
+    {# ═══════════ MEMBERS ═══════════ #}
+    <div id="stg-members" class="stg-panel {% if active_tab == 'members' %}active{% endif %}">
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(168,85,247,0.1);">🔐</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Project Members &amp; Roles") }}</div>
+                    <div class="stg-card-sub">
+                        <span class="role-badge role-admin">{{ _("admin") }}</span> {{ _("Full CRUD, manage members &nbsp;·&nbsp;") }}
+                        <span class="role-badge role-analyst">{{ _("analyst") }}</span> {{ _("Score, validate, review &nbsp;·&nbsp;") }}
+                        <span class="role-badge role-readonly">{{ _("readonly") }}</span> {{ _("View only") }}
+                    </div>
+                </div>
+            </div>
+            <div class="stg-card-body" style="padding:0;">
+                <table class="pm-table">
+                    <thead>
+                        <tr>
+                            <th>{{ _("User") }}</th>
+                            <th>{{ _("Username") }}</th>
+                            <th>{{ _("Current role") }}</th>
+                            <th>{{ _("Change") }}</th>
+                            <th title="{{ _('Signs level-2 decision cases and authorises the AI Policy Profile. Several members may be designated.') }}">{{ _("CDO") }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for u in all_users %}
+                    {% set current_role = membership_map.get(u.id, '') %}
+                    <tr>
+                        <td style="font-weight:600;">{{ u.display_name }}</td>
+                        <td class="cell-muted">{{ u.username }}</td>
+                        <td>
+                            {% if current_role %}
+                            <span class="role-badge role-{{ current_role }}">{{ current_role }}</span>
+                            {% else %}
+                            <span style="color:var(--text-faint);font-style:italic;font-size:.78rem;">{{ _("No access") }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="POST" action="/admin/project-members/set" style="display:flex;gap:.3rem;align-items:center;"
+                                  data-on-submit='[["when_fn","_csrfInject",[["call","_csrfInject",[{"$":"el"}],0]]]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="project_id" value="{{ project.id }}">
+                                <input type="hidden" name="user_id" value="{{ u.id }}">
+                                <input type="hidden" name="next" value="/projects/{{ project.id }}/settings?tab=members&msg=saved">
+                                <select name="role" class="map-select" style="font-size:.78rem;padding:.2rem .4rem;">
+                                    <option value="">{{ _("— Remove —") }}</option>
+                                    {% for r in member_roles %}
+                                    <option value="{{ r }}" {{ 'selected' if current_role == r }}>{{ r }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-ghost btn-small">{{ _("Set") }}</button>
+                            </form>
+                        </td>
+                        <td>{% if current_role %}<input type="checkbox" {% if u.id in cdo_ids %}checked{% endif %} aria-label="{{ _('Designated CDO') }}: {{ u.display_name }}"
+                               data-on-change='[["call","setCdo",[{{ u.id }},{"$":"el"}],0]]'>{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script nonce="{{ csp_nonce() }}">
+    window.setCdo = async function(userId, el) {
+      const r = await apiFetch('/api/v1/projects/' + {{ project.id | tojson }} + '/continuity/cdo', {method: 'PUT',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({user_id: userId, is_cdo: el.checked})}).catch(() => null);
+      if (!r || !r.ok) { el.checked = !el.checked; alert({{ _("The CDO designation was not saved.") | tojson }}); }
+    };
+    </script>
+
+    {# ═══════════ MEMBER SCOPES (GAP-03) ═══════════ #}
+    <div id="stg-scopes" class="stg-panel {% if active_tab == 'members' %}active{% endif %}" style="margin-top:1rem;">
+      <div class="stg-card">
+        <div class="stg-card-head">
+          <div class="stg-card-icon" style="background:rgba(91,79,211,0.1);">🔑</div>
+          <div>
+            <div class="stg-card-title">{{ _("Data Scopes") }}</div>
+            <div class="stg-card-sub">
+              {{ _("Restrict members to specific DC anchors.") }}
+              <strong>{{ _("view") }}</strong> {{ _("read-only ·") }} <strong>{{ _("propose") }}</strong> {{ _("submit for approval ·") }} <strong>{{ _("edit") }}</strong> {{ _("full write within scope.
+              Members without scope rows have full access (default).") }}
+            </div>
+          </div>
+        </div>
+        <div class="stg-card-body">
+          <div id="scopes-list-container">
+            <div style="font-size:0.82rem; color:var(--text-muted);">{{ _("Loading scopes…") }}</div>
+          </div>
+          <hr style="margin:0.75rem 0; border-color:var(--border);">
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:flex-end;">
+            <select id="scope-user-sel" style="font-size:0.78rem; padding:0.2rem 0.4rem;">
+              <option value="">{{ _("— User —") }}</option>
+              {% for u in all_users %}
+              {% if membership_map.get(u.id) %}
+              <option value="{{ u.id }}">{{ u.display_name }}</option>
+              {% endif %}
+              {% endfor %}
+            </select>
+            <select id="scope-type-sel" style="font-size:0.78rem; padding:0.2rem 0.4rem;"
+                    data-on-change='[["call","updateScopeValueField",[],0]]'>
+              <option value="dc_anchor">{{ _("DC Anchor") }}</option>
+              <option value="dom_level">{{ _("DOM Level") }}</option>
+              <option value="project">{{ _("Whole project") }}</option>
+            </select>
+
+            {# Dynamic value selector — rebuilt by JS when scope type changes #}
+            <select id="scope-value-sel" style="font-size:0.78rem; padding:0.2rem 0.4rem; min-width:200px;">
+              {# Populated by updateScopeValueField() on load #}
+            </select>
+
+            <select id="scope-level-sel" style="font-size:0.78rem; padding:0.2rem 0.4rem;">
+              <option value="edit">{{ _("edit") }}</option>
+              <option value="propose">{{ _("propose") }}</option>
+              <option value="view">{{ _("view") }}</option>
+            </select>
+            <button class="btn btn-small btn-primary" data-on-click='[["call","addScope",[],0]]'>{{ _("+ Add scope") }}</button>
+          </div>
+
+          {# Data for JS — injected once from server #}
+          <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"All (whole project)": _("All (whole project)")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+          const _SCOPE_DC_ANCHORS = {{ active_dc_anchors | tojson }};
+          const _SCOPE_DOM_LEVELS = {{ dom_levels | tojson }};
+
+          function updateScopeValueField() {
+              const type = document.getElementById('scope-type-sel').value;
+              const sel  = document.getElementById('scope-value-sel');
+              sel.innerHTML = '';
+
+              if (type === 'dc_anchor') {
+                  if (!_SCOPE_DC_ANCHORS.length) {
+                      sel.innerHTML = '<option value="">— No active DCs —</option>';
+                      return;
+                  }
+                  _SCOPE_DC_ANCHORS.forEach(id => {
+                      const opt = document.createElement('option');
+                      opt.value = id;
+                      opt.textContent = id;
+                      sel.appendChild(opt);
+                  });
+
+              } else if (type === 'dom_level') {
+                  _SCOPE_DOM_LEVELS.forEach(lv => {
+                      const opt = document.createElement('option');
+                      opt.value = lv;
+                      opt.textContent = lv;
+                      sel.appendChild(opt);
+                  });
+
+              } else {
+                  // project — single fixed value
+                  const opt = document.createElement('option');
+                  opt.value = 'all';
+                  opt.textContent = _t('All (whole project)');
+                  sel.appendChild(opt);
+              }
+          }
+
+          // Init on page load
+          document.addEventListener('DOMContentLoaded', updateScopeValueField);
+          </script>
+
+          <div id="pending-updates-section" style="margin-top:1rem; display:none;">
+            <div style="font-size:0.8rem; font-weight:600; color:var(--text); margin-bottom:0.4rem;">
+              {{ _("Pending Indicator Updates") }}
+              <span id="pending-badge" style="background:rgba(232,85,66,0.15); color:var(--danger);
+                font-size:0.75rem; padding:0.1rem 0.4rem; border-radius:10px; margin-left:0.3rem;"></span>
+            </div>
+            <div id="pending-list" style="font-size:0.8rem; color:var(--text-muted);">{{ _("Loading…") }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Select a user and a scope value": _("Select a user and a scope value"), "Remove this scope?": _("Remove this scope?"), "None pending.": _("None pending.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+    const _PROJECT_ID_SCOPES = {{ project.id }};
+
+    async function loadScopes() {
+        const members = {{ membership_map.keys() | list | tojson }};
+        let html = '';
+        let anyScope = false;
+        for (const uid of members) {
+            const r = await apiFetch(`/api/v1/projects/${_PROJECT_ID_SCOPES}/members/${uid}/scopes`);
+            if (!r.ok) continue;
+            const d = await r.json();
+            if (!d.data || !d.data.length) continue;
+            anyScope = true;
+            d.data.forEach(s => {
+                html += `<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.3rem;font-size:0.8rem;">
+                    <span style="font-weight:600;">${s.user_id}</span>
+                    <span style="color:var(--text-muted);">${s.scope_type}=${s.scope_value}</span>
+                    <span style="font-size:0.75rem;padding:0.1rem 0.35rem;border-radius:4px;
+                        background:rgba(91,79,211,0.1);color:var(--strada-accent);">${s.access_level}</span>
+                    <button data-on-click="${dataOn([["call","removeScope",[((s.id))],0]])}" style="margin-left:auto;background:none;border:none;
+                        cursor:pointer;color:var(--text-muted);font-size:1rem;" title="Remove">×</button>
+                </div>`;
+            });
+        }
+        document.getElementById('scopes-list-container').innerHTML =
+            anyScope ? html : '<div style="font-size:0.82rem;color:var(--text-muted);">No custom scopes — all members have full access.</div>';
+
+        // Load pending updates summary
+        const pr = await apiFetch(`/api/v1/projects/${_PROJECT_ID_SCOPES}/pending-updates/summary`);
+        if (pr.ok) {
+            const pd = await pr.json();
+            const total = pd.data?.total_pending || 0;
+            if (total > 0) {
+                document.getElementById('pending-updates-section').style.display = 'block';
+                document.getElementById('pending-badge').textContent = total + ' pending';
+                loadPendingUpdates();
+            }
+        }
+    }
+
+    async function addScope() {
+        const uid   = document.getElementById('scope-user-sel').value;
+        const type  = document.getElementById('scope-type-sel').value;
+        const val   = document.getElementById('scope-value-sel').value.trim();
+        const level = document.getElementById('scope-level-sel').value;
+        if (!uid || !val) { alert(_t('Select a user and a scope value')); return; }
+        const r = await apiFetch(`/api/v1/projects/${_PROJECT_ID_SCOPES}/members/${uid}/scopes`, {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({scope_type:type, scope_value:val, access_level:level, granted_by:0})
+        });
+        if (r.ok) { loadScopes(); }
+        else { const d=await r.json(); alert(d.detail||'Error'); }
+    }
+
+    async function removeScope(scopeId) {
+        const uid = document.getElementById('scope-user-sel').value || 0;
+        if (!confirm(_t('Remove this scope?'))) return;
+        // We need user_id — for simplicity reload after any removal attempt
+        const users = {{ membership_map.keys() | list | tojson }};
+        for (const u of users) {
+            const r = await apiFetch(`/api/v1/projects/${_PROJECT_ID_SCOPES}/members/${u}/scopes/${scopeId}`, {method:'DELETE'});
+            if (r.ok) { loadScopes(); return; }
+        }
+    }
+
+    async function loadPendingUpdates() {
+        const r = await apiFetch(`/api/v1/projects/${_PROJECT_ID_SCOPES}/pending-updates?status=pending&limit=10`);
+        if (!r.ok) return;
+        const d = await r.json();
+        const list = document.getElementById('pending-list');
+        if (!d.data || !d.data.length) { list.textContent = _t('None pending.'); return; }
+        list.innerHTML = d.data.map(p => `
+            <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem;
+                        padding:0.4rem 0.6rem;background:var(--surface-2);border-radius:4px;">
+                <span style="font-weight:600;font-size:0.78rem;">${p.dc_anchor_id}</span>
+                <span style="color:var(--text-muted);font-size:0.75rem;">${p.dimension}→${p.proposed_value}</span>
+                <span style="font-size:0.75rem;color:var(--text-muted);">by user #${p.proposed_by}</span>
+                <button data-on-click="${dataOn([["call","approvePending",[((p.id))],0]])}" class="btn btn-tiny btn-success" style="margin-left:auto;">✓</button>
+                <button data-on-click="${dataOn([["call","rejectPending",[((p.id))],0]])}" class="btn btn-tiny btn-ghost">✗</button>
+            </div>`).join('');
+    }
+
+    async function approvePending(id) {
+        const r = await apiFetch(`/api/v1/projects/${_PROJECT_ID_SCOPES}/pending-updates/${id}/approve`,
+            {method:'POST', headers:{'Content-Type':'application/json'},
+             body: JSON.stringify({reviewed_by:0, review_note:''})});
+        if (r.ok) loadScopes(); else alert('Error');
+    }
+
+    async function rejectPending(id) {
+        const r = await apiFetch(`/api/v1/projects/${_PROJECT_ID_SCOPES}/pending-updates/${id}/reject`,
+            {method:'POST', headers:{'Content-Type':'application/json'},
+             body: JSON.stringify({reviewed_by:0, review_note:''})});
+        if (r.ok) loadScopes(); else alert('Error');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.getElementById('stg-scopes')) loadScopes();
+    });
+    </script>
+
+    {# ═══════════ GLOSSARY ═══════════ #}
+    <div id="stg-glossary" class="stg-panel {% if active_tab == 'glossary' %}active{% endif %}">
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(52,211,153,0.1);">📖</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Glossary Collection") }}</div>
+                    <div class="stg-card-sub">{{ _("Domains activated for this project") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div class="scopes-active">
+                    {% for d in project_domains %}
+                    <div class="scope-card {% if d.is_system %}scope-system{% endif %}">
+                        <div style="display:flex;flex-direction:column;">
+                            <span class="scope-name">{{ d.domain }}</span>
+                            <span class="scope-meta">{{ _("%(term_count)s terms", term_count=d.term_count) }}</span>
+                        </div>
+                        {% if not d.is_system %}
+                        <button class="scope-remove-btn"
+                                data-on-click='[["call","deactivateDomain",[{{ (project.id)|tojson }},{{ (((d.domain)|string))|tojson }},{"$":"el"}],0]]'
+                                title="{{ _('Remove') }}">×</button>
+                        {% else %}
+                        <span class="scope-lock" title="{{ _('DOM is always active') }}">🔒</span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                    {% if not project_domains %}
+                    <span style="color:var(--text-muted);font-size:.85rem;">{{ _("No domains activated.") }}</span>
+                    {% endif %}
+                </div>
+                <select id="domain-selector" class="filter-select-sm"
+                        data-on-change='[["call","activateDomain",[{{ (project.id)|tojson }},{"$":"el"}],0]]'>
+                    <option value="">{{ _("+ Add domain…") }}</option>
+                    {% for d in available_domains %}
+                    <option value="{{ d.domain }}">{{ _("%(domain)s (%(term_count)s terms)", domain=d.domain, term_count=d.term_count) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Cannot remove": _("Cannot remove")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+        async function activateDomain(pid, sel) {
+            const domain = sel.value; if (!domain) return;
+            const r = await apiFetch(`/api/v1/glossary/projects/${pid}/domains/${encodeURIComponent(domain)}/activate`,{method:'POST'});
+            if (r.ok) location.reload(); else { const d=await r.json(); alert(d.error?.message||'Error'); }
+            sel.value='';
+        }
+        async function deactivateDomain(pid, domain, btn) {
+            if (!confirm(`Remove "${domain}" from this project?`)) return;
+            const r = await apiFetch(`/api/v1/glossary/projects/${pid}/domains/${encodeURIComponent(domain)}/deactivate`,{method:'POST'});
+            if (r.ok) location.reload(); else { const d=await r.json(); alert(d.error?.message||_t('Cannot remove')); }
+        }
+        </script>
+    </div>
+
+    {# ═══════════ DOCUMENT TYPES ═══════════ #}
+    <div id="stg-doctypes" class="stg-panel {% if active_tab == 'doctypes' %}active{% endif %}">
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(79,140,255,0.1);">📄</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Document Types") }}</div>
+                    <div class="stg-card-sub">{{ _("Document categories available in this project") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <a href="/projects/{{ project.id }}/documents/types"
+                   class="btn btn-secondary btn-small">{{ _("Manage Document Types →") }}</a>
+                <p style="font-size:.78rem;color:var(--text-muted);margin-top:.75rem;">
+                    {{ _("%(doc_type_count)s type(s) configured for this project.", doc_type_count=doc_type_count) }}
+                </p>
+            </div>
+        </div>
+    </div>
+
+    {# ═══════════ ANALYSIS ═══════════ #}
+    <div id="stg-analysis" class="stg-panel {% if active_tab == 'analysis' %}active{% endif %}">
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(167,139,250,0.1);">🧠</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Corpus Run Settings") }}</div>
+                    <div class="stg-card-sub">{{ _("AI analysis configuration for this project") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <form method="POST" action="/projects/{{ project.id }}/settings/analysis"
+                      style="display:flex;align-items:flex-end;gap:1rem;flex-wrap:wrap;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <div class="form-group" style="min-width:220px;">
+                        <label class="map-label">{{ _("Corpus run timeout (minutes)") }}</label>
+                        <input type="number" name="corpus_run_timeout" class="map-select"
+                               min="5" max="480" step="5"
+                               value="{{ corpus_run_timeout }}" style="width:100px;">
+                        <div style="font-size:.75rem;color:var(--text-muted);margin-top:.3rem;">
+                            {{ _("Runs still active after this delay are considered stuck.") }}<br>
+                            {{ _("Default: 60 min. Range: 5–480 min.") }}
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <button type="submit" class="btn btn-secondary btn-small">{{ _("Save") }}</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    {# ── HS PPSD Weights ── #}
+        <div class="stg-card" style="margin-top:1.25rem;">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(91,79,211,0.1);">⚖</div>
+                <div>
+                    <div class="stg-card-title">{{ _("PPSD Health Score Weights") }}</div>
+                    <div class="stg-card-sub">{{ _("Relative weight of each PPSD dimension in the DC health score (must sum to 1.0)") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <form id="hs-weights-form" style="max-width:480px;">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    {% set dims = [
+                        ('people',  'People',  '👤', 'Governance roles, stewardship, skills'),
+                        ('process', 'Process', '⚙',  'Operating model, workflows, standards'),
+                        ('system',  'System',  '🖥',  'Technical infrastructure, platforms'),
+                        ('data',    'Data',    '📦', 'Data assets, quality, lineage'),
+                    ] %}
+                    {% for key, label, icon, desc in dims %}
+                    <div style="margin-bottom:1.1rem;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.3rem;">
+                            <label style="font-size:.83rem;font-weight:600;">
+                                {{ icon }} {{ label }}
+                                <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);margin-left:.4rem;">{{ desc }}</span>
+                            </label>
+                            <span id="hs-val-{{ key }}" style="font-size:.83rem;font-weight:700;color:var(--primary-light);min-width:36px;text-align:right;">
+                                {{ hs_weights[key] | default(0.25) }}
+                            </span>
+                        </div>
+                        <input type="range" id="hs-{{ key }}" name="hs_{{ key }}"
+                               min="0.05" max="0.70" step="0.05"
+                               value="{{ hs_weights[key] | default(0.25) }}"
+                               style="width:100%;"
+                               data-on-input='[["call","hsUpdate",[],0]]'>
+                    </div>
+                    {% endfor %}
+                    <div id="hs-sum-warn" style="display:none;font-size:.75rem;color:var(--danger);margin-bottom:.5rem;">
+                        {{ _("⚠ Weights must sum to 1.0 — current sum:") }} <span id="hs-sum-val"></span>
+                    </div>
+                    <div style="display:flex;gap:.75rem;align-items:center;">
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","hsSave",[],0]]'>{{ _("Save weights") }}</button>
+                        <button type="button" class="btn btn-ghost btn-small" data-on-click='[["call","hsReset",[],0]]'>{{ _("Reset to equal (0.25)") }}</button>
+                        <span id="hs-save-status" style="font-size:.75rem;color:var(--text-muted);"></span>
+                    </div>
+                </form>
+                <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Fix weights first (sum \u2260 1.0)": _("Fix weights first (sum \u2260 1.0)"), "Saving\u2026": _("Saving\u2026")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+                function hsUpdate(){
+                    const keys=['people','process','system','data'];
+                    let sum=0;
+                    keys.forEach(function(k){
+                        const v=parseFloat(document.getElementById('hs-'+k).value)||0;
+                        document.getElementById('hs-val-'+k).textContent=v.toFixed(2);
+                        sum+=v;
+                    });
+                    sum=Math.round(sum*100)/100;
+                    const warn=document.getElementById('hs-sum-warn');
+                    document.getElementById('hs-sum-val').textContent=sum.toFixed(2);
+                    warn.style.display=(Math.abs(sum-1.0)>0.01)?'block':'none';
+                }
+                function hsReset(){
+                    ['people','process','system','data'].forEach(function(k){
+                        document.getElementById('hs-'+k).value=0.25;
+                    });
+                    hsUpdate();
+                }
+                async function hsSave(){
+                    const keys=['people','process','system','data'];
+                    let sum=0;
+                    const weights={};
+                    keys.forEach(function(k){
+                        const v=parseFloat(document.getElementById('hs-'+k).value)||0;
+                        weights[k]=v; sum+=v;
+                    });
+                    if(Math.abs(sum-1.0)>0.01){
+                        document.getElementById('hs-save-status').textContent=_t('Fix weights first (sum ≠ 1.0)');
+                        document.getElementById('hs-save-status').style.color='var(--danger)';
+                        return;
+                    }
+                    const st=document.getElementById('hs-save-status');
+                    st.textContent=_t('Saving…'); st.style.color='var(--text-muted)';
+                    try{
+                        const r=await apiFetch('/api/v1/projects/{{ project.id }}/settings/hs-weights',{
+                            method:'POST',
+                            headers:{'Content-Type':'application/json'},
+                            body:JSON.stringify({weights:weights}),
+                        });
+                        const d=await r.json();
+                        if(d.ok){st.textContent='✓ Saved';st.style.color='var(--success)';}
+                        else{st.textContent='✗ '+d.error;st.style.color='var(--danger)';}
+                    }catch(e){st.textContent='✗ Network error';st.style.color='var(--danger)';}
+                    setTimeout(function(){st.textContent='';},3000);
+                }
+                </script>
+            </div>
+        </div>
+    </div>
+
+    {# ═══════════ EMAIL INGESTION ═══════════ #}
+    <div id="stg-email" class="stg-panel {% if active_tab == 'email' %}active{% endif %}">
+    {# V75-9 — continuous intake: whatever arrives (e-mails, tickets, files) is read by a nightly run #}
+    <div class="stg-card" style="margin-bottom:1rem;">
+        <div class="stg-card-head">
+            <div class="stg-card-icon" style="background:rgba(91,79,211,0.1);">⟳</div>
+            <div>
+                <div class="stg-card-title">{{ _("Continuous intake") }}</div>
+                <div class="stg-card-sub">{{ _("Every night at %(h)s:00, a run reads the documents that arrived since the last run that read them (e-mails, tickets, dropped files). Its signals reach the analysts in My work, after alignment.", h=flux.hour) }}</div>
+            </div>
+        </div>
+        <div class="stg-card-body" style="font-size:0.82rem; display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+            {% if request.query_params.get('flux') == 'none' %}<span class="stg-card-sub">{{ _("Nothing to read: no document arrived since the last run.") }}</span>{% endif %}
+            <form method="POST" action="/projects/{{ project.id }}/documents/flux/settings" style="margin:0;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="enabled" value="{{ '0' if flux.enabled else '1' }}">
+                <button type="submit" class="btn btn-small {{ 'btn-secondary' if flux.enabled else 'btn-primary' }}">{{ _("Disable the nightly run") if flux.enabled else _("Enable the nightly run") }}</button>
+            </form>
+            <span>{{ _("%(n)s documents waiting to be read", n=flux.pending) }}</span>
+            {% if flux.pending %}
+            <form method="POST" action="/projects/{{ project.id }}/documents/flux/run" style="margin:0;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-ghost btn-small">{{ _("Read them now") }}</button>
+            </form>
+            {% endif %}
+            {% if flux.last %}<a href="/projects/{{ project.id }}/documents/analysis/{{ flux.last.id }}/review" class="stg-card-sub">{{ _("Last: %(label)s — %(n)s signals", label=flux.last.label, n=flux.last.signals) }}</a>{% endif %}
+        </div>
+    </div>
+    {% if not ei_enabled %}
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(79,140,255,0.1);">✉</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Email Ingestion") }}</div>
+                    <div class="stg-card-sub">{{ _("Not enabled for this project") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body" style="font-size:0.82rem;">
+                <p style="margin-top:0;">{{ _("E-mails are read from one mailbox for the whole installation (IMAP, Gmail, Outlook or webhook), set by a STRADA admin, who also chooses the projects that receive them. Once this project is enabled, you set here which e-mails it keeps (subject prefix, senders) and who may see them.") }}</p>
+                {% if current_user and current_user.role == 'admin' %}
+                <a href="/admin/settings?tab=email" class="btn btn-secondary btn-small">{{ _("Enable it in Settings → Email Ingestion →") }}</a>
+                {% else %}
+                <p class="stg-card-sub" style="margin:0;">{{ _("Ask a STRADA admin to enable it.") }}</p>
+                {% endif %}
+                <p class="stg-card-sub" style="margin:0.6rem 0 0;">{{ _("E-mails dropped as .eml / .msg files or a zip archive need no mailbox: they go to the document library directly.") }}</p>
+            </div>
+        </div>
+    {% else %}
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(79,140,255,0.1);">✉</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Email Ingestion") }}</div>
+                    <div class="stg-card-sub">{{ _("Routing rules, storage preferences and user permissions") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                {% if ei_proj_cfg and ei_proj_cfg.generated_address %}
+                <div style="display:flex;align-items:center;gap:.75rem;background:var(--surface-2);
+                            border:1px solid var(--border);border-radius:var(--radius-sm);
+                            padding:.5rem .85rem;margin-bottom:1rem;">
+                    <span style="font-size:0.75rem;font-weight:700;letter-spacing:.09em;
+                                 text-transform:uppercase;color:var(--text-faint);white-space:nowrap;">{{ _("Inbox") }}</span>
+                    <span style="flex:1;font-family:'Consolas',monospace;font-size:.82rem;
+                                 color:var(--primary-light);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                        {{ ei_proj_cfg.generated_address }}
+                    </span>
+                    <button type="button" class="btn btn-ghost btn-small"
+                            data-on-click='[["copy",null,{{ (ei_proj_cfg.generated_address|string)|tojson }},"Copied"]]'>⎘</button>
+                </div>
+                {% endif %}
+                {% if ei_can.configure %}<a href="/projects/{{ project.id }}/settings/email-ingestion"
+                   class="btn btn-secondary btn-small">{{ _("Configure Email Ingestion →") }}</a>{% endif %}
+                {% if ei_can.view_log %}<a href="/projects/{{ project.id }}/email-ingestion"
+                   class="btn btn-ghost btn-small">{{ _("View the received e-mails →") }}</a>{% endif %}
+            </div>
+        </div>
+    {% endif %}
+    </div>
+
+    {# ═══════════ PERIODS ═══════════ #}
+    <div id="stg-periods" class="stg-panel {% if active_tab == 'periods' %}active{% endif %}">
+
+        {# ── Header + New period button ── #}
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+            <div>
+                <h2 style="font-size:1rem;font-weight:700;margin:0;">{{ _("Analytical Periods") }}</h2>
+                <p style="font-size:0.78rem;color:var(--text-muted);margin:0.2rem 0 0;">
+                    {{ _("Each period corresponds to an analysis cycle (baseline, Q1 2021, …).
+                    Nodes, signals and matrices are attached to their period.") }}
+                </p>
+            </div>
+            <button class="btn btn-primary btn-small" data-on-click='[["call","crShowNew",[],0]]'>{{ _("+ New period") }}</button>
+        </div>
+
+        {# ── New period form (hidden by default) ── #}
+        <div id="cr-new-form" style="display:none;margin-bottom:1.25rem;" class="stg-card">
+            <div class="stg-card-head">
+                <span style="font-weight:700;font-size:0.85rem;">{{ _("New analytical period") }}</span>
+            </div>
+            <div style="padding:1rem;display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+                <div style="grid-column:1/-1;">
+                    <label class="form-label">{{ _("Period name") }} <span style="color:var(--danger);">*</span></label>
+                    <input type="text" id="cr-new-label" placeholder="{{ _('ex : Baseline 2020, Q1 2021…') }}"
+                           class="map-select" style="width:100%;" maxlength="100">
+                </div>
+                <div>
+                    <label class="form-label">{{ _("Type") }}</label>
+                    <select id="cr-new-type" class="map-select" style="width:100%;">
+                        <option value="incremental">{{ _("Incremental (compared to baseline)") }}</option>
+                        <option value="baseline" {% if not baseline_run %}selected{% endif %}>{{ _("Baseline (reference)") }}</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label">{{ _("Description") }}</label>
+                    <input type="text" id="cr-new-desc" placeholder="{{ _('Optional') }}"
+                           class="map-select" style="width:100%;" maxlength="500">
+                </div>
+                <div>
+                    <label class="form-label">{{ _("Start date") }}</label>
+                    <input type="text" id="cr-new-start" placeholder="{{ _('ex : 2020, 2020-01, 2020-Q1') }}"
+                           class="map-select" style="width:100%;" maxlength="20">
+                </div>
+                <div>
+                    <label class="form-label">{{ _("End date") }}</label>
+                    <input type="text" id="cr-new-end" placeholder="{{ _('ex : 2020-12, 2020-Q4') }}"
+                           class="map-select" style="width:100%;" maxlength="20">
+                </div>
+                <div style="grid-column:1/-1;display:flex;gap:0.5rem;justify-content:flex-end;margin-top:0.25rem;">
+                    <button class="btn btn-ghost btn-small" data-on-click='[["call","crHideNew",[],0]]'>{{ _("Cancel") }}</button>
+                    <button class="btn btn-primary btn-small" data-on-click='[["call","crCreate",[],0]]'>{{ _("Create period") }}</button>
+                </div>
+            </div>
+        </div>
+
+        {# ── Periods table ── #}
+        {% if collection_runs %}
+        <div class="stg-card">
+            <table style="width:100%;border-collapse:collapse;font-size:0.82rem;">
+                <thead>
+                    <tr style="border-bottom:1px solid var(--border);background:var(--surface-2);">
+                        <th style="padding:0.6rem 1rem;text-align:left;font-weight:700;color:var(--text-muted);">{{ _("Period") }}</th>
+                        <th style="padding:0.6rem 0.75rem;text-align:left;font-weight:700;color:var(--text-muted);">{{ _("Type") }}</th>
+                        <th style="padding:0.6rem 0.75rem;text-align:left;font-weight:700;color:var(--text-muted);">{{ _("Start") }}</th>
+                        <th style="padding:0.6rem 0.75rem;text-align:left;font-weight:700;color:var(--text-muted);">{{ _("End") }}</th>
+                        <th style="padding:0.6rem 0.75rem;text-align:left;font-weight:700;color:var(--text-muted);">{{ _("Status") }}</th>
+                        <th style="padding:0.6rem 0.75rem;text-align:right;font-weight:700;color:var(--text-muted);">{{ _("Actions") }}</th>
+                    </tr>
+                </thead>
+                <tbody id="cr-tbody">
+                {% for cr in collection_runs %}
+                <tr id="cr-row-{{ cr.id }}" style="border-bottom:0.5px solid var(--border);">
+                    {# ── View mode ── #}
+                    <td style="padding:0.65rem 1rem;">
+                        <div style="display:flex;align-items:center;gap:0.4rem;">
+                            {% if cr.is_baseline %}
+                            <span title="{{ _('Baseline') }}" style="color:#f59e42;font-size:0.85rem;">★</span>
+                            {% endif %}
+                            <span class="cr-label-display" style="font-weight:{% if cr.is_baseline %}700{% else %}500{% endif %};">
+                                {{ cr.period_label }}
+                            </span>
+                        </div>
+                        <div class="cr-desc-display" style="font-size:0.75rem;color:var(--text-faint);margin-top:2px;">
+                            {{ cr.description or '' }}
+                        </div>
+                        {# ── Edit mode (hidden) ── #}
+                        <div class="cr-edit-fields" style="display:none;margin-top:0.4rem;">
+                            <input type="text" class="cr-edit-label map-select"
+                                   value="{{ cr.period_label }}" maxlength="100"
+                                   style="width:100%;margin-bottom:0.35rem;">
+                            <input type="text" class="cr-edit-desc map-select"
+                                   value="{{ cr.description or '' }}" maxlength="500"
+                                   placeholder="{{ _('optional') }}"
+                                   style="width:100%;font-size:0.78rem;">
+                        </div>
+                    </td>
+                    <td style="padding:0.65rem 0.75rem;">
+                        <span class="cr-type-display" style="font-size:0.75rem;padding:0.15rem 0.45rem;border-radius:4px;
+                              background:{% if cr.is_baseline %}rgba(245,158,66,0.12){% else %}rgba(79,140,255,0.1){% endif %};
+                              color:{% if cr.is_baseline %}#f59e42{% else %}#4f8cff{% endif %};">
+                            {{ 'Baseline' if cr.is_baseline else 'Incremental' }}
+                        </span>
+                    </td>
+                    <td style="padding:0.65rem 0.75rem;">
+                        <span class="cr-start-display" style="color:var(--text-muted);">{{ cr.period_start or '—' }}</span>
+                        <input type="text" class="cr-edit-start map-select cr-edit-fields"
+                               value="{{ cr.period_start or '' }}" maxlength="20"
+                               placeholder="{{ _('ex : 2020') }}"
+                               style="display:none;width:90px;font-size:0.78rem;">
+                    </td>
+                    <td style="padding:0.65rem 0.75rem;">
+                        <span class="cr-end-display" style="color:var(--text-muted);">{{ cr.period_end or '—' }}</span>
+                        <input type="text" class="cr-edit-end map-select cr-edit-fields"
+                               value="{{ cr.period_end or '' }}" maxlength="20"
+                               placeholder="{{ _('ex : 2020-Q4') }}"
+                               style="display:none;width:90px;font-size:0.78rem;">
+                    </td>
+                    <td style="padding:0.65rem 0.75rem;">
+                        <span class="cr-status-display" style="font-size:0.75rem;color:
+                              {% if cr.status == 'active' %}#34d399{% elif cr.status == 'closed' %}var(--text-faint){% else %}#f59e42{% endif %};">
+                            {% if cr.status == 'active' %}● Active
+                            {% elif cr.status == 'closed' %}✓ Closed
+                            {% else %}○ Draft{% endif %}
+                        </span>
+                        <select class="cr-edit-status map-select cr-edit-fields"
+                                style="display:none;font-size:0.75rem;padding:0.15rem;">
+                            <option value="draft" {% if cr.status == 'draft' %}selected{% endif %}>{{ _("Draft") }}</option>
+                            <option value="active" {% if cr.status == 'active' %}selected{% endif %}>{{ _("Active") }}</option>
+                            <option value="closed" {% if cr.status == 'closed' %}selected{% endif %}>{{ _("Closed") }}</option>
+                        </select>
+                    </td>
+                    <td style="padding:0.65rem 0.75rem;text-align:right;white-space:nowrap;">
+                        <div class="cr-view-actions">
+                            <button class="btn btn-ghost btn-small" style="font-size:0.75rem;"
+                                    data-on-click='[["call","crEdit",[{{ (cr.id)|tojson }}],0]]'>{{ _("Edit") }}</button>
+                            {% if not cr.is_baseline %}
+                            <button class="btn btn-ghost btn-small" style="font-size:0.75rem;color:var(--danger);"
+                                    data-on-click='[["call","crDelete",[{{ (cr.id)|tojson }},{{ (cr.period_label | htmlattr_json)|tojson }}],0]]'>{{ _("Delete") }}</button>
+                            {% endif %}
+                        </div>
+                        <div class="cr-edit-actions" style="display:none;gap:0.35rem;">
+                            <button class="btn btn-primary btn-small" style="font-size:0.75rem;"
+                                    data-on-click='[["call","crSave",[{{ (cr.id)|tojson }}],0]]'>{{ _("Save") }}</button>
+                            <button class="btn btn-ghost btn-small" style="font-size:0.75rem;"
+                                    data-on-click='[["call","crCancelEdit",[{{ (cr.id)|tojson }}],0]]'>{{ _("Cancel") }}</button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:2rem;">
+            <div class="empty-state-icon">🗓</div>
+            <div class="empty-state-title">{{ _("No analytical period") }}</div>
+            <div class="empty-state-body">
+                {{ _("Create your first period to organise your data over time.") }}
+            </div>
+        </div>
+        {% endif %}
+
+        <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Delete the period \"": _("Delete the period \"")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+        const PID_PERIODS = {{ project.id }};
+        const BASE_PERIODS = '/projects/' + PID_PERIODS + '/settings/periods';
+
+        function crShowNew() {
+            document.getElementById('cr-new-form').style.display = 'block';
+            document.getElementById('cr-new-label').focus();
+        }
+        function crHideNew() {
+            document.getElementById('cr-new-form').style.display = 'none';
+        }
+
+        async function crCreate() {
+            const label = document.getElementById('cr-new-label').value.trim();
+            if (!label) { alert({{ _("Name is required.") | tojson }}); return; }
+            const body = new FormData();
+            body.append('period_label', label);
+            body.append('run_type',     document.getElementById('cr-new-type').value);
+            body.append('description',  document.getElementById('cr-new-desc').value);
+            body.append('period_start', document.getElementById('cr-new-start').value);
+            body.append('period_end',   document.getElementById('cr-new-end').value);
+            const r = await apiFetch(BASE_PERIODS + '/new', {method:'POST', body});
+            const d = await r.json();
+            if (d.ok) location.reload();
+            else alert({{ _("Error") | tojson }} + ': ' + (d.error || 'creation failed'));
+        }
+
+        function crEdit(id) {
+            const row = document.getElementById('cr-row-' + id);
+            row.querySelectorAll('.cr-label-display,.cr-desc-display,.cr-start-display,.cr-end-display,.cr-status-display,.cr-type-display,.cr-view-actions')
+               .forEach(el => el.style.display = 'none');
+            row.querySelectorAll('.cr-edit-fields,.cr-edit-start,.cr-edit-end,.cr-edit-status,.cr-edit-actions')
+               .forEach(el => el.style.display = '');
+            row.querySelector('.cr-edit-label').focus();
+        }
+
+        function crCancelEdit(id) {
+            const row = document.getElementById('cr-row-' + id);
+            row.querySelectorAll('.cr-label-display,.cr-desc-display,.cr-start-display,.cr-end-display,.cr-status-display,.cr-type-display,.cr-view-actions')
+               .forEach(el => el.style.display = '');
+            row.querySelectorAll('.cr-edit-fields,.cr-edit-start,.cr-edit-end,.cr-edit-status,.cr-edit-actions')
+               .forEach(el => el.style.display = 'none');
+        }
+
+        async function crSave(id) {
+            const row = document.getElementById('cr-row-' + id);
+            const body = new FormData();
+            body.append('period_label', row.querySelector('.cr-edit-label').value);
+            body.append('description',  row.querySelector('.cr-edit-desc').value);
+            body.append('period_start', row.querySelector('.cr-edit-start').value);
+            body.append('period_end',   row.querySelector('.cr-edit-end').value);
+            body.append('status',       row.querySelector('.cr-edit-status').value);
+            const r = await apiFetch(BASE_PERIODS + '/' + id + '/update', {method:'POST', body});
+            const d = await r.json();
+            if (d.ok) location.reload();
+            else alert({{ _("Error") | tojson }} + ': ' + (d.error || 'update failed'));
+        }
+
+        async function crDelete(id, label) {
+            if (!confirm(_t('Delete the period "') + label + '" ?\n\nThis action cannot be undone.')) return;
+            const r = await apiFetch(BASE_PERIODS + '/' + id + '/delete', {method:'POST'});
+            const d = await r.json();
+            if (d.ok) {
+                document.getElementById('cr-row-' + id).remove();
+            } else {
+                alert('Cannot delete:\n' + (d.error || 'unknown error'));
+            }
+        }
+        </script>
+    </div>
+
+    {# ═══════════ RE CONNECTORS ═══════════ #}
+    <div id="stg-re_connectors" class="stg-panel {% if active_tab == 're_connectors' %}active{% endif %}">
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon">⚡</div>
+                <div>
+                    <div class="stg-card-title">{{ _("RE Import Connectors") }}</div>
+                    <div class="stg-card-desc">{{ _("Configure Jira and ServiceNow connectors for bulk RE staging import.") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div style="margin-bottom:1.25rem;">
+                    <label style="font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);display:block;margin-bottom:.5rem;">
+                        {{ _("DC Relevance threshold (auto-selection)") }}
+                    </label>
+                    <div style="display:flex;align-items:center;gap:.75rem;">
+                        <input type="range" id="re-threshold" min="0" max="1" step="0.05"
+                               value="{{ project.re_relevance_threshold or 0.5 }}"
+                               data-on-input='[["show_value","re-threshold-val",2]]'
+                               style="flex:1;">
+                        <span id="re-threshold-val" style="font-weight:600;min-width:2.5rem;">{{ '%.2f'|format(project.re_relevance_threshold or 0.5) }}</span>
+                    </div>
+                    <div style="font-size:.75rem;color:var(--text-muted);margin-top:.25rem;">
+                        {{ _("Staged RE with DC score ≥ this value will be pre-selected in the review screen.") }}
+                    </div>
+                </div>
+
+                <hr style="border:none;border-top:1px solid var(--border);margin:1rem 0;">
+
+                <div style="font-size:.85rem;font-weight:600;margin-bottom:.75rem;">{{ _("Jira") }}</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:.75rem;">
+                    <div class="form-group">
+                        <label>{{ _("Jira URL") }}</label>
+                        <input type="url" id="jira-url" value="{{ project.jira_url or '' }}" placeholder="{{ _('https://mycompany.atlassian.net') }}">
+                    </div>
+                    <div class="form-group">
+                        <label>{{ _("Project key") }}</label>
+                        <input type="text" id="jira-project-key" value="{{ project.jira_project_key or '' }}" placeholder="{{ _('PROJ') }}">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom:.75rem;">
+                    <label>{{ _("API token") }}</label>
+                    <input type="password" id="jira-token" value="{{ '••••••••' if project.jira_token else '' }}"
+                           placeholder="{{ _('Leave blank to keep current token') }}" autocomplete="new-password">
+                </div>
+
+                <hr style="border:none;border-top:1px solid var(--border);margin:1rem 0;">
+
+                <div style="font-size:.85rem;font-weight:600;margin-bottom:.75rem;">{{ _("ServiceNow") }}</div>
+                <div class="form-group" style="margin-bottom:.75rem;">
+                    <label>{{ _("ServiceNow URL") }}</label>
+                    <input type="url" id="sn-url" value="{{ project.servicenow_url or '' }}" placeholder="{{ _('https://mycompany.service-now.com') }}">
+                </div>
+                <div class="form-group" style="margin-bottom:.75rem;">
+                    <label>{{ _("API token") }}</label>
+                    <input type="password" id="sn-token" value="{{ '••••••••' if project.servicenow_token else '' }}"
+                           placeholder="{{ _('Leave blank to keep current token') }}" autocomplete="new-password">
+                </div>
+
+                <div class="form-actions" style="margin-top:1rem;">
+                    <button class="btn btn-primary" data-on-click='[["call","saveConnectors",[],0]]'>{{ _("Save connectors") }}</button>
+                    {% if user_project_role == 'admin' %}<a href="/projects/{{ project.id }}/import/re/dispatch-rules" class="btn btn-secondary">
+                        {{ _("Manage dispatch rules") }}
+                    </a>{% endif %}
+                </div>
+                <div id="connectors-msg" style="margin-top:.5rem;font-size:.82rem;display:none;"></div>
+            </div>
+        </div>
+    </div>
+
+    {# ═══════════ DANGER ═══════════ #}
+    <div id="stg-signal-quality" class="stg-panel {% if active_tab == 'signal-quality' %}active{% endif %}">
+        <div style="padding:1.5rem 0 0.5rem;">
+
+            <!-- Collection Run filter -->
+            <div style="display:flex; align-items:center; gap:1rem; margin-bottom:1.25rem; flex-wrap:wrap;">
+                <div style="font-size:0.88rem; font-weight:600; color:var(--text);">{{ _("Signal Detection Quality") }}</div>
+                <div style="margin-left:auto; display:flex; gap:0.5rem; align-items:center;">
+                    <label style="font-size:0.75rem; color:var(--text-muted);">{{ _("Collection run:") }}</label>
+                    <select id="sq-run-filter" data-on-change='[["call","sqLoad",[],0]]' style="font-size:0.78rem; padding:0.3rem 0.6rem; background:var(--surface-2); border:1px solid var(--border); border-radius:4px; color:var(--text);">
+                        <option value="">{{ _("All runs") }}</option>
+                        {% for cr in collection_runs %}
+                        <option value="{{ cr.id }}">{{ cr.period_label or cr.label or ("Run #" + cr.id|string) }}</option>
+                        {% endfor %}
+                    </select>
+                    <button class="btn btn-secondary btn-small" data-on-click='[["call","sqLoad",[],0]]'>{{ _("↻ Refresh") }}</button>
+                </div>
+            </div>
+
+            <div id="sq-loading" style="text-align:center; padding:2rem; color:var(--text-muted); font-size:0.82rem;">{{ _("Loading metrics…") }}</div>
+            <div id="sq-content" style="display:none;">
+
+                <!-- Summary strip -->
+                <div id="sq-summary" style="display:grid; grid-template-columns:repeat(5,1fr); gap:0.75rem; margin-bottom:1.5rem;"></div>
+
+                <!-- Recommendations -->
+                <div id="sq-recs" style="margin-bottom:1.5rem;"></div>
+
+                <!-- Confusion matrices -->
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; margin-bottom:1.5rem;">
+                    <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:1.25rem;">
+                        <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.25rem;">{{ _("Precision mode") }}
+                            <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted); margin-left:4px;">{{ _("High confidence = positive") }}</span>
+                        </div>
+                        <div id="sq-cm-precision"></div>
+                    </div>
+                    <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:1.25rem;">
+                        <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.25rem;">{{ _("Coverage mode") }}
+                            <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted); margin-left:4px;">{{ _("High + medium = positive") }}</span>
+                        </div>
+                        <div id="sq-cm-coverage"></div>
+                    </div>
+                </div>
+
+                <!-- Metrics table -->
+                <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:1.25rem; margin-bottom:1.5rem; overflow-x:auto;">
+                    <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.75rem;">{{ _("Accuracy / Precision / Recall / F1") }}</div>
+                    <table id="sq-metrics-table" style="width:100%; border-collapse:collapse; font-size:0.78rem;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--border);">
+                                <th style="text-align:left; padding:0.4rem 0.6rem; color:var(--text-muted);">{{ _("Threshold") }}</th>
+                                <th style="padding:0.4rem 0.6rem; color:var(--text-muted);">{{ _("Accuracy") }}</th>
+                                <th style="padding:0.4rem 0.6rem; color:var(--text-muted);">{{ _("Precision") }}</th>
+                                <th style="padding:0.4rem 0.6rem; color:var(--text-muted);">{{ _("Recall") }}</th>
+                                <th style="padding:0.4rem 0.6rem; color:var(--text-muted);">F1</th>
+                                <th style="padding:0.4rem 0.6rem; color:var(--text-muted);">{{ _("Support") }}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sq-metrics-body"></tbody>
+                    </table>
+                </div>
+
+                <!-- Confidence heatmap -->
+                <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:1.25rem; margin-bottom:1.5rem;">
+                    <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.75rem;">{{ _("AI Confidence × Analyst Decision") }}</div>
+                    <div id="sq-heatmap"></div>
+                </div>
+
+                <!-- Charts row -->
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; margin-bottom:1.5rem;">
+                    <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:1.25rem;">
+                        <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.75rem;">{{ _("Validation rate by PPSD dimension") }}</div>
+                        <canvas id="sq-chart-dimension" height="200"></canvas>
+                    </div>
+                    <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:1.25rem;">
+                        <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.75rem;">{{ _("Validation rate by signal class") }}</div>
+                        <canvas id="sq-chart-class" height="200"></canvas>
+                    </div>
+                </div>
+
+                <!-- Temporal trend -->
+                <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:1.25rem; margin-bottom:1.5rem;">
+                    <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.75rem;">{{ _("Validation rate by collection run") }}</div>
+                    <canvas id="sq-chart-temporal" height="120"></canvas>
+                </div>
+
+            </div><!-- /sq-content -->
+        </div>
+    </div>
+
+    {# ═══════════ AI ═══════════ #}
+    <div id="stg-ai" class="stg-panel {% if active_tab == 'ai' %}active{% endif %}">
+
+        {# ── Annotation corpus overview ── #}
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon">🧠</div>
+                <div>
+                    <div class="stg-card-title">{{ _("AI Annotation Corpus") }}</div>
+                    <div class="stg-card-sub">{{ _("Annotations eligible for LLM inference injection") }}</div>
+                </div>
+                <button class="btn btn-sm btn-outline" id="ai-reindex-btn" data-on-click='[["call","aiReindex",[],0]]'
+                        style="margin-left:auto;">↺ {{ _("Reindex") }}</button>
+            </div>
+            <div class="stg-card-body">
+                <div id="ai-corpus-stats" style="display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;margin-bottom:1rem;">
+                    <div class="stg-stat-box"><div class="stg-stat-n" id="ai-stat-eligible">—</div><div class="stg-stat-l">{{ _("Eligible") }}</div></div>
+                    <div class="stg-stat-box"><div class="stg-stat-n" id="ai-stat-expired">—</div><div class="stg-stat-l">{{ _("Expired") }}</div></div>
+                    <div class="stg-stat-box"><div class="stg-stat-n" id="ai-stat-total">—</div><div class="stg-stat-l">{{ _("Total") }}</div></div>
+                    <div class="stg-stat-box"><div class="stg-stat-n" id="ai-stat-coverage">—</div><div class="stg-stat-l">{{ _("Coverage") }}</div></div>
+                </div>
+                <p id="ai-reindex-msg" style="font-size:.75rem;color:var(--text3);display:none;"></p>
+            </div>
+        </div>
+
+        {# ── Marker colour settings ── #}
+        <div class="stg-card" style="margin-top:1rem;">
+            <div class="stg-card-head">
+                <div class="stg-card-icon">🎨</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Annotation Marker Colours") }}</div>
+                    <div class="stg-card-sub">{{ _("Customise ⚡ Critical and ⊘ Exclude marker colours") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;">
+                    <div>
+                        <div style="font-size:.75rem;font-weight:700;margin-bottom:.5rem;">{{ _("⚡ Critical") }}</div>
+                        <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.4rem;">
+                            <label style="font-size:0.75rem;color:var(--text3);width:90px;">{{ _("Background") }}</label>
+                            <input type="color" id="ai-critical-bg" value="#FEF9C3"
+                                   style="width:36px;height:26px;border:none;border-radius:4px;cursor:pointer;padding:0;">
+                            <input type="text" id="ai-critical-bg-hex" value="#FEF9C3"
+                                   style="width:80px;font-size:0.75rem;border:1px solid var(--border);border-radius:5px;padding:.18rem .4rem;"
+                                   data-on-input='[["call","aiSyncColor",["critical-bg",{"$":"value"}],0]]'>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:.6rem;">
+                            <label style="font-size:0.75rem;color:var(--text3);width:90px;">{{ _("Text") }}</label>
+                            <input type="color" id="ai-critical-fg" value="#92400E"
+                                   style="width:36px;height:26px;border:none;border-radius:4px;cursor:pointer;padding:0;">
+                            <input type="text" id="ai-critical-fg-hex" value="#92400E"
+                                   style="width:80px;font-size:0.75rem;border:1px solid var(--border);border-radius:5px;padding:.18rem .4rem;"
+                                   data-on-input='[["call","aiSyncColor",["critical-fg",{"$":"value"}],0]]'>
+                        </div>
+                        <div id="ai-critical-preview" style="margin-top:.6rem;font-size:.78rem;padding:.3rem .6rem;border-radius:5px;background:#FEF9C3;color:#92400E;display:inline-block;">
+                            {{ _("⚡ Critical example") }}
+                        </div>
+                    </div>
+                    <div>
+                        <div style="font-size:.75rem;font-weight:700;margin-bottom:.5rem;">{{ _("⊘ Exclude") }}</div>
+                        <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.4rem;">
+                            <label style="font-size:0.75rem;color:var(--text3);width:90px;">{{ _("Background") }}</label>
+                            <input type="color" id="ai-exclude-bg" value="#F3F4F6"
+                                   style="width:36px;height:26px;border:none;border-radius:4px;cursor:pointer;padding:0;">
+                            <input type="text" id="ai-exclude-bg-hex" value="#F3F4F6"
+                                   style="width:80px;font-size:0.75rem;border:1px solid var(--border);border-radius:5px;padding:.18rem .4rem;"
+                                   data-on-input='[["call","aiSyncColor",["exclude-bg",{"$":"value"}],0]]'>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:.6rem;">
+                            <label style="font-size:0.75rem;color:var(--text3);width:90px;">{{ _("Text") }}</label>
+                            <input type="color" id="ai-exclude-fg" value="#6B7280"
+                                   style="width:36px;height:26px;border:none;border-radius:4px;cursor:pointer;padding:0;">
+                            <input type="text" id="ai-exclude-fg-hex" value="#6B7280"
+                                   style="width:80px;font-size:0.75rem;border:1px solid var(--border);border-radius:5px;padding:.18rem .4rem;"
+                                   data-on-input='[["call","aiSyncColor",["exclude-fg",{"$":"value"}],0]]'>
+                        </div>
+                        <div id="ai-exclude-preview" style="margin-top:.6rem;font-size:.78rem;padding:.3rem .6rem;border-radius:5px;background:#F3F4F6;color:#6B7280;display:inline-block;text-decoration:line-through;">
+                            {{ _("⊘ Exclude example") }}
+                        </div>
+                    </div>
+                </div>
+                <div style="margin-top:1rem;display:flex;gap:.5rem;align-items:center;">
+                    <button class="btn btn-sm btn-primary" data-on-click='[["call","aiSaveMarkerColors",[],0]]'>{{ _("Save colours") }}</button>
+                    <button class="btn btn-sm btn-outline" data-on-click='[["call","aiResetMarkerColors",[],0]]'>{{ _("Reset to defaults") }}</button>
+                    <span id="ai-color-msg" style="font-size:0.75rem;color:var(--text3);"></span>
+                </div>
+            </div>
+        </div>
+
+        {# ── Coverage Gaps ── #}
+        <div class="stg-card" style="margin-top:1rem;">
+            <div class="stg-card-head">
+                <div class="stg-card-icon">📊</div>
+                <div>
+                    <div class="stg-card-title">{{ _("AI Coverage Gaps") }}</div>
+                    <div class="stg-card-sub">{{ _("Data Capabilities with no eligible annotation for LLM inference") }}</div>
+                </div>
+                <button class="btn btn-sm btn-outline" data-on-click='[["call","aiLoadCoverage",[],0]]'
+                        style="margin-left:auto;">↺ {{ _("Refresh") }}</button>
+            </div>
+            <div class="stg-card-body">
+                <div id="ai-coverage-bar" style="height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;margin-bottom:.75rem;">
+                    <div id="ai-coverage-fill" style="height:100%;width:0%;background:linear-gradient(90deg,var(--success),#34d399);transition:width .6s;border-radius:4px;"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--text-muted);margin-bottom:.75rem;">
+                    <span id="ai-coverage-label">—</span>
+                    <span id="ai-coverage-pct" style="font-weight:700;color:var(--primary-light);">—%</span>
+                </div>
+                <div id="ai-gap-list" style="display:flex;flex-wrap:wrap;gap:.35rem;font-size:0.75rem;"></div>
+            </div>
+        </div>
+
+        {# ── Decay λ Config ── #}
+        <div class="stg-card" style="margin-top:1rem;">
+            <div class="stg-card-head">
+                <div class="stg-card-icon">⏳</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Annotation Decay (λ)") }}</div>
+                    <div class="stg-card-sub">{{ _("Exponential decay rate per object type — lower λ = slower decay, longer relevance") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:.75rem;"
+                     id="ai-lambda-grid">
+                    {%- set lambda_types = [
+                        ("dc_anchor", "Data Capability"),
+                        ("node",      "Catalogue Node"),
+                        ("signal",    "Signal"),
+                        ("tension",   "Tension"),
+                        ("document",  "Document"),
+                        ("decision",  "Decision"),
+                        ("excom",     "ExCom"),
+                        ("tif",       "TIF"),
+                        ("sdri",      "SDRI"),
+                    ] %}
+                    {% for key, label in lambda_types %}
+                    <div>
+                        <div style="font-size:0.75rem;font-weight:600;color:var(--text-muted);margin-bottom:.25rem;">{{ label }}</div>
+                        <div style="display:flex;align-items:center;gap:.4rem;">
+                            <input type="number" id="lam-{{ key }}" name="lam_{{ key }}"
+                                   min="0.01" max="0.50" step="0.01" value="0.06"
+                                   style="width:70px;font-size:.78rem;border:1px solid var(--border);border-radius:5px;padding:.2rem .4rem;">
+                            <span style="font-size:0.75rem;color:var(--text-muted);" id="lam-half-{{ key }}">{{ _("—mo") }}</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div style="display:flex;gap:.5rem;align-items:center;">
+                    <button class="btn btn-sm btn-primary" data-on-click='[["call","aiSaveLambda",[],0]]'>{{ _("Save decay rates") }}</button>
+                    <button class="btn btn-sm btn-outline" data-on-click='[["call","aiResetLambda",[],0]]'>{{ _("Reset to defaults") }}</button>
+                    <span id="ai-lambda-msg" style="font-size:0.75rem;color:var(--text-muted);"></span>
+                </div>
+            </div>
+        </div>
+
+        <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Reindexed successfully.": _("Reindexed successfully."), "Reindex failed.": _("Reindex failed."), "Saved.": _("Saved."), "Saving\u2026": _("Saving\u2026")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+        (function(){
+            var pid={{ project.id | tojson }};
+
+            // ── Load current colours ──────────────────────────────────
+            fetch('/api/v1/projects/'+pid+'/annotations/settings/annotation-markers',{credentials:'include'})
+              .then(function(r){return r.json();})
+              .then(function(d){
+                aiSetColor('critical-bg', d.ann_marker_critical_bg||'#FEF9C3');
+                aiSetColor('critical-fg', d.ann_marker_critical_fg||'#92400E');
+                aiSetColor('exclude-bg',  d.ann_marker_exclude_bg ||'#F3F4F6');
+                aiSetColor('exclude-fg',  d.ann_marker_exclude_fg ||'#6B7280');
+              }).catch(function(){});
+
+            // ── Load corpus stats (project admin: the call recomputes the weights) ──
+            if ({{ (user_project_role == 'admin') | tojson }}) apiFetch('/api/v1/projects/'+pid+'/annotations/reindex',{
+              method:'POST',credentials:'include',
+              headers:{'Content-Type':'application/json'},body:'{}',
+            }).then(function(r){return r.json();})
+              .then(function(d){
+                document.getElementById('ai-stat-eligible').textContent=d.eligible||0;
+                document.getElementById('ai-stat-expired').textContent=d.expired||0;
+                document.getElementById('ai-stat-total').textContent=d.total||0;
+                var cov=d.total>0?Math.round((d.eligible/d.total)*100)+'%':'—';
+                document.getElementById('ai-stat-coverage').textContent=cov;
+              }).catch(function(){});
+
+            window.aiReindex=function(){
+              var btn=document.getElementById('ai-reindex-btn');
+              var msg=document.getElementById('ai-reindex-msg');
+              btn.disabled=true; btn.textContent='↺ Reindexing…';
+              apiFetch('/api/v1/projects/'+pid+'/annotations/reindex',{
+                method:'POST',credentials:'include',
+                headers:{'Content-Type':'application/json'},body:'{}',
+              }).then(function(r){return r.json();})
+                .then(function(d){
+                  document.getElementById('ai-stat-eligible').textContent=d.eligible||0;
+                  document.getElementById('ai-stat-expired').textContent=d.expired||0;
+                  document.getElementById('ai-stat-total').textContent=d.total||0;
+                  var cov=d.total>0?Math.round((d.eligible/d.total)*100)+'%':'—';
+                  document.getElementById('ai-stat-coverage').textContent=cov;
+                  msg.textContent=_t('Reindexed successfully.'); msg.style.display='';
+                  setTimeout(function(){msg.style.display='none';},3000);
+                }).catch(function(){
+                  msg.textContent=_t('Reindex failed.'); msg.style.display='';
+                }).finally(function(){ btn.disabled=false; btn.textContent='↺ Reindex'; });
+            };
+
+            window.aiSetColor=function(key,val){
+              var picker=document.getElementById('ai-'+key);
+              var hex=document.getElementById('ai-'+key+'-hex');
+              if(picker) picker.value=val;
+              if(hex) hex.value=val;
+              aiUpdatePreview();
+            };
+            window.aiSyncColor=function(key,val){
+              if(/^#[0-9A-Fa-f]{6}$/.test(val)){
+                var picker=document.getElementById('ai-'+key);
+                if(picker) picker.value=val;
+              }
+              aiUpdatePreview();
+            };
+            // Sync colour pickers → hex inputs
+            ['critical-bg','critical-fg','exclude-bg','exclude-fg'].forEach(function(k){
+              var el=document.getElementById('ai-'+k);
+              if(el) el.addEventListener('input',function(){
+                var hex=document.getElementById('ai-'+k+'-hex');
+                if(hex) hex.value=el.value;
+                aiUpdatePreview();
+              });
+            });
+            window.aiUpdatePreview=function(){
+              var cbg=document.getElementById('ai-critical-bg').value;
+              var cfg=document.getElementById('ai-critical-fg').value;
+              var ebg=document.getElementById('ai-exclude-bg').value;
+              var efg=document.getElementById('ai-exclude-fg').value;
+              var cp=document.getElementById('ai-critical-preview');
+              var ep=document.getElementById('ai-exclude-preview');
+              if(cp){cp.style.background=cbg;cp.style.color=cfg;}
+              if(ep){ep.style.background=ebg;ep.style.color=efg;}
+            };
+            window.aiSaveMarkerColors=function(){
+              var msg=document.getElementById('ai-color-msg');
+              var payload={
+                ann_marker_critical_bg:document.getElementById('ai-critical-bg').value,
+                ann_marker_critical_fg:document.getElementById('ai-critical-fg').value,
+                ann_marker_exclude_bg: document.getElementById('ai-exclude-bg').value,
+                ann_marker_exclude_fg: document.getElementById('ai-exclude-fg').value,
+              };
+              apiFetch('/api/v1/projects/'+pid+'/annotations/settings/annotation-markers',{
+                method:'PUT',credentials:'include',
+                headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
+              }).then(function(r){
+                msg.textContent=r.ok?_t('Saved.'):'Save failed.';
+                msg.style.color=r.ok?'var(--text3)':'var(--danger)';
+                setTimeout(function(){msg.textContent='';},3000);
+              });
+            };
+            window.aiResetMarkerColors=function(){
+              aiSetColor('critical-bg','#FEF9C3');
+              aiSetColor('critical-fg','#92400E');
+              aiSetColor('exclude-bg','#F3F4F6');
+              aiSetColor('exclude-fg','#6B7280');
+            };
+
+            // ── Coverage gaps ──────────────────────────────────────────
+            window.aiLoadCoverage = function() {
+                fetch('/api/v1/projects/'+pid+'/annotations/settings/coverage-gaps',
+                      {credentials:'include'})
+                .then(function(r){return r.json();})
+                .then(function(d){
+                    if (!d.ok) return;
+                    var pct = d.coverage_pct || 0;
+                    document.getElementById('ai-coverage-fill').style.width = pct + '%';
+                    document.getElementById('ai-coverage-pct').textContent = pct + '%';
+                    document.getElementById('ai-coverage-label').textContent =
+                        (d.total_dcs - (d.gaps||[]).length) + ' / ' + d.total_dcs + ' DCs covered';
+                    var gl = document.getElementById('ai-gap-list');
+                    gl.innerHTML = '';
+                    (d.gaps||[]).forEach(function(g){
+                        var span = document.createElement('span');
+                        span.style.cssText = 'padding:.15rem .45rem;border-radius:4px;background:rgba(239,68,68,.08);color:var(--danger);border:1px solid rgba(239,68,68,.2);';
+                        span.textContent = g.dc_name;
+                        gl.appendChild(span);
+                    });
+                    if (!d.gaps || !d.gaps.length) {
+                        gl.innerHTML = '<span style="color:var(--success);font-size:0.75rem;">✓ All DCs covered</span>';
+                    }
+                })
+                .catch(function(){});
+            };
+            aiLoadCoverage();
+
+            // ── Decay λ config ─────────────────────────────────────────
+            var _LAMBDA_DEFAULTS = {};  // loaded from API (F-03)
+
+            function _halfLife(lam){ return lam > 0 ? Math.round(Math.log(2)/lam) : '∞'; }
+
+            function _updateHalfLife(key){
+                var el = document.getElementById('lam-'+key);
+                var hl = document.getElementById('lam-half-'+key);
+                if (el && hl) hl.textContent = _halfLife(parseFloat(el.value)||0.06) + 'mo';
+            }
+
+            // Load defaults then saved overrides
+            fetch('/api/v1/projects/'+pid+'/annotations/settings/decay-lambda/defaults',{credentials:'include'})
+            .then(function(r){return r.json();})
+            .then(function(d){
+                if (!d.ok) return;
+                _LAMBDA_DEFAULTS = d.defaults || {};
+                // Now load project-specific overrides on top
+                return fetch('/api/v1/projects/'+pid+'/annotations/settings/decay-lambda',{credentials:'include'})
+                .then(function(r2){return r2.json();})
+                .then(function(d2){
+                    var lam = (d2.ok && d2.lambda) ? d2.lambda : _LAMBDA_DEFAULTS;
+                    Object.keys(_LAMBDA_DEFAULTS).forEach(function(k){
+                        var el = document.getElementById('lam-'+k);
+                        if (el) {
+                            el.value = lam[k] || _LAMBDA_DEFAULTS[k];
+                            el.addEventListener('input', function(){ _updateHalfLife(k); });
+                            _updateHalfLife(k);
+                        }
+                    });
+                });
+            }).catch(function(){});
+
+            window.aiSaveLambda = function(){
+                var payload = {};
+                Object.keys(_LAMBDA_DEFAULTS).forEach(function(k){
+                    var el = document.getElementById('lam-'+k);
+                    if (el) payload[k] = parseFloat(el.value) || _LAMBDA_DEFAULTS[k];
+                });
+                var msg = document.getElementById('ai-lambda-msg');
+                msg.textContent = _t('Saving…');
+                apiFetch('/api/v1/projects/'+pid+'/annotations/settings/decay-lambda',{
+                    method:'PUT', credentials:'include',
+                    headers:{'Content-Type':'application/json'},
+                    body:JSON.stringify({lambda:payload})
+                }).then(function(r){return r.json();})
+                .then(function(d){
+                    msg.textContent = d.ok ? '✓ Saved' : ('✗ '+d.error);
+                    msg.style.color = d.ok ? 'var(--success)' : 'var(--danger)';
+                    setTimeout(function(){msg.textContent='';},3000);
+                }).catch(function(){ msg.textContent='✗ Error'; });
+            };
+
+            window.aiResetLambda = function(){
+                Object.keys(_LAMBDA_DEFAULTS).forEach(function(k){
+                    var el = document.getElementById('lam-'+k);
+                    if (el){ el.value = _LAMBDA_DEFAULTS[k]; _updateHalfLife(k); }
+                });
+            };
+        })();
+        </script>
+
+        {# ── AI Calibration Report ──────────────────────────────────────────── #}
+        <div class="stg-card" style="margin-top:1.5rem;">
+            <div class="stg-card-head">
+                <div class="stg-card-icon">📊</div>
+                <div>
+                    <div class="stg-card-title">{{ _("AI Confidence Calibration") }}</div>
+                    <div class="stg-card-desc">{{ _("Acceptance rate of AI scoring proposals by confidence level. Below threshold → confidence is auto-downgraded.") }}</div>
+                </div>
+                <button class="btn btn-small btn-ghost" data-on-click='[["call","loadCalibration",[],0]]' id="btn-cal-refresh">
+                    {{ _("↻ Refresh") }}
+                </button>
+            </div>
+            <div id="cal-chart-wrap" style="margin-top:1rem; min-height:180px;">
+                <canvas id="cal-chart" height="160"></canvas>
+                <div id="cal-empty" style="text-align:center;color:var(--text-muted);padding:2rem;font-size:.85rem;">
+                    {{ _("Click Refresh to load calibration data.") }}
+                </div>
+            </div>
+        </div>
+        <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"No calibration data yet. Accept or skip AI proposals to build the dataset.": _("No calibration data yet. Accept or skip AI proposals to build the dataset."), "Error loading calibration.": _("Error loading calibration.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+        async function loadCalibration() {
+            const btn = document.getElementById('btn-cal-refresh');
+            btn.disabled = true; btn.textContent = '…';
+            try {
+                const r = await apiFetch('/api/v1/projects/{{ project.id }}/ai-calibration');
+                const d = await r.json();
+                if (!d.ok) return;
+                const cal = d.calibration || {};
+                const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+                const empty = document.getElementById('cal-empty');
+                const wrap  = document.getElementById('cal-chart-wrap');
+
+                // Flatten: [{matrix, conf, rate, total, ok}]
+                const rows = [];
+                Object.entries(cal).forEach(([mkey, confs]) => {
+                    ['high','medium','low'].forEach(c => {
+                        if (confs[c]) rows.push({
+                            label: `${mkey}/${c}`,
+                            rate:  confs[c].rate !== null ? Math.round(confs[c].rate * 100) : null,
+                            total: confs[c].total,
+                            ok:    confs[c].ok,
+                            calibrated: confs[c].calibrated,
+                        });
+                    });
+                });
+
+                if (!rows.length) {
+                    empty.textContent = _t('No calibration data yet. Accept or skip AI proposals to build the dataset.');
+                    return;
+                }
+                empty.style.display = 'none';
+
+                const labels = rows.map(r => r.label);
+                const rates  = rows.map(r => r.rate !== null ? r.rate : 0);
+                const colors = rows.map(r => r.ok ? 'rgba(34,197,94,.7)' : 'rgba(239,68,68,.7)');
+
+                const loadChartJS = () => new Promise(resolve => {
+                    if (window.Chart) { resolve(); return; }
+                    const s = document.createElement('script');
+                    s.src = '/static/vendor/chartjs/chart.umd.js';
+                    s.onload = resolve;
+                    document.head.appendChild(s);
+                });
+                await loadChartJS();
+
+                const canvas = document.getElementById('cal-chart');
+                if (canvas._chartInst) canvas._chartInst.destroy();
+                canvas._chartInst = new Chart(canvas.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [{
+                            label: 'Accept rate %',
+                            data: rates,
+                            backgroundColor: colors,
+                            borderRadius: 4,
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: { callbacks: {
+                                afterLabel: (ctx) => `n=${rows[ctx.dataIndex].total}`
+                            }}
+                        },
+                        scales: {
+                            y: { min: 0, max: 100,
+                                 ticks: { color: isDark?'#888':'#666', callback: v => v+'%' },
+                                 grid:  { color: isDark?'#2a2a2a':'#f0f0f0' }},
+                            x: { ticks: { color: isDark?'#888':'#666', font:{size:10} },
+                                 grid: { display: false }},
+                        },
+                        annotation: { annotations: {
+                            thresh: { type:'line', yMin:60, yMax:60,
+                                      borderColor:'#f59e0b', borderWidth:1.5,
+                                      borderDash:[4,3] }
+                        }}
+                    }
+                });
+            } catch(e) {
+                document.getElementById('cal-empty').textContent = _t('Error loading calibration.');
+            } finally {
+                btn.disabled = false; btn.textContent = '↻ Refresh';
+            }
+        }
+        // Auto-load if AI tab is active
+        if (document.getElementById('stg-ai').classList.contains('active')) {
+            loadCalibration();
+        }
+        </script>
+
+    </div>
+
+    {# ── Catalogue Drift Conformity Treemap ───────────────────────────────── #}
+    <div id="stg-drift" class="stg-panel {% if active_tab == 'drift' %}active{% endif %}">
+        <h2 class="stg-section-title">{{ _("⚠ Catalogue Drift — Conformity") }}</h2>
+        <p style="font-size:.83rem;color:var(--text-muted);margin-bottom:1rem;">
+            {{ _("Stale matrix scores grouped by modified catalogue node. Area = number of stale edges.
+            Click a block to jump to the node detail.") }}
+        </p>
+        <div style="display:flex;justify-content:space-between;align-items:center;
+                    margin-bottom:.75rem;">
+            <div id="drift-summary" style="font-size:.8rem;color:var(--text-muted);"></div>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","loadDriftTreemap",[],0]]'>{{ _("↻ Refresh") }}</button>
+        </div>
+        <div style="background:var(--surface-2);border-radius:10px;
+                    border:1px solid var(--border);overflow:hidden;min-height:200px;">
+            <svg id="drift-treemap-svg" width="100%" height="280" style="display:block;"></svg>
+            <div id="drift-empty" style="text-align:center;color:var(--text-muted);
+                                         padding:3rem;font-size:.85rem;">
+                {{ _("No stale edges detected. Catalogue is in sync with matrix scores.") }}
+            </div>
+        </div>
+    </div>
+
+    <div id="stg-danger" class="stg-panel {% if active_tab == 'danger' %}active{% endif %}">
+        <div class="stg-card" style="border-color:rgba(239,68,68,.3);">
+            <div class="stg-card-head" style="background:rgba(239,68,68,.05);">
+                <div class="stg-card-icon" style="background:rgba(239,68,68,.1);">🗑️</div>
+                <div>
+                    <div class="stg-card-title" style="color:var(--danger);">{{ _("Delete Project") }}</div>
+                    <div class="stg-card-sub">{{ _("This action is permanent and cannot be undone") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:1rem;">
+                    {{ _("Deletes all nodes, edges, matrices, documents, signals and evidence for") }}
+                    <strong>{{ project.name }}</strong>{{ _(". This cannot be undone.") }}
+                </p>
+                <form method="POST" action="/projects/{{ project.id }}/delete"
+                      data-on-submit='[["confirm",{{ ("PERMANENTLY delete " ~ ((project.name)|string) ~ "? This cannot be undone.")|tojson }}]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-danger btn-small">{{ _("🗑️ Delete Project") }}</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+</div>{# /stg #}
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Calibration recommendations": _("Calibration recommendations"), "Confidence": _("Confidence"), "Total": _("Total")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"No stale edges.": _("No stale edges."), "Error loading drift data.": _("Error loading drift data."), "Save failed.": _("Save failed."), "Network error.": _("Network error."), "Total signals": _("Total signals"), "Validation rate": _("Validation rate"), "True Positive": _("True Positive"), "False Positive": _("False Positive"), "False Negative": _("False Negative"), "True Negative": _("True Negative"), "Precision mode": _("Precision mode"), "Coverage mode": _("Coverage mode"), "API error": _("API error"), "PPSD dimension": _("PPSD dimension"), "Signal class": _("Signal class")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+function stgTab(id, el) {
+    document.querySelectorAll('.stg-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.stg-panel').forEach(p => p.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('stg-' + id).classList.add('active');
+    if (id === 'signal-quality') sqLoad();
+}
+
+async function loadDriftTreemap() {
+    const pid = {{ project.id }};
+    const svg = document.getElementById('drift-treemap-svg');
+    const empty = document.getElementById('drift-empty');
+    const summary = document.getElementById('drift-summary');
+    if (!svg) return;
+
+    try {
+        const r = await apiFetch(`/api/v1/projects/${pid}/catalogue-drift/compliance`);
+        const d = await r.json();
+        if (!d.ok || !d.items || !d.items.length) {
+            svg.style.display = 'none';
+            empty.style.display = 'block';
+            summary.textContent = _t('No stale edges.');
+            return;
+        }
+        empty.style.display = 'none';
+        svg.style.display = 'block';
+        summary.textContent = `${d.total_stale} stale edge(s) across ${d.affected_nodes} node(s)`;
+
+        const W = svg.parentElement.clientWidth || 700;
+        const H = 280;
+        svg.setAttribute('width', W);
+        const NS = 'http://www.w3.org/2000/svg';
+        svg.innerHTML = '';
+
+        const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+        const total  = d.items.reduce((s, it) => s + it.edge_count, 0) || 1;
+
+        // Simple treemap layout (row-based)
+        const PAD = 4;
+        let x = PAD, y = PAD;
+        const rowH = Math.floor((H - PAD * 3) / Math.ceil(d.items.length / 3));
+        const colW  = Math.floor((W - PAD * 4) / 3);
+        let col = 0;
+
+        d.items.slice(0, 12).forEach(item => {
+            const area = Math.max(0.05, item.edge_count / total);
+            const bw   = colW - PAD;
+            const bh   = Math.max(40, Math.round(rowH * area * 3));
+
+            if (col >= 3) { col = 0; x = PAD; y += rowH + PAD; }
+
+            const cx = PAD + col * (colW + PAD);
+            const cy = y;
+
+            // Background rect
+            const severity = item.edge_count > 10 ? '#ef4444' :
+                             item.edge_count > 4  ? '#f59e0b' : '#3b82f6';
+            const rect = document.createElementNS(NS, 'rect');
+            rect.setAttribute('x', cx); rect.setAttribute('y', cy);
+            rect.setAttribute('width', bw); rect.setAttribute('height', Math.min(bh, rowH));
+            rect.setAttribute('rx', '6');
+            rect.setAttribute('fill', severity + (isDark ? '22' : '15'));
+            rect.setAttribute('stroke', severity);
+            rect.setAttribute('stroke-width', '1.5');
+            rect.style.cursor = 'pointer';
+            if (item.node_id) {
+                rect.onclick = () => {
+                    window.location.href = `/projects/${pid}/nodes/${item.node_id}`;
+                };
+            }
+            svg.appendChild(rect);
+
+            // Label
+            const lbl = document.createElementNS(NS, 'text');
+            lbl.setAttribute('x', cx + 8); lbl.setAttribute('y', cy + 16);
+            lbl.setAttribute('fill', isDark ? 'rgba(255,255,255,.8)' : '#1e293b');
+            lbl.setAttribute('font-size', '10');
+            lbl.setAttribute('font-weight', '600');
+            lbl.setAttribute('font-family', 'DM Sans,sans-serif');
+            const name = (item.node_label || '').slice(0, 22);
+            lbl.textContent = name.length < (item.node_label||'').length ? name + '…' : name;
+            svg.appendChild(lbl);
+
+            // Count badge
+            const cnt = document.createElementNS(NS, 'text');
+            cnt.setAttribute('x', cx + 8); cnt.setAttribute('y', cy + 30);
+            cnt.setAttribute('fill', severity);
+            cnt.setAttribute('font-size', '9');
+            cnt.setAttribute('font-family', 'DM Mono,monospace');
+            cnt.textContent = `${item.edge_count} stale edge${item.edge_count > 1 ? 's' : ''}`;
+            svg.appendChild(cnt);
+
+            col++;
+        });
+    } catch(e) {
+        summary.textContent = _t('Error loading drift data.');
+    }
+}
+
+async function saveConnectors() {
+    const body = {
+        re_relevance_threshold: parseFloat(document.getElementById('re-threshold').value),
+        jira_url:         document.getElementById('jira-url').value.trim() || null,
+        jira_project_key: document.getElementById('jira-project-key').value.trim() || null,
+        servicenow_url:   document.getElementById('sn-url').value.trim() || null,
+    };
+    const jiraToken = document.getElementById('jira-token').value;
+    const snToken   = document.getElementById('sn-token').value;
+    if (jiraToken && jiraToken !== '••••••••') body.jira_token = jiraToken;
+    if (snToken   && snToken   !== '••••••••') body.servicenow_token = snToken;
+
+    const msg = document.getElementById('connectors-msg');
+    try {
+        const r = await apiFetch(`/projects/{{ project.id }}/settings/connectors`, {
+            method: 'PATCH',
+            headers: {'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},
+            body: JSON.stringify(body),
+        });
+        const j = await r.json();
+        msg.style.display = 'block';
+        msg.style.color   = r.ok ? 'var(--success)' : 'var(--danger)';
+        msg.textContent   = r.ok ? '✓ Connectors saved.' : (j.error?.message || _t('Save failed.'));
+    } catch(e) {
+        msg.style.display = 'block';
+        msg.style.color   = 'var(--danger)';
+        msg.textContent   = _t('Network error.');
+    }
+}
+
+/* ═══ Signal Quality Dashboard (AI-06) ═══ */
+(function() {
+
+const PROJECT_ID = {{ project.id }};
+// A canvas does not read CSS variables: give it the colour itself.
+function ink(c) { return c.replace(/var\((--[\w-]+)(?:,[^)]*)?\)/g, (m, n) => getComputedStyle(document.body).getPropertyValue(n).trim() || '#888'); }
+const API_URL    = `/api/v1/projects/${PROJECT_ID}/signal-quality`;
+let _sqCharts    = {};
+let _sqLoaded    = false;
+
+function pct(v) { return (v * 100).toFixed(1) + '%'; }
+function num(v) { return typeof v === 'number' ? v.toFixed(3) : '—'; }
+
+function severityColor(s) {
+    return s === 'high' ? '#f87171' : s === 'medium' ? '#fbbf24' : '#60a5fa';
+}
+
+function renderSummary(d) {
+    const s = d.summary;
+    const vr = s.decided > 0 ? (s.validated / s.decided) : 0;
+    const vrColor = vr >= 0.7 ? '#34d399' : vr >= 0.5 ? '#fbbf24' : '#f87171';
+    document.getElementById('sq-summary').innerHTML = [
+        [_t('Total signals'),   s.total_signals,         '#818cf8'],
+        ['Validated',       s.validated,             '#34d399'],
+        ['Rejected',        s.rejected,              '#f87171'],
+        ['Pending',         s.pending,               '#94a3b8'],
+        [_t('Validation rate'), pct(s.overall_validation_rate), vrColor],
+    ].map(([label, val, color]) => `
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:0.9rem 1rem;text-align:center;">
+            <div style="font-size:1.4rem;font-weight:700;color:${color};">${val}</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">${escHtml(label)}</div>
+        </div>`).join('');
+}
+
+function renderRecommendations(recs) {
+    const el = document.getElementById('sq-recs');
+    if (!recs.length) { el.innerHTML = ''; return; }
+    el.innerHTML = `
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:1.25rem;margin-bottom:0;">
+            <div style="font-size:0.82rem;font-weight:600;color:var(--text);margin-bottom:0.75rem;">${_t('Calibration recommendations')}</div>
+            ${recs.map(r => `
+            <div style="display:grid;grid-template-columns:auto 1fr;gap:0.5rem 0.75rem;padding:0.6rem 0;border-bottom:1px solid var(--border);">
+                <div style="width:8px;height:8px;border-radius:50%;background:${severityColor(r.severity)};margin-top:5px;flex-shrink:0;"></div>
+                <div>
+                    <div style="font-size:0.78rem;font-weight:600;color:var(--text);">${r.category}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);margin-top:1px;">${escHtml(r.message)}</div>
+                    <div style="font-size:0.75rem;color:var(--strada-accent);margin-top:3px;">→ ${r.action}</div>
+                </div>
+            </div>`).join('')}
+        </div>`;
+}
+
+function renderConfusionMatrix(containerId, m) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    const total = m.tp + m.fp + m.tn + m.fn || 1;
+    const cell = (val, label, color) =>
+        `<div style="background:var(--surface-3);border:1px solid var(--border);border-radius:6px;padding:0.6rem;text-align:center;">
+            <div style="font-size:1.3rem;font-weight:700;color:${color};">${val}</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);">${escHtml(label)}</div>
+        </div>`;
+    el.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.75rem;">
+            ${cell(m.tp, _t('True Positive'), '#34d399')}
+            ${cell(m.fp, _t('False Positive'), '#f87171')}
+            ${cell(m.fn, _t('False Negative'), '#fbbf24')}
+            ${cell(m.tn, _t('True Negative'), '#60a5fa')}
+        </div>
+        <div style="font-size:0.75rem;color:var(--text-muted);text-align:center;">Support: ${m.support} decided signals</div>`;
+}
+
+function renderMetricsTable(precision, coverage) {
+    const row = (label, m) => `<tr style="border-bottom:1px solid var(--border);">
+        <td style="padding:0.45rem 0.6rem;font-weight:600;color:var(--text);font-size:0.78rem;">${escHtml(label)}</td>
+        ${[m.accuracy, m.precision, m.recall, m.f1].map(v =>
+            `<td style="padding:0.45rem 0.6rem;text-align:center;font-size:0.78rem;
+                color:${v >= 0.7 ? '#34d399' : v >= 0.5 ? '#fbbf24' : '#f87171'};">${pct(v)}</td>`
+        ).join('')}
+        <td style="padding:0.45rem 0.6rem;text-align:center;color:var(--text-muted);font-size:0.78rem;">${m.support}</td>
+    </tr>`;
+    document.getElementById('sq-metrics-body').innerHTML =
+        row(_t('Precision mode'), precision) + row(_t('Coverage mode'), coverage);
+}
+
+function renderHeatmap(crossTab) {
+    const levels = ['high', 'medium', 'low'];
+    const cols   = ['validated', 'rejected', 'pending'];
+    const colColors = {'validated':'#34d399','rejected':'#f87171','pending':'#94a3b8'};
+
+    let html = `<table style="width:100%;border-collapse:collapse;font-size:0.75rem;">
+        <thead><tr>
+            <th style="padding:0.3rem 0.6rem;text-align:left;color:var(--text-muted);">${_t('Confidence')}</th>
+            ${cols.map(c => `<th style="padding:0.3rem 0.6rem;color:${colColors[c]};text-transform:capitalize;">${c}</th>`).join('')}
+            <th style="padding:0.3rem 0.6rem;color:var(--text-muted);">${_t('Total')}</th>
+        </tr></thead><tbody>`;
+
+    levels.forEach(lvl => {
+        const row = crossTab[lvl] || {validated:0,rejected:0,pending:0,total:0};
+        const tot = row.total || 1;
+        html += `<tr style="border-top:1px solid var(--border);">
+            <td style="padding:0.4rem 0.6rem;font-weight:600;color:var(--text);text-transform:capitalize;">${lvl}</td>
+            ${cols.map(c => {
+                const v = row[c] || 0;
+                const pct_v = Math.round(v/tot*100);
+                return `<td style="padding:0.4rem 0.6rem;text-align:center;">
+                    <div style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;">
+                        <span style="font-weight:600;color:${colColors[c]};">${v}</span>
+                        <div style="width:50px;height:4px;background:var(--border);border-radius:2px;">
+                            <div style="width:${pct_v}%;height:100%;background:${colColors[c]};border-radius:2px;"></div>
+                        </div>
+                        <span style="font-size:0.75rem;color:var(--text-muted);">${pct_v}%</span>
+                    </div></td>`;
+            }).join('')}
+            <td style="padding:0.4rem 0.6rem;text-align:center;color:var(--text-muted);">${row.total}</td>
+        </tr>`;
+    });
+    html += '</tbody></table>';
+    document.getElementById('sq-heatmap').innerHTML = html;
+}
+
+function renderBarChart(canvasId, data, labelKey, title) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    if (_sqCharts[canvasId]) { _sqCharts[canvasId].destroy(); }
+
+    const labels = data.map(d => d[labelKey] || d.key);
+    const validated = data.map(d => d.validated);
+    const rejected  = data.map(d => d.rejected);
+    const pending   = data.map(d => d.pending);
+
+    _sqCharts[canvasId] = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Validated', data: validated, backgroundColor: 'rgba(52,211,153,0.7)', borderRadius: 4 },
+                { label: 'Rejected',  data: rejected,  backgroundColor: 'rgba(248,113,113,0.7)', borderRadius: 4 },
+                { label: 'Pending',   data: pending,   backgroundColor: 'rgba(148,163,184,0.3)', borderRadius: 4 },
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: true,
+            plugins: { legend: { labels: { color: ink('var(--text)'), font: { size: 11 } } } },
+            scales: {
+                x: { stacked: true, ticks: { color: ink('var(--text-muted)'), font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                y: { stacked: true, ticks: { color: ink('var(--text-muted)'), font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+            }
+        }
+    });
+}
+
+function renderTemporalChart(temporal) {
+    const canvas = document.getElementById('sq-chart-temporal');
+    if (!canvas || !temporal.length) return;
+    if (_sqCharts['temporal']) { _sqCharts['temporal'].destroy(); }
+
+    _sqCharts['temporal'] = new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: {
+            labels: temporal.map(t => t.label),
+            datasets: [{
+                label: 'Validation rate',
+                data:  temporal.map(t => (t.validation_rate * 100).toFixed(1)),
+                borderColor: ink('var(--strada-accent)'),
+                backgroundColor: 'rgba(91,79,211,0.1)',
+                tension: 0.3, fill: true, pointRadius: 5,
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { ticks: { color: ink('var(--text-muted)'), font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                y: { min: 0, max: 100, ticks: { color: ink('var(--text-muted)'), font: { size: 10 }, callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+            }
+        }
+    });
+}
+
+window.sqLoad = async function() {
+    // Lazy-load Chart.js if not already available
+    if (typeof Chart === 'undefined') {
+        await new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = '/static/vendor/chartjs/chart.umd.js';
+            s.onload = resolve; s.onerror = reject;
+            document.head.appendChild(s);
+        });
+    }
+    const runFilter = document.getElementById('sq-run-filter')?.value || '';
+    const url = API_URL + (runFilter ? `?collection_run_id=${runFilter}` : '');
+
+    document.getElementById('sq-loading').style.display = '';
+    document.getElementById('sq-content').style.display  = 'none';
+
+    try {
+        const r = await apiFetch(url);
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || _t('API error'));
+
+        renderSummary(d);
+        renderRecommendations(d.recommendations || []);
+        renderConfusionMatrix('sq-cm-precision', d.precision_mode);
+        renderConfusionMatrix('sq-cm-coverage',  d.coverage_mode);
+        renderMetricsTable(d.precision_mode, d.coverage_mode);
+        renderHeatmap(d.cross_tab || {});
+        renderBarChart('sq-chart-dimension', d.by_dimension, 'key', _t('PPSD dimension'));
+        renderBarChart('sq-chart-class',     d.by_class,     'key', _t('Signal class'));
+        renderTemporalChart(d.temporal || []);
+
+        document.getElementById('sq-loading').style.display = 'none';
+        document.getElementById('sq-content').style.display  = '';
+        _sqLoaded = true;
+    } catch(e) {
+        document.getElementById('sq-loading').textContent = 'Error: ' + e.message;
+    }
+};
+
+// Auto-load if tab is already active on page load
+document.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'signal-quality') sqLoad();
+});
+
+})();
+</script>
+{% endblock %}

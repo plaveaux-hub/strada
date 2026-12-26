@@ -1,0 +1,967 @@
+{#
+  ui-kit/_annotation_drawer.html
+  ═══════════════════════════════
+  Threaded annotation modal — centered 900px, RTF editor.
+
+  Required:
+      ann_project_id       = project.id
+      ann_object_type      = "signal"
+      ann_object_id        = signal.id
+      ann_current_user_id  = current_user.id
+      ann_current_username = current_user.username
+
+  Optional:
+      ann_object_label     = "Signal: …"
+
+  Open:
+      openAnnotationDrawer(objectType, objectId, objectLabel)
+#}
+
+{% if not _ann_drawer_css_loaded %}
+{% set _ann_drawer_css_loaded = true %}
+<style id="__ann-drawer-css">
+
+#ann-overlay {
+    display:none; position:fixed; inset:0; z-index:1200;
+    background:rgba(10,12,28,.55);
+    align-items:center; justify-content:center; padding:.75rem;
+    animation:annFadeIn .18s ease;
+}
+#ann-overlay.open { display:flex; }
+
+#ann-panel {
+    position:relative; width:95vw; height:92vh;
+    background:var(--surface,#fff);
+    border:1px solid var(--border,rgba(0,0,0,.1));
+    border-radius:14px;
+    box-shadow:0 24px 80px rgba(0,0,0,.22),0 4px 16px rgba(0,0,0,.1);
+    display:flex; flex-direction:column;
+    transform:scale(.97) translateY(10px);
+    transition:transform .2s cubic-bezier(.4,0,.2,1),opacity .2s ease;
+    opacity:0; overflow:hidden;
+}
+#ann-panel.open { transform:scale(1) translateY(0); opacity:1; }
+
+.ann-header {
+    display:flex; align-items:center; gap:.75rem;
+    padding:.85rem 1.25rem .75rem;
+    border-bottom:1px solid var(--border,rgba(0,0,0,.08)); flex-shrink:0;
+}
+.ann-header-icon {
+    width:32px; height:32px; border-radius:8px; flex-shrink:0;
+    background:rgba(var(--strada-accent-rgb,91,79,211),.1);
+    display:flex; align-items:center; justify-content:center;
+}
+.ann-header-icon svg { color:var(--strada-accent,#5B4FD3); }
+.ann-header-info { flex:1; min-width:0; }
+.ann-header-title { font-size:.88rem; font-weight:700; color:var(--text1,#1a1c2e); }
+.ann-topic-link {
+    display:inline-flex; align-items:center; gap:.3rem; margin-top:.2rem;
+    font-size:0.75rem; color:var(--strada-accent,#5B4FD3); text-decoration:none;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.ann-topic-link:hover { text-decoration:underline; }
+.ann-close {
+    width:28px; height:28px; border-radius:7px; border:none; cursor:pointer; flex-shrink:0;
+    background:var(--surface-2,rgba(0,0,0,.04));
+    display:flex; align-items:center; justify-content:center;
+    color:var(--text2); transition:background .15s;
+}
+.ann-close:hover { background:var(--surface-3,rgba(0,0,0,.08)); }
+
+.ann-body-wrap { display:flex; flex:1; min-height:0; overflow:hidden; }
+
+/* ── Left: thread list ── */
+.ann-left {
+    width:380px; flex-shrink:0;
+    border-right:1px solid var(--border,rgba(0,0,0,.08));
+    display:flex; flex-direction:column; overflow:hidden;
+}
+.ann-tabs {
+    display:flex; gap:.2rem; padding:.55rem .9rem .4rem;
+    border-bottom:1px solid var(--border,rgba(0,0,0,.06)); flex-shrink:0;
+}
+.ann-tab {
+    flex:1; padding:.28rem .3rem; border-radius:6px; border:none; cursor:pointer;
+    font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:.06em;
+    background:transparent; color:var(--text3); transition:all .15s;
+}
+.ann-tab.active { background:rgba(var(--strada-accent-rgb,91,79,211),.09); color:var(--strada-accent,#5B4FD3); }
+.ann-tab-badge {
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:15px; height:15px; border-radius:8px; font-size:0.75rem; font-weight:700;
+    background:var(--strada-accent,#5B4FD3); color:#fff; margin-left:.2rem; padding:0 3px;
+}
+.ann-list { flex:1; overflow-y:auto; padding:.6rem .9rem; display:flex; flex-direction:column; gap:.65rem; }
+.ann-empty { text-align:center; color:var(--text3); font-size:.78rem; padding:2rem .5rem; }
+
+.ann-thread {
+    border:1px solid var(--border,rgba(0,0,0,.08)); border-radius:10px;
+    overflow:hidden; background:var(--surface); transition:border-color .15s; cursor:pointer;
+}
+.ann-thread:hover { border-color:rgba(var(--strada-accent-rgb,91,79,211),.3); }
+.ann-thread.active-thread { border-color:var(--strada-accent,#5B4FD3); background:rgba(var(--strada-accent-rgb,91,79,211),.04); }
+.ann-thread.resolved { opacity:.55; }
+.ann-thread-root { padding:.6rem .8rem .45rem; }
+.ann-thread-meta { display:flex; align-items:center; gap:.4rem; margin-bottom:.28rem; flex-wrap:wrap; }
+.ann-type-pill {
+    font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em;
+    padding:.1rem .38rem; border-radius:4px;
+}
+.ann-type-pill.note     { background:rgba(91,79,211,.1);  color:var(--strada-accent,#5B4FD3); }
+.ann-type-pill.question { background:rgba(232,145,15,.1); color:#E8920F; }
+.ann-type-pill.message  { background:rgba(15,155,126,.1); color:#0F9B7E; }
+.ann-author-name { font-size:0.75rem; font-weight:700; color:var(--text2); }
+.ann-ts          { font-size:0.75rem; color:var(--text3); margin-left:auto; }
+.ann-preview     { font-size:.75rem; color:var(--text2); line-height:1.45; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ann-reply-count { font-size:0.75rem; color:var(--text3); margin-top:.28rem; }
+
+/* ── Right pane ── */
+.ann-right { flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
+
+.ann-detail { flex:1; overflow-y:auto; padding:.9rem 1.2rem; display:flex; flex-direction:column; gap:.75rem; }
+.ann-detail-msg {
+    border:1px solid var(--border,rgba(0,0,0,.07)); border-radius:9px;
+    padding:.65rem .9rem; background:var(--surface-2,rgba(0,0,0,.02));
+}
+.ann-detail-msg.root-msg { background:var(--surface); }
+.ann-detail-msg-meta { display:flex; align-items:center; gap:.45rem; margin-bottom:.35rem; flex-wrap:wrap; }
+.ann-detail-msg-author { font-size:0.75rem; font-weight:700; color:var(--text1); }
+.ann-detail-msg-ts { font-size:0.75rem; color:var(--text3); margin-left:auto; }
+.ann-detail-msg-body { font-size:.81rem; color:var(--text1); line-height:1.6; word-break:break-word; }
+.ann-detail-msg-body .ann-mention { color:var(--strada-accent,#5B4FD3); font-weight:600; }
+.ann-detail-msg-body h1 { font-size:1rem; font-weight:700; margin:.4rem 0 .2rem; }
+.ann-detail-msg-body h2 { font-size:.9rem; font-weight:700; margin:.35rem 0 .2rem; }
+.ann-detail-msg-body ul,.ann-detail-msg-body ol { padding-left:1.3rem; margin:.25rem 0; }
+.ann-detail-msg-body li { margin:.1rem 0; }
+.ann-detail-msg-body a { color:var(--strada-accent,#5B4FD3); }
+.ann-resolved-badge { display:inline-flex; align-items:center; gap:.3rem; font-size:0.75rem; color:#22c55e; margin-top:.35rem; }
+
+.ann-detail-actions {
+    display:flex; gap:.35rem; flex-wrap:wrap;
+    padding:.55rem 1.2rem; border-top:1px solid var(--border); flex-shrink:0;
+}
+
+.ann-compose-pane { flex:1; display:flex; flex-direction:column; padding:.9rem 1.2rem .6rem; gap:.55rem; overflow:hidden; }
+.ann-compose-pane-title { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text3); }
+.ann-type-row { display:flex; gap:.3rem; flex-shrink:0; }
+.ann-type-opt {
+    flex:1; padding:.26rem .2rem; text-align:center; border-radius:7px;
+    border:1.5px solid var(--border); cursor:pointer; font-size:0.75rem; font-weight:600; transition:all .15s;
+}
+.ann-type-opt.active.note     { border-color:rgba(91,79,211,.5);  background:rgba(91,79,211,.08);  color:var(--strada-accent,#5B4FD3); }
+.ann-type-opt.active.question { border-color:rgba(232,145,15,.5); background:rgba(232,145,15,.08); color:#E8920F; }
+.ann-type-opt.active.message  { border-color:rgba(15,155,126,.5); background:rgba(15,155,126,.08); color:#0F9B7E; }
+
+/* RTF editor */
+.ann-rtf-wrap {
+    flex:1; display:flex; flex-direction:column;
+    border:1px solid var(--border); border-radius:9px; overflow:hidden; min-height:0;
+}
+.ann-rtf-toolbar {
+    display:flex; align-items:center; gap:.12rem; flex-wrap:wrap;
+    padding:.35rem .5rem; border-bottom:1px solid var(--border);
+    background:var(--surface-2,rgba(0,0,0,.02)); flex-shrink:0;
+}
+.ann-rtf-btn {
+    width:27px; height:27px; border-radius:5px; border:none; cursor:pointer;
+    background:transparent; color:var(--text2);
+    display:flex; align-items:center; justify-content:center;
+    font-size:.78rem; font-weight:700; transition:all .15s; flex-shrink:0;
+}
+.ann-rtf-btn:hover { background:var(--surface-3,rgba(0,0,0,.08)); color:var(--text1); }
+.ann-rtf-btn.active { background:rgba(var(--strada-accent-rgb,91,79,211),.12); color:var(--strada-accent,#5B4FD3); }
+.ann-rtf-sep { width:1px; height:16px; background:var(--border); margin:0 .25rem; flex-shrink:0; }
+.ann-rtf-body {
+    flex:1; overflow-y:auto; padding:.65rem .85rem;
+    font-size:.82rem; line-height:1.65; color:var(--text1);
+    outline:none;
+}
+.ann-rtf-body:empty::before { content:attr(data-placeholder); color:var(--text3); pointer-events:none; }
+.ann-rtf-body h1 { font-size:1rem; font-weight:700; margin:.4rem 0 .2rem; }
+.ann-rtf-body h2 { font-size:.9rem; font-weight:700; margin:.35rem 0 .2rem; }
+.ann-rtf-body ul,.ann-rtf-body ol { padding-left:1.3rem; margin:.25rem 0; }
+.ann-rtf-body li { margin:.1rem 0; }
+.ann-rtf-body a { color:var(--strada-accent,#5B4FD3); }
+.ann-rtf-body .ann-mention { color:var(--strada-accent,#5B4FD3); font-weight:600; }
+
+/* Footer */
+.ann-compose-footer {
+    display:flex; justify-content:flex-end; align-items:center; gap:.5rem;
+    padding:.6rem 1.25rem .75rem; border-top:1px solid var(--border); flex-shrink:0;
+    background:var(--surface-2,rgba(0,0,0,.02));
+}
+.ann-hint-text { font-size:0.75rem; color:var(--text3); margin-right:auto; }
+.ann-hint-text code { background:var(--surface-2); padding:.05rem .28rem; border-radius:3px; font-size:0.75rem; }
+.ann-btn {
+    font-size:0.75rem; padding:.24rem .62rem; border-radius:6px;
+    border:1px solid var(--border); background:var(--surface-2);
+    color:var(--text2); cursor:pointer; transition:all .15s;
+}
+.ann-btn:hover { background:var(--surface-3); color:var(--text1); }
+.ann-btn.primary { background:rgba(var(--strada-accent-rgb,91,79,211),.08); border-color:rgba(var(--strada-accent-rgb,91,79,211),.3); color:var(--strada-accent,#5B4FD3); }
+.ann-btn.danger:hover { background:rgba(239,68,68,.08); border-color:rgba(239,68,68,.3); color:#ef4444; }
+.ann-submit-btn {
+    padding:.36rem 1.15rem; border-radius:7px; border:none; cursor:pointer;
+    background:var(--strada-accent,#5B4FD3); color:#fff; font-size:.78rem; font-weight:600; transition:opacity .15s;
+}
+.ann-submit-btn:disabled { opacity:.4; cursor:not-allowed; }
+
+/* @mention dropdown */
+.ann-mention-dropdown {
+    position:fixed; z-index:1400;
+    background:var(--surface,#fff);
+    border:1px solid var(--border,rgba(0,0,0,.12));
+    border-radius:9px;
+    box-shadow:0 8px 32px rgba(0,0,0,.16);
+    min-width:210px; max-width:280px; max-height:180px;
+    overflow-y:auto; padding:.3rem 0; display:none;
+}
+.ann-mention-dropdown.open { display:block; }
+.ann-mention-item {
+    display:flex; align-items:center; gap:.5rem;
+    padding:.38rem .75rem; cursor:pointer;
+    font-size:.78rem; color:var(--text1); transition:background .1s;
+}
+.ann-mention-item:hover,.ann-mention-item.highlighted { background:rgba(var(--strada-accent-rgb,91,79,211),.08); }
+.ann-mention-avatar {
+    width:22px; height:22px; border-radius:50%; flex-shrink:0;
+    background:rgba(var(--strada-accent-rgb,91,79,211),.15);
+    display:flex; align-items:center; justify-content:center;
+    font-size:0.75rem; font-weight:700; color:var(--strada-accent,#5B4FD3);
+}
+.ann-mention-name { font-weight:600; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ann-mention-user { font-size:0.75rem; color:var(--text3); }
+
+/* Trigger button */
+.ann-trigger-btn {
+    display:inline-flex; align-items:center; gap:.38rem; position:relative;
+    padding:.28rem .65rem; border-radius:7px; border:1px solid var(--border);
+    background:var(--surface-2); color:var(--text2); cursor:pointer;
+    font-size:0.75rem; font-weight:600; transition:all .15s;
+}
+.ann-trigger-btn:hover { border-color:var(--strada-accent,#5B4FD3); color:var(--strada-accent,#5B4FD3); background:rgba(var(--strada-accent-rgb,91,79,211),.06); }
+.ann-trigger-count {
+    position:absolute; top:-5px; right:-5px;
+    min-width:16px; height:16px; border-radius:8px; padding:0 4px;
+    background:var(--strada-accent,#5B4FD3); color:#fff; font-size:0.75rem; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+}
+.ann-trigger-count[data-count="0"] { display:none; }
+
+@keyframes annFadeIn { from{opacity:0} to{opacity:1} }
+
+/* ── LLM Marker colours (overridden at runtime from project settings) ── */
+:root {
+    --ann-critical-bg: #FEF9C3;
+    --ann-critical-fg: #92400E;
+    --ann-exclude-bg:  #F3F4F6;
+    --ann-exclude-fg:  #6B7280;
+}
+.ann-llm-critical {
+    display:inline; background:var(--ann-critical-bg);
+    color:var(--ann-critical-fg); border-radius:3px; padding:0 .2em;
+}
+.ann-llm-critical::before { content:'\26a1\fe0f '; font-size:.8em; }
+.ann-llm-exclude {
+    display:inline; background:var(--ann-exclude-bg);
+    color:var(--ann-exclude-fg); border-radius:3px; padding:0 .2em;
+    text-decoration:line-through; opacity:.7;
+}
+.ann-llm-exclude::before { content:'\2205 '; font-size:.8em; }
+
+/* ── LLM Section in compose pane ───────────────────────────────────────── */
+.ann-llm-section {
+    border:1px solid var(--border); border-radius:8px;
+    overflow:hidden; flex-shrink:0;
+}
+.ann-llm-toggle-row {
+    display:flex; align-items:center; gap:.6rem;
+    padding:.45rem .75rem; background:var(--surface-2,rgba(0,0,0,.02));
+    cursor:pointer; user-select:none;
+}
+.ann-llm-toggle-row:hover { background:var(--surface-3,rgba(0,0,0,.04)); }
+.ann-llm-toggle-label { font-size:0.75rem; font-weight:600; color:var(--text2); flex:1; }
+.ann-llm-badge {
+    font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em;
+    padding:.1rem .35rem; border-radius:4px;
+    background:rgba(var(--strada-accent-rgb,91,79,211),.1);
+    color:var(--strada-accent,#5B4FD3);
+}
+/* Toggle switch — WCAG AA accessible button */
+.ann-llm-switch {
+    width:32px; height:18px; border-radius:9px; flex-shrink:0;
+    background:var(--border); position:relative; transition:background .2s;
+    border:none; cursor:pointer; padding:0; outline:none;
+    /* Focus ring for keyboard navigation */
+}
+.ann-llm-switch:focus-visible {
+    outline:2px solid var(--strada-accent,#5B4FD3);
+    outline-offset:2px;
+}
+.ann-llm-switch[aria-checked="true"] { background:var(--strada-accent,#5B4FD3); }
+.ann-llm-switch::after {
+    content:''; position:absolute; top:2px; left:2px;
+    width:14px; height:14px; border-radius:50%; background:#fff;
+    transition:transform .2s; box-shadow:0 1px 3px rgba(0,0,0,.2);
+    pointer-events:none;
+}
+.ann-llm-switch[aria-checked="true"]::after { transform:translateX(14px); }
+
+.ann-llm-body {
+    display:none; padding:.55rem .75rem .65rem;
+    border-top:1px solid var(--border);
+    flex-direction:column; gap:.45rem;
+}
+.ann-llm-body.open { display:flex; }
+.ann-llm-role-label { font-size:0.75rem; color:var(--text3); font-weight:600; }
+.ann-llm-role-row { display:flex; gap:.3rem; flex-wrap:wrap; }
+.ann-llm-role-opt {
+    font-size:0.75rem; font-weight:600; padding:.22rem .55rem; border-radius:6px;
+    border:1.5px solid var(--border); cursor:pointer; transition:all .15s;
+    color:var(--text2); background:transparent;
+}
+.ann-llm-role-opt.active {
+    border-color:rgba(var(--strada-accent-rgb,91,79,211),.5);
+    background:rgba(var(--strada-accent-rgb,91,79,211),.08);
+    color:var(--strada-accent,#5B4FD3);
+}
+.ann-llm-role-desc { font-size:0.75rem; color:var(--text3); min-height:1.2em; }
+
+/* ── LLM eligibility badge in thread detail ─────────────────────────────── */
+.ann-llm-eligible-badge {
+    display:inline-flex; align-items:center; gap:.3rem;
+    font-size:0.75rem; font-weight:600; padding:.12rem .45rem; border-radius:5px;
+    background:rgba(var(--strada-accent-rgb,91,79,211),.08);
+    color:var(--strada-accent,#5B4FD3); margin-top:.4rem;
+}
+.ann-llm-relevance {
+    font-size:0.75rem; font-weight:600; padding:.1rem .35rem; border-radius:4px; margin-left:.3rem;
+}
+.ann-llm-relevance.high     { background:#DCFCE7; color:#166534; }
+.ann-llm-relevance.medium   { background:#FEF9C3; color:#92400E; }
+.ann-llm-relevance.low      { background:#FEE2E2; color:#991B1B; }
+.ann-llm-relevance.fading   { background:#F3F4F6; color:#6B7280; }
+.ann-llm-expired-notice {
+    font-size:0.75rem; color:#92400E; background:#FEF3C7;
+    border:1px solid #FDE68A; border-radius:6px;
+    padding:.3rem .6rem; margin-top:.4rem;
+}</style>
+{% endif %}
+
+<div id="ann-overlay" data-on-click='[["when_self",[["call","closeAnnotationDrawer",[],0]]]]'>
+  <div id="ann-panel" role="dialog" aria-modal="true" aria-label="{{ _('Annotations') }}">
+
+    <div class="ann-header">
+      <div class="ann-header-icon">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7">
+          <path d="M2 4h12M2 8h8M2 12h6"/>
+          <circle cx="13.5" cy="12" r="2" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+      <div class="ann-header-info">
+        <div class="ann-header-title">{{ _("Annotations") }}</div>
+        <a class="ann-topic-link" id="ann-topic-link" href="#" target="_blank" style="display:none;">
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 2H2v8h8V7M7 1h4v4M7 5l4-4"/></svg>
+          <span id="ann-topic-link-text"></span>
+        </a>
+      </div>
+      <button class="ann-close" data-on-click='[["call","closeAnnotationDrawer",[],0]]' aria-label="{{ _('Close') }}">
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 2l9 9M11 2L2 11"/></svg>
+      </button>
+    </div>
+
+    <div class="ann-body-wrap">
+
+      <div class="ann-left">
+        <div class="ann-tabs">
+          <button class="ann-tab active" data-filter="all"      data-on-click='[["call","annSetFilter",["all",{"$":"el"}],0]]'>{{ _("All") }} <span class="ann-tab-badge" id="ann-b-all">0</span></button>
+          <button class="ann-tab"        data-filter="open"     data-on-click='[["call","annSetFilter",["open",{"$":"el"}],0]]'>{{ _("Open") }} <span class="ann-tab-badge" id="ann-b-open">0</span></button>
+          <button class="ann-tab"        data-filter="resolved" data-on-click='[["call","annSetFilter",["resolved",{"$":"el"}],0]]'>{{ _("Resolved") }} <span class="ann-tab-badge" id="ann-b-resolved">0</span></button>
+        </div>
+        <div class="ann-list" id="ann-list"><div class="ann-empty">{{ _("Loading…") }}</div></div>
+      </div>
+
+      <div class="ann-right" id="ann-right"></div>
+
+    </div>
+
+    <div class="ann-compose-footer" id="ann-compose-footer">
+      <span class="ann-hint-text">{{ _("Use") }} <code>@username</code> {{ _("to notify &middot;") }} <kbd>{{ _("Ctrl+Enter") }}</kbd> {{ _("to save") }}</span>
+      <button class="ann-btn" id="ann-cancel-reply" style="display:none;" data-on-click='[["call","annCancelReply",[],0]]'>{{ _("Cancel reply") }}</button>
+      <button class="ann-submit-btn" id="ann-submit" data-on-click='[["call","annSubmit",[],0]]'>{{ _("Save") }}</button>
+    </div>
+
+  </div>
+</div>
+
+<div class="ann-mention-dropdown" id="ann-mention-drop"></div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"It does not contribute to historical signals or tensions from that period.": _("It does not contribute to historical signals or tensions from that period."), "Remove from AI": _("Remove from AI"), "Failed to save. Please try again.": _("Failed to save. Please try again."), "Mark as resolved?": _("Mark as resolved?"), "Failed to resolve.": _("Failed to resolve."), "Delete this annotation and all replies?": _("Delete this annotation and all replies?"), "Failed to delete.": _("Failed to delete."), "Expires in ~": _("Expires in ~"), "Expired \u2014 weight below threshold": _("Expired \u2014 weight below threshold"), "Below relevance threshold": _("Below relevance threshold"), "Failed to update AI eligibility.": _("Failed to update AI eligibility.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+(function(){
+
+/* Escape stacking context */
+(function(){
+  ['ann-overlay','ann-mention-drop'].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el&&el.parentElement!==document.body) document.body.appendChild(el);
+  });
+})();
+
+/* State */
+var _A={
+  projectId:   {{ ann_project_id | tojson }},
+  objectType:  {{ ann_object_type | tojson }},
+  objectId:    String({{ ann_object_id | tojson }}),
+  objectLabel: {{ (ann_object_label if ann_object_label is defined and ann_object_label else '') | tojson }},
+  objectUrl:'', userId:{{ ann_current_user_id | tojson }},
+  username:{{ ann_current_username | tojson }},
+  filter:'all', type:'note', threads:[], activeThread:null, replyTo:null,
+  llmEligible:false, llmRole:'context'
+};
+
+/* Open / Close */
+window.openAnnotationDrawer=function(ot,oi,ol){
+  if(ot) _A.objectType=ot;
+  if(oi!==undefined) _A.objectId=String(oi);
+  if(ol!==undefined) _A.objectLabel=ol;
+  _A.objectUrl=_buildUrl(_A.objectType,_A.objectId);
+  var lk=document.getElementById('ann-topic-link');
+  if(_A.objectUrl){
+    document.getElementById('ann-topic-link-text').textContent=_A.objectType+' \u00b7 '+_A.objectId;
+    lk.href=_A.objectUrl; lk.style.display='inline-flex';
+  } else { lk.style.display='none'; }
+  document.getElementById('ann-overlay').classList.add('open');
+  setTimeout(function(){document.getElementById('ann-panel').classList.add('open');},8);
+  _A.activeThread=null; _A.replyTo=null;
+  annShowCompose(false);
+  annLoad();
+};
+
+window.closeAnnotationDrawer=function(){
+  document.getElementById('ann-panel').classList.remove('open');
+  setTimeout(function(){document.getElementById('ann-overlay').classList.remove('open');},200);
+  acClose();
+};
+
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeAnnotationDrawer(); });
+
+function _buildUrl(ot,oi){
+  var b='/projects/'+_A.projectId;
+  var m={signal:b+'/documents/signal-dashboard',edge:b+'/matrix/bt_cc',
+         'dc_anchor':b+'/dc-dashboard/'+oi,document:b+'/documents',
+         passage:b+'/documents',
+         node:b+'/nodes/business_target',tension:b+'/documents/tensions',
+         re_staging:b+'/import/re/review',org_unit:b+'/org',
+         tif:b+'/tif',excom:b+'/excom',sdri:b+'/sdri'};
+  return m[ot]||'';
+}
+
+/* Load */
+async function annLoad(){
+  try{
+    var r=await apiFetch('/api/v1/projects/'+_A.projectId+'/annotations/'
+      +'?object_type='+encodeURIComponent(_A.objectType)
+      +'&object_id='+encodeURIComponent(_A.objectId));
+    var d=await r.json();
+    _A.threads=d.annotations||[];
+    annRender(); annUpdateBadges(); annUpdateTriggers();
+    if(_A.activeThread!==null){
+      var t=_A.threads.find(function(x){return x.id===_A.activeThread;});
+      if(t) annShowDetail(t); else annShowCompose(false);
+    }
+  } catch(e){
+    document.getElementById('ann-list').innerHTML='<div class="ann-empty">Failed to load.</div>';
+  }
+}
+
+/* Render left list */
+function annRender(){
+  var list=document.getElementById('ann-list');
+  var rows=_A.threads;
+  if(_A.filter==='open')     rows=rows.filter(function(t){return !t.resolved;});
+  if(_A.filter==='resolved') rows=rows.filter(function(t){return  t.resolved;});
+  if(!rows.length){
+    list.innerHTML='<div class="ann-empty">No annotations yet.<br><span style="font-size:0.75rem;color:var(--text3);">Use the form on the right.</span></div>';
+    return;
+  }
+  list.innerHTML=rows.map(function(t){return _renderCard(t);}).join('');
+}
+
+function _renderCard(t){
+  var active=_A.activeThread===t.id?' active-thread':'';
+  var resolved=t.resolved?' resolved':'';
+  var preview=(t.body||'').replace(/<[^>]+>/g,'').slice(0,75);
+  if((t.body||'').replace(/<[^>]+>/g,'').length>75) preview+='…';
+  var replies=t.reply_count?'<div class="ann-reply-count">\u21a9 '+t.reply_count+' repl'+(t.reply_count===1?'y':'ies')+'</div>':'';
+  return '<div class="ann-thread'+resolved+active+'" id="ann-thread-'+t.id+'" data-on-click="'+dataOn([["call","annOpenThread",[((t.id))],0]])+'">'
+    +'<div class="ann-thread-root">'
+    +'<div class="ann-thread-meta">'
+    +'<span class="ann-type-pill '+t.annotation_type+'">'+annTypeLbl(t.annotation_type)+'</span>'
+    +'<span class="ann-author-name">'+escHtml(t.author_name)+'</span>'
+    +'<span class="ann-ts">'+annRelTime(t.created_at)+'</span>'
+    +'</div>'
+    +'<div class="ann-preview">'+escHtml(preview)+'</div>'
+    +replies
+    +'</div></div>';
+}
+
+/* Thread detail (right pane) */
+window.annOpenThread=function(id){
+  _A.activeThread=id; _A.replyTo=null;
+  annRender();
+  var t=_A.threads.find(function(x){return x.id===id;});
+  if(t) annShowDetail(t);
+  document.getElementById('ann-compose-footer').style.display='none';
+};
+
+function annShowDetail(t){
+  var right=document.getElementById('ann-right');
+  var isMine=t.author_id===_A.userId;
+  var resBadge=t.resolved
+    ?'<div class="ann-resolved-badge"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6l3 3 5-5"/></svg>Resolved by '+escHtml(t.resolved_by_name||'?')+(t.resolved_at?' \u00b7 '+annRelTime(t.resolved_at):'')+' </div>':'';
+
+  // ── LLM eligibility badge ────────────────────────────────────────────
+  var llmBadge='';
+  if(t.llm_eligible){
+    var rel=annLLMRelevance(t.llm_weight, t.created_at, _A.objectType);
+    var tooltipAttr = rel.tooltip ? ' title="'+escHtml(rel.tooltip)+'"' : '';
+    llmBadge='<div class="ann-llm-eligible-badge">'
+      +'\uD83E\uDDE0 AI\u2011eligible \u00b7 '+escHtml(t.llm_role||'context')
+      +'<span class="ann-llm-relevance '+rel.cls+'"'+tooltipAttr+'>'+rel.label+'</span>'
+      +'</div>';
+  }
+  var postMortemBadge='';
+  if(t.is_post_mortem){
+    postMortemBadge='<div class="ann-llm-expired-notice" style="background:#FEF3C7;border-color:#FDE68A;color:#92400E;">'
+      +'\u23F3 <strong>Post-Mortem</strong> \u2014 This annotation was created after the analytical period was closed. '
+      +_t('It does not contribute to historical signals or tensions from that period.')
+      +'</div>';
+  } else if(t.llm_weight===0&&t.llm_eligible===false&&t.total_count>0){
+    // expired scenario — surfaced if API sends a has_expired hint
+  }
+
+  var replies=(t.replies||[]).map(function(r){
+    return '<div class="ann-detail-msg">'
+      +'<div class="ann-detail-msg-meta">'
+      +'<span class="ann-detail-msg-author">'+escHtml(r.author_name)+'</span>'
+      +'<span class="ann-detail-msg-ts">'+annRelTime(r.created_at)+'</span>'
+      +'</div><div class="ann-detail-msg-body">'+annHL(r.body)+'</div></div>';
+  }).join('');
+
+  var canEditLLM=(isMine||_A.userRole==='admin');
+  var llmEditBtn=canEditLLM
+    ?'<button class="ann-btn" data-on-click="'+dataOn([["call","annLLMEditToggle",[((t.id)),((t.llm_eligible))],0]])+'">'
+      +(t.llm_eligible?_t('Remove from AI'):'Add to AI')+'</button>'
+    :'';
+
+  var actions='<div class="ann-detail-actions">'
+    +(!t.resolved?'<button class="ann-btn primary" data-on-click="'+dataOn([["call","annStartReply",[((t.id))],0]])+'">&#8629; Reply</button>':'')
+    +(!t.resolved?'<button class="ann-btn" data-on-click="'+dataOn([["call","annResolve",[((t.id))],0]])+'">&#10003; Resolve</button>':'')
+    +(isMine&&!t.resolved?'<button class="ann-btn danger" data-on-click="'+dataOn([["call","annDelete",[((t.id))],0]])+'">Delete</button>':'')
+    +llmEditBtn
+    +'<button class="ann-btn" data-on-click="'+dataOn([["call","annBackToCompose",[],0]])+'" style="margin-left:auto;">&#43; New</button>'
+    +'</div>';
+
+  right.innerHTML='<div class="ann-detail">'
+    +'<div class="ann-detail-msg root-msg">'
+    +'<div class="ann-detail-msg-meta">'
+    +'<span class="ann-type-pill '+t.annotation_type+'">'+annTypeLbl(t.annotation_type)+'</span>'
+    +'<span class="ann-detail-msg-author">'+escHtml(t.author_name)+'</span>'
+    +'<span class="ann-detail-msg-ts">'+annRelTime(t.created_at)+'</span>'
+    +'</div><div class="ann-detail-msg-body">'+annHL(t.body)+'</div>'
+    +resBadge+llmBadge+postMortemBadge+'</div>'+replies+'</div>'+actions;
+}
+
+window.annStartReply=function(id){
+  _A.replyTo=id; annShowCompose(true);
+};
+window.annCancelReply=function(){
+  _A.replyTo=null;
+  var t=_A.threads.find(function(x){return x.id===_A.activeThread;});
+  if(t) annShowDetail(t);
+  document.getElementById('ann-compose-footer').style.display='none';
+};
+window.annBackToCompose=function(){
+  _A.activeThread=null; _A.replyTo=null; annRender(); annShowCompose(false);
+};
+
+/* Compose pane */
+function annShowCompose(isReply){
+  if(!isReply){ _A.activeThread=null; annRender(); }
+  var right=document.getElementById('ann-right');
+  var footer=document.getElementById('ann-compose-footer');
+  var cancelBtn=document.getElementById('ann-cancel-reply');
+  var ph=isReply?'Write a reply\u2026 @mention to notify':'Write a note, question, or @mention someone\u2026';
+  var title=isReply?'\u21a9 Reply to thread':'New annotation';
+  right.innerHTML='<div class="ann-compose-pane">'
+    +'<div class="ann-compose-pane-title">'+title+'</div>'
+    +(!isReply?'<div class="ann-type-row">'
+      +'<div class="ann-type-opt note active" data-type="note" data-on-click="'+dataOn([["call","annPickType",["note",{"$":"el"}],0]])+'">&#128221; Note</div>'
+      +'<div class="ann-type-opt question" data-type="question" data-on-click="'+dataOn([["call","annPickType",["question",{"$":"el"}],0]])+'">&#10067; Question</div>'
+      +'<div class="ann-type-opt message" data-type="message" data-on-click="'+dataOn([["call","annPickType",["message",{"$":"el"}],0]])+'">&#128172; Message</div>'
+      +'</div>':'')
+    +'<div class="ann-rtf-wrap">'
+    +'<div class="ann-rtf-toolbar">'
+    +'<button class="ann-rtf-btn" title="Bold" data-on-mousedown="'+dataOn([["prevent"],["call","rtfCmd",["bold"],0]])+'"><b>B</b></button>'
+    +'<button class="ann-rtf-btn" title="Italic" data-on-mousedown="'+dataOn([["prevent"],["call","rtfCmd",["italic"],0]])+'"><i>I</i></button>'
+    +'<button class="ann-rtf-btn" title="Underline" data-on-mousedown="'+dataOn([["prevent"],["call","rtfCmd",["underline"],0]])+'"><u>U</u></button>'
+    +'<div class="ann-rtf-sep"></div>'
+    +'<button class="ann-rtf-btn" title="Heading 1" data-on-mousedown="'+dataOn([["prevent"],["call","rtfBlock",["h1"],0]])+'"><b style=\'font-size:0.75rem\'>H1</b></button>'
+    +'<button class="ann-rtf-btn" title="Heading 2" data-on-mousedown="'+dataOn([["prevent"],["call","rtfBlock",["h2"],0]])+'"><b style=\'font-size:0.75rem\'>H2</b></button>'
+    +'<div class="ann-rtf-sep"></div>'
+    +'<button class="ann-rtf-btn" title="Bullet list" data-on-mousedown="'+dataOn([["prevent"],["call","rtfCmd",["insertUnorderedList"],0]])+'">'
+    +'<svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor"><circle cx="1.5" cy="3" r="1.2"/><circle cx="1.5" cy="7" r="1.2"/><circle cx="1.5" cy="11" r="1.2"/><rect x="4" y="2.3" width="9" height="1.4" rx=".7"/><rect x="4" y="6.3" width="9" height="1.4" rx=".7"/><rect x="4" y="10.3" width="9" height="1.4" rx=".7"/></svg>'
+    +'</button>'
+    +'<button class="ann-rtf-btn" title="Numbered list" data-on-mousedown="'+dataOn([["prevent"],["call","rtfCmd",["insertOrderedList"],0]])+'">'
+    +'<svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor"><text x="0" y="4" font-size="4.5" font-family="monospace">1.</text><text x="0" y="8" font-size="4.5" font-family="monospace">2.</text><text x="0" y="12" font-size="4.5" font-family="monospace">3.</text><rect x="6" y="2.3" width="7" height="1.4" rx=".7"/><rect x="6" y="6.3" width="7" height="1.4" rx=".7"/><rect x="6" y="10.3" width="7" height="1.4" rx=".7"/></svg>'
+    +'</button>'
+    +'<div class="ann-rtf-sep"></div>'
+    +'<button class="ann-rtf-btn" title="Link" data-on-mousedown="'+dataOn([["prevent"],["call","rtfLink",[],0]])+'">'
+    +'<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5.5 8.5a3 3 0 004.2 0l2-2a3 3 0 00-4.2-4.2L6.3 3.5"/><path d="M8.5 5.5a3 3 0 00-4.2 0l-2 2a3 3 0 004.2 4.2l1.2-1.2"/></svg>'
+    +'</button>'
+    +'<div class="ann-rtf-sep"></div>'
+    +'<button class="ann-rtf-btn" title="Clear formatting" data-on-mousedown="'+dataOn([["prevent"],["call","rtfCmd",["removeFormat"],0]])+'">'
+    +'<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 12l8-8M8 2h4M4 12h5"/><line x1="2" y1="2" x2="12" y2="12" stroke-width="1.2" opacity=".4"/></svg>'
+    +'</button>'
+    // ── LLM marker buttons — visible only when llm_eligible is on (injected by annLLMToggle)
+    +'<div class="ann-rtf-sep ann-llm-marker-sep" style="display:none;"></div>'
+    +'<button class="ann-rtf-btn ann-llm-marker-btn" id="ann-btn-critical" title="Critical — inject with max weight"'
+    +' style="display:none;" data-on-mousedown="'+dataOn([["prevent"],["call","rtfMarker",["critical"],0]])+'">'
+    +'\u26a1</button>'
+    +'<button class="ann-rtf-btn ann-llm-marker-btn" id="ann-btn-exclude" title="Exclude — never inject into AI"'
+    +' style="display:none;" data-on-mousedown="'+dataOn([["prevent"],["call","rtfMarker",["exclude"],0]])+'">'
+    +'\u2205</button>'
+    +'</div>'
+    +'<div class="ann-rtf-body" id="ann-rtf-body" contenteditable="true"'
+    +' data-placeholder="'+ph+'"'
+    +' data-on-keydown="'+dataOn([["call","rtfKeyDown",[{"$":"event"}],0]])+'"'
+    +' data-on-input="'+dataOn([["call","rtfOnInput",[],0]])+'"'
+    +' data-on-mouseup="'+dataOn([["call","rtfToolbarSync",[],0]])+'"'
+    +' data-on-keyup="'+dataOn([["call","rtfToolbarSync",[],0]])+'"></div>'
+    +'</div>'
+    // ── LLM section (collapsed by default, only on root annotations)
+    +(!isReply?'<div class="ann-llm-section" id="ann-llm-section">'
+      +'<div class="ann-llm-toggle-row" data-on-click="'+dataOn([["call","annLLMToggle",[],0]])+'">'
+      +'<span style="font-size:.8rem;" aria-hidden="true">\uD83E\uDDE0</span>'
+      +'<span class="ann-llm-toggle-label" id="ann-llm-toggle-label">Contribute to AI inference</span>'
+      +'<span class="ann-llm-badge" id="ann-llm-role-badge" style="display:none;">context</span>'
+      +'<button class="ann-llm-switch" id="ann-llm-switch"'
+      +' role="switch" aria-checked="false" aria-labelledby="ann-llm-toggle-label"'
+      +' data-on-click="'+dataOn([["stop"],["call","annLLMToggle",[],0]])+'"'
+      +' data-on-keydown="'+dataOn([["when_key",["Enter"," "],[["prevent"],["call","annLLMToggle",[],0]]]])+'">'
+      +'</button>'
+      +'</div>'
+      +'<div class="ann-llm-body" id="ann-llm-body">'
+      +'<div class="ann-llm-role-label">Role in AI inference</div>'
+      +'<div class="ann-llm-role-row">'
+      +'<div class="ann-llm-role-opt active" data-role="context"    data-on-click="'+dataOn([["call","annLLMRole",["context",{"$":"el"}],0]])+'"    title="Background knowledge enriching this object">Context</div>'
+      +'<div class="ann-llm-role-opt"        data-role="rationale"  data-on-click="'+dataOn([["call","annLLMRole",["rationale",{"$":"el"}],0]])+'"  title="Explains why a decision was made">Rationale</div>'
+      +'<div class="ann-llm-role-opt"        data-role="constraint" data-on-click="'+dataOn([["call","annLLMRole",["constraint",{"$":"el"}],0]])+'" title="A limit the LLM must not contradict">Constraint</div>'
+      +'<div class="ann-llm-role-opt"        data-role="validation" data-on-click="'+dataOn([["call","annLLMRole",["validation",{"$":"el"}],0]])+'" title="Human confirmation of an AI-detected pattern">Validation</div>'
+      +'</div>'
+      +'<div class="ann-llm-role-desc" id="ann-llm-role-desc">Provides background knowledge to contextualise this object.</div>'
+      +'</div>'
+      +'</div>':'')
+    +'</div>';
+  footer.style.display='flex';
+  cancelBtn.style.display=isReply?'':'none';
+  document.getElementById('ann-submit').disabled=false;
+  // Reset LLM state for new compose
+  _A.llmEligible=false; _A.llmRole='context';
+  setTimeout(function(){var ed=document.getElementById('ann-rtf-body'); if(ed) ed.focus();},60);
+}
+
+/* RTF */
+window.rtfCmd=function(cmd){ document.execCommand(cmd,false,null); rtfToolbarSync(); document.getElementById('ann-rtf-body').focus(); };
+window.rtfBlock=function(tag){ document.execCommand('formatBlock',false,tag); rtfToolbarSync(); document.getElementById('ann-rtf-body').focus(); };
+window.rtfLink=function(){
+  var url=prompt('URL:'); if(url) document.execCommand('createLink',false,url);
+  document.getElementById('ann-rtf-body').focus();
+};
+
+/* ── LLM marker application ──────────────────────────────────────────── */
+window.rtfMarker=function(type){
+  var sel=window.getSelection();
+  if(!sel||!sel.rangeCount||sel.isCollapsed) return;
+  var cls = type==='critical'?'ann-llm-critical':'ann-llm-exclude';
+  // Check if selection already has this marker → unwrap
+  var range=sel.getRangeAt(0);
+  var ancestor=range.commonAncestorContainer;
+  var existing=ancestor.nodeType===1&&ancestor.classList.contains(cls)
+    ? ancestor
+    : (ancestor.parentElement&&ancestor.parentElement.classList.contains(cls)
+       ? ancestor.parentElement : null);
+  if(existing){
+    var parent=existing.parentNode;
+    while(existing.firstChild) parent.insertBefore(existing.firstChild,existing);
+    parent.removeChild(existing);
+  } else {
+    var span=document.createElement('span');
+    span.className=cls;
+    try{ range.surroundContents(span); } catch(_){
+      // Partial selection — extract and wrap
+      var frag=range.extractContents();
+      span.appendChild(frag); range.insertNode(span);
+    }
+  }
+  document.getElementById('ann-rtf-body').focus();
+};
+
+/* ── LLM section toggle ──────────────────────────────────────────────── */
+var _LLM_ROLE_DESC={
+  context:'Provides background knowledge to contextualise this object.',
+  rationale:'Explains why a decision was made or a score assigned.',
+  constraint:'A governance limit the AI must not contradict in its output.',
+  validation:'Human confirmation of an AI-detected pattern (signal, drift).',
+};
+window.annLLMToggle=function(){
+  _A.llmEligible=!_A.llmEligible;
+  var sw   =document.getElementById('ann-llm-switch');
+  var body =document.getElementById('ann-llm-body');
+  var badge=document.getElementById('ann-llm-role-badge');
+  var sep  =document.querySelector('.ann-llm-marker-sep');
+  var btns =document.querySelectorAll('.ann-llm-marker-btn');
+  // WCAG: use aria-checked on the button switch
+  if(sw)   sw.setAttribute('aria-checked', _A.llmEligible ? 'true' : 'false');
+  if(body) body.classList.toggle('open',_A.llmEligible);
+  if(badge){ badge.style.display=_A.llmEligible?'':'none'; badge.textContent=_A.llmRole||'context'; }
+  if(sep) sep.style.display=_A.llmEligible?'':'none';
+  btns.forEach(function(b){ b.style.display=_A.llmEligible?'':'none'; });
+};
+
+window.annLLMRole=function(role,el){
+  _A.llmRole=role;
+  document.querySelectorAll('.ann-llm-role-opt').forEach(function(o){
+    o.classList.toggle('active',o.dataset.role===role);
+  });
+  var desc=document.getElementById('ann-llm-role-desc');
+  if(desc) desc.textContent=_LLM_ROLE_DESC[role]||'';
+  var badge=document.getElementById('ann-llm-role-badge');
+  if(badge) badge.textContent=role;
+};
+
+/* ── Load marker colours from project settings ───────────────────────── */
+(async function(){
+  if(!_A.projectId) return;              // outside a project (workspace, admin pages): no markers to load
+  try{
+    var r=await apiFetch('/api/v1/projects/'+_A.projectId+'/annotations/settings/annotation-markers');
+    if(!r.ok) return;
+    var d=await r.json();
+    var root=document.documentElement;
+    if(d.ann_marker_critical_bg) root.style.setProperty('--ann-critical-bg', d.ann_marker_critical_bg);
+    if(d.ann_marker_critical_fg) root.style.setProperty('--ann-critical-fg', d.ann_marker_critical_fg);
+    if(d.ann_marker_exclude_bg)  root.style.setProperty('--ann-exclude-bg',  d.ann_marker_exclude_bg);
+    if(d.ann_marker_exclude_fg)  root.style.setProperty('--ann-exclude-fg',  d.ann_marker_exclude_fg);
+  }catch(_){}
+})();
+window.rtfKeyDown=function(e){
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();annSubmit();return;}
+  if(_AC.open){
+    if(e.key==='ArrowDown'){e.preventDefault();acMove(1);}
+    else if(e.key==='ArrowUp'){e.preventDefault();acMove(-1);}
+    else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();acPickCurrent();}
+    else if(e.key==='Escape'){acClose();}
+  }
+};
+window.rtfOnInput=function(){ acCheckMention(); };
+window.rtfToolbarSync=function(){
+  ['Bold','Italic','Underline'].forEach(function(c){
+    var btn=document.querySelector('.ann-rtf-toolbar .ann-rtf-btn[title="'+c+'"]');
+    if(btn) btn.classList.toggle('active',document.queryCommandState(c.toLowerCase()));
+  });
+};
+
+/* Submit */
+window.annSubmit=async function(){
+  var ed=document.getElementById('ann-rtf-body'); if(!ed) return;
+  var body=ed.innerHTML.trim();
+  var text=ed.innerText.trim(); if(!text) return;
+  var btn=document.getElementById('ann-submit'); btn.disabled=true;
+  try{
+    var payload={
+      object_type:_A.objectType, object_id:_A.objectId,
+      object_label:_A.objectLabel||null, annotation_type:_A.replyTo?'message':_A.type, body:body,
+      llm_eligible:_A.replyTo?false:_A.llmEligible,
+      llm_role:(_A.replyTo||!_A.llmEligible)?null:_A.llmRole,
+    };
+    if(_A.replyTo){
+      var root=_A.threads.find(function(t){return t.id===_A.replyTo;});
+      payload.object_label=(root&&root.object_label)||_A.objectLabel||null;
+      payload.parent_id=_A.replyTo;
+    }
+    var r=await apiFetch('/api/v1/projects/'+_A.projectId+'/annotations/',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+    });
+    if(!r.ok) throw new Error();
+    ed.innerHTML='';
+    if(_A.replyTo){ _A.replyTo=null; }
+    await annLoad();
+  } catch(e){ alert(_t('Failed to save. Please try again.')); }
+  finally{ btn.disabled=false; }
+};
+
+/* Resolve / Delete */
+window.annResolve=async function(id){
+  if(!confirm(_t('Mark as resolved?'))) return;
+  try{
+    var r=await apiFetch('/api/v1/projects/'+_A.projectId+'/annotations/'+id+'/resolve',{method:'POST'});
+    if(!r.ok) throw new Error();
+    _A.activeThread=null; annBackToCompose(); await annLoad();
+  } catch(e){ alert(_t('Failed to resolve.')); }
+};
+window.annDelete=async function(id){
+  if(!confirm(_t('Delete this annotation and all replies?'))) return;
+  try{
+    var r=await apiFetch('/api/v1/projects/'+_A.projectId+'/annotations/'+id,{method:'DELETE'});
+    if(!r.ok) throw new Error();
+    _A.activeThread=null; annBackToCompose(); await annLoad();
+  } catch(e){ alert(_t('Failed to delete.')); }
+};
+
+/* Filter / Type */
+window.annSetFilter=function(f,btn){
+  _A.filter=f;
+  document.querySelectorAll('.ann-tab').forEach(function(t){t.classList.toggle('active',t.dataset.filter===f);});
+  annRender();
+};
+window.annPickType=function(type,el){
+  _A.type=type;
+  document.querySelectorAll('.ann-type-opt').forEach(function(o){o.classList.toggle('active',o.dataset.type===type);});
+};
+
+/* Badges */
+function annUpdateBadges(){
+  var all=_A.threads.length,open=_A.threads.filter(function(t){return !t.resolved;}).length,res=_A.threads.filter(function(t){return t.resolved;}).length;
+  _sb('ann-b-all',all);_sb('ann-b-open',open);_sb('ann-b-resolved',res);
+}
+function _sb(id,n){var el=document.getElementById(id);if(!el)return;el.textContent=n;el.style.display=n?'':'none';}
+function annUpdateTriggers(){
+  var n=_A.threads.filter(function(t){return !t.resolved;}).length;
+  document.querySelectorAll('.ann-trigger-count').forEach(function(el){el.textContent=n;el.setAttribute('data-count',n);});
+}
+
+/* @mention */
+var _AC={users:[],loaded:false,open:false,hilite:0,hits:[],atNode:null,atOffset:0,query:''};
+(async function(){
+  if(!_A.projectId) return;              // outside a project: nobody to mention
+  try{
+    var r=await apiFetch('/api/v1/projects/'+_A.projectId+'/annotations/users');
+    var d=await r.json(); _AC.users=d.users||[]; _AC.loaded=true;
+  }catch(_){}
+})();
+
+function acCheckMention(){
+  var sel=window.getSelection(); if(!sel||!sel.rangeCount){acClose();return;}
+  var range=sel.getRangeAt(0);
+  var node=range.startContainer; if(node.nodeType!==Node.TEXT_NODE){acClose();return;}
+  var text=node.textContent.slice(0,range.startOffset);
+  var m=text.match(/@(\w*)$/); if(!m){acClose();return;}
+  _AC.query=m[1].toLowerCase(); _AC.atNode=node; _AC.atOffset=range.startOffset-m[0].length;
+  acShow();
+}
+function acShow(){
+  var drop=document.getElementById('ann-mention-drop');
+  var hits=_AC.users.filter(function(u){
+    return u.username.toLowerCase().includes(_AC.query)||u.display_name.toLowerCase().includes(_AC.query);
+  }).slice(0,8);
+  if(!hits.length){acClose();return;}
+  _AC.hits=hits; _AC.hilite=0;
+  var sel=window.getSelection(); if(!sel||!sel.rangeCount){return;}
+  var rect=sel.getRangeAt(0).getBoundingClientRect();
+  drop.style.top=(rect.bottom+window.scrollY+4)+'px';
+  drop.style.left=(rect.left+window.scrollX)+'px';
+  drop.innerHTML=hits.map(function(u,i){
+    return '<div class="ann-mention-item'+(i===0?' highlighted':'')+'" data-on-mousedown="'+dataOn([["prevent"],["call","acPickUser",[String(((((u.username)))))],0]])+'">'
+      +'<div class="ann-mention-avatar">'+escHtml((u.display_name||u.username)[0].toUpperCase())+'</div>'
+      +'<span class="ann-mention-name">'+escHtml(u.display_name)+'</span>'
+      +'<span class="ann-mention-user">@'+escHtml(u.username)+'</span>'
+      +'</div>';
+  }).join('');
+  drop.classList.add('open'); _AC.open=true;
+}
+function acClose(){var d=document.getElementById('ann-mention-drop');if(d)d.classList.remove('open');_AC.open=false;}
+function acMove(dir){
+  _AC.hilite=Math.max(0,Math.min(_AC.hilite+dir,_AC.hits.length-1));
+  document.querySelectorAll('#ann-mention-drop .ann-mention-item').forEach(function(el,i){el.classList.toggle('highlighted',i===_AC.hilite);});
+}
+function acPickCurrent(){ if(_AC.hits[_AC.hilite]) acPickUser(_AC.hits[_AC.hilite].username); }
+window.acPickUser=function(username){
+  if(!_AC.atNode) return;
+  var node=_AC.atNode, full=node.textContent;
+  var before=full.slice(0,_AC.atOffset);
+  var after=full.slice(_AC.atOffset).replace(/^@\w*/,'');
+  node.textContent=before+'@'+username+'\u00a0'+after;
+  var sel=window.getSelection(), range=document.createRange();
+  var pos=before.length+username.length+2;
+  range.setStart(node,Math.min(pos,node.textContent.length)); range.collapse(true);
+  sel.removeAllRanges(); sel.addRange(range);
+  acClose();
+};
+
+/* Utils */
+function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function annHL(h){return h.replace(/@(\w+)/g,'<span class="ann-mention">@$1</span>');}
+function annTypeLbl(t){return {note:'Note',question:'Question',message:'Message'}[t]||t;}
+function annRelTime(iso){
+  if(!iso)return'';
+  var d=new Date(iso),diff=(Date.now()-d)/1000;
+  if(diff<60)return'just now';
+  if(diff<3600)return Math.floor(diff/60)+'m ago';
+  if(diff<86400)return Math.floor(diff/3600)+'h ago';
+  return d.toLocaleDateString();
+}
+
+function annLLMRelevance(w, createdAt, objectType) {
+  if (w === null || w === undefined) return {cls:'fading', label:'Uncomputed', tooltip:''};
+
+  // Compute projected expiry date (when weight will fall below 0.05)
+  // Using λ defaults by object_type — mirrors annotation_service.py
+  var LAMBDA = {
+    'dc_anchor': 0.06, 'signal': 0.15, 'node': 0.08,
+    're_staging': 0.10, 'excom': 0.03,
+  };
+  var lam = LAMBDA[objectType] || 0.08;
+  // w = exp(-λ * months) → months = -ln(w) / λ
+  // Expiry when w < 0.05 → months_total = -ln(0.05) / λ
+  var tooltip = '';
+  if (createdAt && lam) {
+    var created = new Date(createdAt);
+    var monthsToExpiry = Math.log(1 / 0.05) / lam;  // total months from creation
+    var expiryDate = new Date(created.getTime() + monthsToExpiry * 30.44 * 86400000);
+    var now = new Date();
+    if (expiryDate > now) {
+      var daysLeft = Math.round((expiryDate - now) / 86400000);
+      tooltip = _t('Expires in ~') + daysLeft + ' day' + (daysLeft !== 1 ? 's' : '')
+              + ' (' + expiryDate.toLocaleDateString() + ')';
+    } else {
+      tooltip = _t('Expired — weight below threshold');
+    }
+  }
+
+  if (w >= 0.7)  return {cls:'high',   label:'High',   tooltip};
+  if (w >= 0.4)  return {cls:'medium', label:'Medium', tooltip};
+  if (w >= 0.05) return {cls:'low',    label:'Low',    tooltip};
+  return {cls:'fading', label:'Fading', tooltip: tooltip || _t('Below relevance threshold')};
+}
+
+window.annLLMEditToggle=async function(id,currentEligible){
+  var newEligible=!currentEligible;
+  try{
+    var r=await apiFetch('/api/v1/projects/'+_A.projectId+'/annotations/'+id+'/llm',{
+      method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({llm_eligible:newEligible}),
+    });
+    if(!r.ok) throw new Error();
+    await annLoad();
+  } catch(e){ alert(_t('Failed to update AI eligibility.')); }
+};
+
+/* Init */
+annShowCompose(false);
+
+})();
+</script>

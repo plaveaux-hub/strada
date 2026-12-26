@@ -1,0 +1,108 @@
+{# DOM-DL workbench: shared pieces of the action library, evaluation and commitment pages. #}
+{% from "diagnosis/_macros.html" import styles as dg_styles, banners with context %}
+{% macro styles() %}
+{{ dg_styles() }}
+<style>
+  .wb-crit { display:grid; grid-template-columns:minmax(180px,1.1fr) minmax(200px,1.5fr) minmax(330px,1.6fr); gap:0.4rem 1rem; padding:0.6rem 0; border-top:1px solid var(--border); align-items:start; }
+  .wb-crit:first-of-type { border-top:0; }
+  .wb-crit strong { font-size:0.84rem; }
+  .wb-basis { display:inline-block; padding:0 0.45rem; border-radius:4px; font-size:0.75rem; font-weight:700; }
+  .rd-card input[type=number], .rd-card input[type=date], .rd-card input[type=text], .rd-card textarea { background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:0.35rem 0.5rem; color-scheme:light dark; }
+  [data-theme="dark"] .rd-card input[type=date] { color-scheme:dark; }
+  .wb-crit .rd-form select { min-width:11.5rem; }
+  .wb-assessed { background:rgba(16,185,129,0.16); color:var(--success); }
+  .wb-derived { background:rgba(14,165,233,0.16); color:var(--primary-light); }
+  .wb-not_assessed { background:rgba(217,119,6,0.16); color:var(--warning); }
+  .wb-table { width:100%; border-collapse:collapse; font-size:0.8rem; }
+  .wb-table th { text-align:left; color:var(--text-muted); font-weight:600; font-size:0.75rem; padding:0.3rem 0.5rem; }
+  .wb-table td { padding:0.35rem 0.5rem; border-top:1px solid var(--border); vertical-align:top; }
+  .wb-table tr.off td { opacity:0.55; }
+  .wb-table input[type=text], .wb-table input[type=date], .wb-table select { width:100%; min-width:6rem; }
+  .wb-scroll { overflow-x:auto; }
+  .wb-opts { display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:1rem; }
+  .wb-opts a { flex:1 1 15rem; border:1px solid var(--border); border-radius:8px; padding:0.6rem 0.8rem; background:var(--surface); color:var(--text); text-decoration:none; font-size:0.8rem; }
+  .wb-opts a.on { border-color:var(--strada-accent); box-shadow:0 0 0 1px var(--strada-accent) inset; }
+  .wb-area { width:100%; min-height:4.2rem; }
+  @media (max-width:900px) { .wb-crit { grid-template-columns:1fr; } }
+</style>
+{% endmacro %}
+
+{% macro tabs(project, case, tab) %}
+<nav class="rd-tabs" aria-label="{{ _('Decision case') }}">
+  <a href="/projects/{{ project.id }}/decisions/{{ case.id }}" {% if tab == 'case' %}class="active" aria-current="page"{% endif %}>{{ _("Case") }}</a>
+  <a href="/projects/{{ project.id }}/decisions/{{ case.id }}/evaluation" {% if tab == 'evaluation' %}class="active" aria-current="page"{% endif %}>{{ _("Options and evaluation") }}</a>
+  <a href="/projects/{{ project.id }}/decisions/{{ case.id }}/commitment" {% if tab == 'commitment' %}class="active" aria-current="page"{% endif %}>{{ _("Consequences and resources") }}</a>
+  <a href="/projects/{{ project.id }}/decisions/{{ case.id }}/brief" {% if tab == 'brief' %}class="active" aria-current="page"{% endif %}>{{ _("Brief") }}</a>
+  <a href="/projects/{{ project.id }}/decisions/action-library" {% if tab == 'library' %}class="active" aria-current="page"{% endif %}>{{ _("Action library") }}</a>
+</nav>
+{% endmacro %}
+
+{% macro lever(name) -%}
+{%- set names = {'people': _('People'), 'process': _('Process'), 'system': _('System'), 'data': _('Data'), 'budget': _('Budget'), 'roadmap': _('Roadmap')} -%}
+{{ names.get(name | lower, name) }}
+{%- endmacro %}
+
+{% macro variant(name) -%}
+{%- set names = {'short': _('Minimal'), 'medium': _('Balanced'), 'ambitious': _('Structural')} -%}
+{{ names.get(name, name) }}
+{%- endmacro %}
+
+{% macro ability(name) -%}
+{%- set names = {'none': _('None'), 'augmentation': _('Augmentation (better, not faster)'), 'acceleration': _('Acceleration'), 'unblocking': _('Unblocking (not possible without AI)')} -%}
+{{ names.get(name or 'none', name) }}
+{%- endmacro %}
+
+{% macro status_name(name) -%}
+{%- set names = {'met': _('Met'), 'partially_met': _('Partially met'), 'not_met': _('Not met'), 'unknown': _('Unknown')} -%}
+{{ names.get(name, name) }}
+{%- endmacro %}
+
+{% macro basis(name) -%}
+{%- set names = {'assessed': _('Assessed by a person'), 'derived': _('Computed from the facts'), 'not_assessed': _('Not assessed')} -%}
+<span class="wb-basis wb-{{ name }}">{{ names.get(name, name) }}</span>
+{%- endmacro %}
+
+{% macro level_name(v) -%}
+{%- if v is none -%}—{%- elif v >= 0.95 -%}{{ _('Fully') }}{%- elif v >= 0.65 -%}{{ _('Mostly') }}{%- elif v >= 0.4 -%}{{ _('Partly') }}{%- elif v >= 0.12 -%}{{ _('Hardly') }}{%- else -%}{{ _('Not at all') }}{%- endif -%}
+{%- endmacro %}
+
+{% macro criterion(name) -%}
+{%- set names = {
+  'compliance_ok': _('Compliance'), 'risk_tolerance_ok': _('Risk tolerance'), 'policy_compatibility_ok': _('Compatibility with the policies'), 'strategic_criticality_ok': _('Strategic criticality'),
+  'reusability': _('Reusability'), 'governability': _('Governability'), 'cost_value_ratio': _('Value for the cost'), 'feature_unlock_potential': _('Features unlocked'),
+  'dependencies_bound': _('Dependencies'), 'data_prerequisites_met': _('Data prerequisites'), 'skill_prerequisites_met': _('Skill prerequisites'), 'budget_available': _('Budget'), 'effort_absorbable': _('Effort')} -%}
+{{ names.get(name, name) }}
+{%- endmacro %}
+
+{% macro question(name) -%}
+{%- set texts = {
+  'compliance_ok': _('Does the option respect the laws and the obligations that apply?'),
+  'risk_tolerance_ok': _('Is the risk it leaves or creates one the organisation accepts?'),
+  'policy_compatibility_ok': _('Is it compatible with the policies of the organisation?'),
+  'strategic_criticality_ok': _('Does it serve a business target that matters now?'),
+  'reusability': _('How far does it serve other capabilities than the one in trouble?'),
+  'governability': _('Is someone accountable for what it touches?'),
+  'cost_value_ratio': _('Is the value worth the effort?'),
+  'feature_unlock_potential': _('What does it make possible that was not?'),
+  'dependencies_bound': _('Do the capabilities it relies on hold?'),
+  'data_prerequisites_met': _('Is the data it needs available and good enough?'),
+  'skill_prerequisites_met': _('Are the skills it needs available?'),
+  'budget_available': _('Is the money available?'),
+  'effort_absorbable': _('Can the teams absorb the effort on top of their work?')} -%}
+{{ texts.get(name, '') }}
+{%- endmacro %}
+
+{% macro blocker(b) -%}
+{%- if b.code == 'no_selection' -%}{{ _('No option is proposed.') }}
+{%- elif b.code == 'no_triage' -%}{{ _('The authority level is not computed.') }}
+{%- elif b.code == 'not_viable' -%}{{ _('The proposed option is no longer viable.') }}
+{%- elif b.code == 'not_assessed' -%}{{ _('Criteria nobody assessed:') }} {% for c in b.detail %}{{ criterion(c) }}{% if not loop.last %}, {% endif %}{% endfor %}
+{%- elif b.code == 'irreversible' -%}{{ _('The option is hard to reverse: write the justification.') }}
+{%- elif b.code == 'no_projection' -%}{{ _('The expected consequences are not written.') }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro resource_type(name) -%}
+{%- set names = {'people': _('Person or skill'), 'data': _('Data set'), 'budget': _('Budget'), 'system': _('System'), 'supplier': _('Supplier'), 'capacity': _('Team capacity')} -%}
+{{ names.get(name, name) }}
+{%- endmacro %}

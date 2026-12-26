@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "diagnosis/_macros.html" import styles, head, banners, kind, role_name with context %}
+{% block title %}{{ _("Pattern catalogue") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/diagnosis">{{ _("Diagnosis") }}</a> / <strong>{{ _("Pattern catalogue") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'catalogue') }}
+{{ banners(error, notice) }}
+<p class="rd-muted">{{ _("The situations this Data Office recognises. The catalogue of a project starts empty: nothing is imposed, the Data Office writes what it knows, with its sources.") }}
+  {% if show_archived %}<a href="?">{{ _("Hide archived") }}</a>{% else %}<a href="?archived=1">{{ _("Show archived") }}</a>{% endif %}</p>
+
+<div class="dg-grid">
+{% for k in PATTERN_KINDS %}
+  <section class="rd-card">
+    <h2>{{ kind(k) }}</h2>
+    {% for r in rows if r.pattern.kind == k %}{% set p = r.pattern %}
+      <div class="dg-row">
+        <a href="/projects/{{ project.id }}/diagnosis/catalogue/{{ p.id }}"><strong>{{ p.name }}</strong></a>
+        {% if p.archived %}<span class="dg-tag">{{ _("archived") }}</span>{% endif %}
+        <div class="rd-muted">{% if p.category %}{{ p.category }}{% endif %}{% if p.jurisdiction %} · {{ p.jurisdiction }}{% endif %}
+          · {{ r.signatures | length }} {{ _("capabilities") }}{% if k == 'external_change' %} · {{ r.obligations | length }} {{ _("obligations") }}{% endif %}</div>
+      </div>
+    {% else %}
+      <p class="rd-muted">{{ _("None yet.") }}</p>
+    {% endfor %}
+  </section>
+{% endfor %}
+</div>
+
+{% if can_write %}
+<section class="rd-card">
+  <h2>{{ _("New pattern") }}</h2>
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/catalogue" class="rd-form dg-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Kind") }}<select name="kind" required>{% for k in PATTERN_KINDS %}<option value="{{ k }}">{{ kind(k) }}</option>{% endfor %}</select></label>
+    <label style="flex:1 1 16rem;">{{ _("Name") }}<input type="text" name="name" required maxlength="200" placeholder="{{ _('e.g.') }} S/4HANA migration, IFRS 17, NIS2"></label>
+    <label>{{ _("Category") }}<input type="text" name="category" maxlength="100"></label>
+    <label>{{ _("Jurisdiction") }}<input type="text" name="jurisdiction" maxlength="100"></label>
+    <label style="flex:1 1 100%;">{{ _("Description") }}<textarea name="description" rows="2"></textarea></label>
+    <label style="flex:1 1 100%;">{{ _("Source of this knowledge") }}<textarea name="source_note" rows="2" placeholder="{{ _('Framework, regulation text, past programme, expert judgement…') }}"></textarea></label>
+    <button class="btn btn-primary btn-sm" type="submit">{{ _("Create") }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

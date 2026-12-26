@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Plan collections") }} — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/documents">{{ _("Document Store") }}</a> /
+    <a href="/projects/{{ project.id }}/documents/corpus">{{ _("Corpus Run") }}</a> /
+    <strong>{{ _("Plan collections") }}</strong>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  .cp-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:0.9rem 1.1rem; margin-bottom:1rem; }
+  .cp-card h2 { font-size:1rem; margin:0 0 0.4rem; color:var(--text); }
+  .cp-muted { color:var(--text-muted); font-size:0.8rem; }
+  .cp-timeline { position:relative; margin-top:0.5rem; }
+  .cp-axis { position:relative; height:1.2rem; margin-left:var(--cp-label); border-bottom:1px solid var(--border); }
+  .cp-axis span { position:absolute; top:0; font-size:0.75rem; color:var(--text-muted); transform:translateX(2px); }
+  .cp-row { display:flex; align-items:center; height:1.55rem; border-bottom:1px dashed color-mix(in srgb, var(--border) 60%, transparent); }
+  .cp-name { width:var(--cp-label); flex-shrink:0; font-size:0.75rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:0.5rem; color:var(--text); }
+  .cp-track { position:relative; flex:1; height:100%; }
+  .cp-grid { position:absolute; top:0; bottom:0; width:1px; background:color-mix(in srgb, var(--border) 70%, transparent); }
+  .cp-bar { position:absolute; top:35%; height:30%; border-radius:4px; opacity:0.45; }
+  .cp-dot { position:absolute; top:50%; width:11px; height:11px; border-radius:50%; transform:translate(-50%,-50%);
+            border:2px solid var(--surface); box-shadow:0 0 0 1px var(--border); }
+  .cp-c0 { background:#5B4FD3; } .cp-c1 { background:#0E9F6E; } .cp-c2 { background:#D97706; } .cp-c3 { background:#DB2777; }
+  .cp-c4 { background:#0284C7; } .cp-c5 { background:#7C3AED; } .cp-c6 { background:#65A30D; } .cp-c7 { background:#DC2626; }
+  .cp-cn { background:var(--text-faint, #94a3b8); }
+  .cp-legend { display:flex; gap:1rem; flex-wrap:wrap; font-size:0.75rem; color:var(--text-muted); margin-top:0.5rem; }
+  .cp-legend i { display:inline-block; vertical-align:middle; margin-right:0.3rem; }
+  .cp-groups { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:0.8rem; }
+  .cp-group { border:1px solid var(--border); border-radius:10px; padding:0.7rem 0.8rem; background:var(--surface-2); }
+  .cp-group-head { display:flex; gap:0.4rem; align-items:center; margin-bottom:0.4rem; }
+  .cp-group-head input { flex:1; font-weight:600; }
+  .cp-period { display:flex; gap:0.3rem; align-items:center; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.4rem; }
+  .cp-period input { width:6.5rem; font-size:0.75rem; }
+  .cp-doc { display:flex; gap:0.4rem; align-items:flex-start; font-size:0.78rem; padding:0.15rem 0; }
+  .cp-doc small { color:var(--text-muted); display:block; }
+  .cp-flag { color:#b45309; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/projects/{{ project.id }}/documents/corpus" class="btn btn-secondary">{{ _("← Corpus Run") }}</a>
+    <div>
+        <h1>{{ _("Plan collections") }}</h1>
+        <p class="page-subtitle">
+            {{ _("A collection is a reading of the organisation at a moment: what was written during its period. Each document goes to the collection in which it was written, and to that one only. The period a document covers dates its signals; the TIF places them.") }}
+        </p>
+    </div>
+</div>
+
+{% if plan_error %}
+<div class="alert alert-danger" role="alert" style="margin-bottom:1rem;">{{ plan_error }}</div>
+{% endif %}
+
+{# ── Timeline ── #}
+<section class="cp-card" aria-labelledby="cp-tl-title">
+    <h2 id="cp-tl-title">{{ _("Documents on the timeline") }}</h2>
+    {% if timeline.rows %}
+    <div class="cp-timeline" style="--cp-label:17rem;">
+        <div class="cp-axis">
+            {% for y in timeline.years %}<span style="left:{{ y.x }}%;">{{ y.year }}</span>{% endfor %}
+        </div>
+        {% for r in timeline.rows %}
+        <div class="cp-row" title="{{ r.title }} — {{ _('written') }} {{ r.written or '?' }}{% if r.covers %}, {{ _('covers') }} {{ r.covers }}{% endif %}{% if r.collection_label %} · {{ r.collection_label }}{% endif %}">
+            <div class="cp-name">{{ r.title }}</div>
+            <div class="cp-track">
+                {% for y in timeline.years %}<div class="cp-grid" style="left:{{ y.x }}%;"></div>{% endfor %}
+                {% set c = 'cp-c' ~ r.colour if r.colour is not none else 'cp-cn' %}
+                {% if r.x_width is not none %}<div class="cp-bar {{ c }}" style="left:{{ r.x_from }}%; width:{{ r.x_width }}%;"></div>{% endif %}
+                {% if r.x_written is not none %}<div class="cp-dot {{ c }}" style="left:{{ r.x_written }}%;"></div>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <div class="cp-legend">
+        <span><i class="cp-dot cp-c0" style="position:static; transform:none;"></i>{{ _("written (end of its date)") }}</span>
+        <span><i class="cp-bar cp-c0" style="position:static; display:inline-block; width:2rem; height:0.45rem;"></i>{{ _("period covered") }}</span>
+        <span><i class="cp-dot cp-cn" style="position:static; transform:none;"></i>{{ _("already in a collection") }}</span>
+        <span>{{ _("Colours = proposed collections below.") }}</span>
+    </div>
+    {% else %}
+    <p class="cp-muted">{{ _("No dated document yet. Give the documents their dates in the library.") }}</p>
+    {% endif %}
+</section>
+
+{# ── Proposal controls ── #}
+<section class="cp-card" aria-labelledby="cp-prop-title">
+    <h2 id="cp-prop-title">{{ _("Proposed collections") }}</h2>
+    <form method="GET" style="display:flex; gap:0.6rem; align-items:flex-end; flex-wrap:wrap; margin-bottom:0.8rem;">
+        <label class="cp-muted">{{ _("Group by period of writing") }}<br>
+            <select name="granularity" class="map-select">
+                {% for g in granularities %}
+                <option value="{{ g }}" {% if g == granularity %}selected{% endif %}>
+                    {{ {'year': _('Year'), 'half': _('Half-year'), 'quarter': _('Quarter')}[g] }}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+        {% if not has_baseline %}
+        <label class="cp-muted">{{ _("Baseline: everything written up to") }}<br>
+            <select name="baseline_until" class="map-select">
+                <option value="">{{ _("— the first period —") }}</option>
+                {% for y in years %}<option value="{{ y }}" {% if y == baseline_until %}selected{% endif %}>{{ y }}</option>{% endfor %}
+            </select>
+        </label>
+        {% else %}
+        <span class="cp-muted">{{ _("The project already has a baseline: the proposed collections are incremental.") }}</span>
+        {% endif %}
+        <button type="submit" class="btn btn-secondary">{{ _("Propose") }}</button>
+    </form>
+
+    {% if proposal.collections %}
+    <form method="POST" action="/projects/{{ project.id }}/documents/collections/plan">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="cp-groups">
+        {% for c in proposal.collections %}
+        {% set i = loop.index0 %}
+        <div class="cp-group">
+            <div class="cp-group-head">
+                <i class="cp-dot cp-c{{ i % 8 }}" style="position:static; transform:none;"></i>
+                <input type="text" name="c{{ i }}_label" value="{{ c.label }}" aria-label="{{ _('Collection label') }}" maxlength="100">
+                {% if c.is_baseline %}<span class="cp-muted" style="white-space:nowrap;">{{ _("Baseline") }}</span>{% endif %}
+            </div>
+            <div class="cp-period">
+                {{ _("Written") }}
+                <input type="text" name="c{{ i }}_start" value="{{ c.period_start or '' }}" aria-label="{{ _('From') }}"> →
+                <input type="text" name="c{{ i }}_end" value="{{ c.period_end or '' }}" aria-label="{{ _('To') }}">
+            </div>
+            {% for r in c.docs %}
+            <label class="cp-doc">
+                <input type="checkbox" name="c{{ i }}_doc" value="{{ r.id }}" checked>
+                <span>{{ r.title }}
+                    <small>✍ {{ r.written }}{% if r.covers %} · 🕒 {{ r.covers }}{% endif %}
+                    {% if r.id in c.imprecise %} · <span class="cp-flag" title="{{ _('Its date is less precise than the grouping: it was placed in the last period its date allows.') }}">{{ _("date less precise than the grouping") }}</span>{% endif %}
+                    {% if not r.passages %} · <span class="cp-flag">{{ _("no passage") }}</span>{% endif %}</small>
+                </span>
+            </label>
+            {% endfor %}
+        </div>
+        {% endfor %}
+        </div>
+        <p class="cp-muted" style="margin:0.7rem 0;">
+            {{ _("Untick a document to leave it out of every collection for now. The collections are created as planned; each becomes active when its corpus run is launched.") }}
+        </p>
+        <button type="submit" class="btn btn-primary">{{ _("Create these collections") }}</button>
+    </form>
+    {% else %}
+    <p class="cp-muted">{{ _("Every dated document is already in a collection.") }}</p>
+    {% endif %}
+</section>
+
+{% if proposal.undated %}
+<section class="cp-card" aria-labelledby="cp-undated-title">
+    <h2 id="cp-undated-title">⚠ {{ _("Undated documents") }} ({{ proposal.undated | length }})</h2>
+    <p class="cp-muted">{{ _("They cannot be placed in a collection until they carry the date they were written. Set it in the library (✨ Suggest can propose one).") }}</p>
+    <ul style="font-size:0.82rem; margin:0.3rem 0 0 1.1rem;">
+        {% for r in proposal.undated %}
+        <li><a href="/projects/{{ project.id }}/documents#doc-{{ r.id }}" style="color:var(--accent);">{{ r.title }}</a>{% if r.covers %} <span class="cp-muted">· 🕒 {{ r.covers }}</span>{% endif %}</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+{% if proposal.assigned %}
+<section class="cp-card" aria-labelledby="cp-assigned-title">
+    <h2 id="cp-assigned-title">{{ _("Already in a collection") }} ({{ proposal.assigned | length }})</h2>
+    <ul style="font-size:0.82rem; margin:0.3rem 0 0 1.1rem;">
+        {% for r in proposal.assigned %}
+        <li>{{ r.title }} <span class="cp-muted">· {{ r.collection_label }}{% if r.written %} · ✍ {{ r.written }}{% endif %}</span></li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+{% endblock %}

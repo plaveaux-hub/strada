@@ -1,0 +1,97 @@
+{# Set-up checklist, intake health and bulk assignment of the Admin Workspace (PA-R1, R2, R3, R8).
+   Expects checklist, intake, bulk_groups, bulk_held, holder_proposals, member_users, project. #}
+{% set _todo = checklist | rejectattr('done') | list %}
+{% set _names = {
+  'scope': _("Data capabilities in scope"), 'analyst': _("At least one analyst"), 'semantic': _("At least one semantic engineer"),
+  'cdo': _("Designated CDO"), 'holders': _("Every capability has a holder"), 'baseline': _("Baseline collection opened"),
+  'model': _("AI model pinned"), 'profiles': _("Readiness profiles adapted (optional)"), 'mailbox': _("Mailbox connected"),
+  'intake': _("Continuous intake switched on")} %}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem;margin-bottom:1rem;">
+  <div class="aw-card">
+    <div class="aw-card-head"><span class="aw-card-title">{{ _("Set-up of the project") }}</span>
+      <span class="aw-badge">{{ checklist | selectattr('done') | list | length }} / {{ checklist | length }}</span></div>
+    <ul style="list-style:none;margin:0;padding:0.4rem 0.9rem 0.7rem;font-size:0.8rem;">
+    {% for c in checklist %}
+      <li style="padding:0.2rem 0;"><a href="{{ c.url }}" style="color:var(--text);text-decoration:none;"><span aria-hidden="true" style="color:{{ 'var(--success)' if c.done else 'var(--text-muted)' }};">{{ '✓' if c.done else '○' }}</span>
+        {{ _names[c.key] }}{% if c.value %} <span style="color:var(--text-muted);">· {{ c.value }}</span>{% endif %}{% if not c.done %} <span style="color:var(--strada-accent);">{{ _("Set →") }}</span>{% endif %}</a></li>
+    {% endfor %}
+    </ul>
+  </div>
+  <div class="aw-card">
+    <div class="aw-card-head"><span class="aw-card-title">{{ _("Continuous intake") }}</span>
+      <span class="aw-badge">{{ _("on") if intake.enabled else _("off") }}</span></div>
+    <div style="padding:0.6rem 0.9rem;font-size:0.8rem;">
+      {% if intake.last %}<div>{{ _("Last flux run") }}: <a href="/projects/{{ project.id }}/documents/corpus/{{ intake.last.id }}">{{ intake.last.label }}</a> · {{ intake.last.status }} · {{ ngettext("%(num)s signal", "%(num)s signals", intake.last.signals) }}</div>
+      {% else %}<div style="color:var(--text-muted);">{{ _("No flux run yet.") }}</div>{% endif %}
+      <div>{{ ngettext("%(num)s document waits for the next flux run", "%(num)s documents wait for the next flux run", intake.pending) }}</div>
+      {% for c in intake.silent %}
+      <div style="color:var(--danger);">⚠ {{ _("%(c)s: silent for %(d)s days (usually %(u)s at most)", c=c.channel, d=c.days_silent, u=c.usual_gap) }} · <a href="/projects/{{ project.id }}/documents/arrivals">{{ _("Arrivals") }}</a></div>
+      {% else %}<div style="color:var(--text-muted);">{{ _("No silent channel.") }}</div>{% endfor %}
+      <div style="margin-top:0.4rem;"><a href="/projects/{{ project.id }}/settings?tab=email">{{ _("Settings") }} →</a></div>
+    </div>
+  </div>
+</div>
+
+<div class="aw-card" id="aw-bulk" style="margin-bottom:1rem;">
+  <div class="aw-card-head"><span class="aw-card-title">{{ _("Assign many capabilities at once") }}</span></div>
+  <div style="padding:0.7rem 0.9rem;font-size:0.8rem;">
+    <p style="margin:0 0 0.5rem;color:var(--text-muted);">{{ _("The holder of a capability receives its signals, its alerts and its backlog. A native capability follows the holder of its anchor, unless it has a holder of its own (Natives page).") }}</p>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+      <select id="bulk-scope" class="map-select" aria-label="{{ _('Capabilities') }}">
+        <option value="*">{{ _("All capabilities in scope") }}</option>
+        {% for g in bulk_groups %}<option value="{{ g.id }}">{% if g.level != 'macro_process' %}&nbsp;&nbsp;{% endif %}{{ g.label }} ({{ g.dcs | length }})</option>{% endfor %}
+      </select>
+      <label style="display:flex;gap:0.3rem;align-items:center;"><input type="checkbox" id="bulk-free" checked> {{ _("only those without a holder") }}</label>
+      <select id="bulk-user" class="map-select" aria-label="{{ _('Holder') }}">
+        <option value="">{{ _("— Holder —") }}</option>
+        {% for u in member_users %}<option value="{{ u.id }}">{{ u.display_name }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary btn-sm" type="button" data-on-click='[["call","bulkAssign",[],0]]'>{{ _("Assign") }} (<span id="bulk-count">0</span>)</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="bulk-undo" style="display:none;" data-on-click='[["call","bulkUndo",[],0]]'>{{ _("Undo the last assignment") }}</button>
+      <span id="bulk-msg" role="status" style="color:var(--text-muted);"></span>
+    </div>
+    {% if holder_proposals %}
+    <details style="margin-top:0.7rem;" open><summary>{{ ngettext("%(num)s holder proposed from the RACI", "%(num)s holders proposed from the RACI", holder_proposals | length) }}</summary>
+      <p style="margin:0.3rem 0;color:var(--text-muted);">{{ _("The Accountable stakeholder of the capability bears the name of a project member. Untick the lines you do not want.") }}</p>
+      {% for h in holder_proposals %}<label style="display:block;"><input type="checkbox" class="raci-pick" checked data-dc="{{ h.dc }}" data-user="{{ h.user_id }}"> {{ h.dc_label }} → <strong>{{ h.user }}</strong></label>{% endfor %}
+      <button class="btn btn-secondary btn-sm" type="button" style="margin-top:0.4rem;" data-on-click='[["call","raciAssign",[],0]]'>{{ _("Assign the ticked holders") }}</button>
+    </details>
+    {% endif %}
+  </div>
+</div>
+<script nonce="{{ csp_nonce() }}">
+(function() {
+  const HELD = {{ bulk_held | tojson }}, GROUPS = {{ bulk_groups | tojson }};
+  const T = {{ {"none": _("Choose a holder and at least one capability."), "failed": _("Not assigned"), "undone": _("Undone.")} | tojson }};
+  const URL_ = '/api/v1/projects/' + {{ project.id | tojson }} + '/dc-dashboard/assign-many';
+  const KEY = 'aw-undo-' + {{ project.id | tojson }};
+  const $ = id => document.getElementById(id);
+  function picked() {
+    const g = GROUPS.find(x => x.id === $('bulk-scope').value);
+    return (g ? g.dcs : Object.keys(HELD)).filter(d => !$('bulk-free').checked || !HELD[d]);
+  }
+  function count() { $('bulk-count').textContent = picked().length; }
+  async function send(assignments, undo) {
+    const r = await apiFetch(URL_, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({assignments})}).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) { $('bulk-msg').textContent = T.failed + ' — ' + (d.detail || d.error || ''); return; }
+    try { undo ? sessionStorage.removeItem(KEY) : sessionStorage.setItem(KEY, JSON.stringify(d.data.previous)); } catch (e) { console.debug(e); }
+    window.location.reload();
+  }
+  window.bulkAssign = function() {
+    const u = parseInt($('bulk-user').value, 10), dcs = picked();
+    if (!u || !dcs.length) { $('bulk-msg').textContent = T.none; return; }
+    send(Object.fromEntries(dcs.map(d => [d, u])));
+  };
+  window.raciAssign = function() {
+    const rows = [...document.querySelectorAll('.raci-pick:checked')];
+    if (rows.length) send(Object.fromEntries(rows.map(x => [x.dataset.dc, parseInt(x.dataset.user, 10)])));
+  };
+  function last() { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
+  window.bulkUndo = function() { const p = last(); if (p && Object.keys(p).length) send(p, true); };
+  ['bulk-scope', 'bulk-free'].forEach(id => $(id).addEventListener('change', count));
+  const p = last();
+  if (p && Object.keys(p).length) $('bulk-undo').style.display = '';
+  count();
+})();
+</script>

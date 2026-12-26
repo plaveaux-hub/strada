@@ -1,0 +1,46 @@
+# STRADA .gitattributes
+# Forces LF line endings in the repository and in Docker/Linux containers.
+# Windows developers: Git will checkout with CRLF locally but commit LF.
+
+# Default: all text files get LF in the repo
+* text=auto eol=lf
+
+# Python files — always LF (critical for Docker/Linux execution)
+*.py    text eol=lf
+*.sh    text eol=lf
+
+# Config / data files
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.json  text eol=lf
+*.toml  text eol=lf
+*.ini   text eol=lf
+*.cfg   text eol=lf
+*.md    text eol=lf
+*.txt   text eol=lf
+*.po    text eol=lf
+*.pot   text eol=lf
+*.html  text eol=lf
+*.css   text eol=lf
+*.js    text eol=lf
+
+# Windows batch files — keep CRLF
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# Binary files — no line-ending conversion
+*.db    binary
+*.mo    binary
+*.pdf   binary
+*.docx  binary
+*.xlsx  binary
+*.pptx  binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.zip   binary
+*.whl   binary
+*.pyc   binary

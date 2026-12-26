@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block title %}{{ _("DC → BP") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<strong>{{ _("DC → BP") }}</strong></div>
+{% endblock %}
+{% block content %}
+{% set imp = [('critical', _('Critical'), '#DC2626'), ('highly_significant', _('Highly significant'), '#F97316'),
+              ('significant', _('Significant'), '#F59E0B'), ('some_value', _('Some value'), '#3B82F6'),
+              ('no_value', _('No value'), '#94A3B8')] %}
+{% set colour = {'critical': '#DC2626', 'highly_significant': '#F97316', 'significant': '#F59E0B', 'some_value': '#3B82F6', 'no_value': '#94A3B8'} %}
+{% set impact_label = {'critical': _('Critical'), 'highly_significant': _('Highly significant'), 'significant': _('Significant'), 'some_value': _('Some value'), 'no_value': _('No value')} %}
+{% set lv = {'leading': _('Leading'), 'on_par': _('On Par'), 'basic': _('Basic'), 'absent': _('Absent'), 'na': 'n/a'} %}
+<style>
+  .dcb-kpis { display:flex; gap:0.6rem; flex-wrap:wrap; margin:0.6rem 0 0.8rem; }
+  .dcb-kpi { border:1px solid var(--border); border-radius:8px; padding:0.4rem 0.8rem; background:var(--surface); font-size:0.78rem; color:var(--text-muted); }
+  .dcb-kpi b { display:block; font-size:1.2rem; color:var(--text); }
+  .dcb-bar { display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center; margin-bottom:0.8rem; font-size:0.8rem; }
+  .dcb-bar input[type=search], .dcb-bar select { padding:0.3rem 0.5rem; border-radius:6px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:0.8rem; }
+  .dcb-legend { display:flex; gap:0.5rem; flex-wrap:wrap; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.6rem; }
+  .dcb-legend span { display:inline-flex; align-items:center; gap:0.25rem; }
+  .dcb-sw { width:10px; height:10px; border-radius:2px; display:inline-block; }
+  .dcb-card { display:grid; grid-template-columns:minmax(220px, 300px) 1fr; gap:0.8rem; border:1px solid var(--border);
+              border-radius:10px; padding:0.6rem 0.8rem; margin-bottom:0.5rem; background:var(--surface); }
+  .dcb-card.empty { border-style:dashed; opacity:0.85; }
+  .dcb-head a { color:var(--text); font-weight:600; text-decoration:none; }
+  .dcb-head a:hover { text-decoration:underline; }
+  .dcb-meta { font-size:0.75rem; color:var(--text-muted); margin-top:0.1rem; }
+  .dcb-dist { display:flex; height:6px; border-radius:3px; overflow:hidden; margin-top:0.4rem; background:var(--surface-2); }
+  .dcb-chips { display:flex; flex-wrap:wrap; gap:0.3rem; align-content:flex-start; }
+  .dcb-chip { display:inline-flex; align-items:center; gap:0.3rem; font-size:0.76rem; padding:0.15rem 0.5rem 0.15rem 0.4rem; border-radius:5px;
+              border:1px solid transparent; border-left-width:4px; color:var(--text); text-decoration:none; max-width:100%; }
+  .dcb-chip:hover { filter:brightness(1.15); }
+  .dcb-chip.dummy { border-style:dashed; border-left-style:solid; font-style:italic; }
+  .dcb-chip small { color:var(--text-muted); font-size:0.75rem; }
+  .dcb-none { font-size:0.78rem; color:var(--text-muted); font-style:italic; align-self:center; }
+</style>
+
+<div class="page-header"><div><h1>{{ _("DC → BP") }}</h1>
+<p class="ps-muted" style="margin:0.2rem 0 0; color:var(--text-muted); font-size:0.82rem;">
+  {{ _("The BP → DC matrix read from the data capability side: for each data capability, the business processes that rely on it, coloured by the importance of the link.") }}
+</p></div></div>
+
+<div class="dcb-kpis">
+  <div class="dcb-kpi"><b>{{ usage.groups | length }}</b>{{ _("data capabilities") }}</div>
+  <div class="dcb-kpi"><b>{{ usage.n_links }}</b>{{ _("BP → DC links") }}</div>
+  <div class="dcb-kpi"><b>{{ usage.n_without }}</b>{{ _("activated without any process") }}</div>
+  <div class="dcb-kpi"><b>{{ usage.groups | sum(attribute='n_dummy') }}</b>{{ _("links through a dummy process") }}</div>
+</div>
+
+<div class="dcb-legend" aria-label="{{ _('Legend') }}">
+  {% for k, label, c in imp %}<span><i class="dcb-sw" style="background:{{ c }}"></i>{{ label }}</span>{% endfor %}
+  <span><i class="dcb-sw" style="background:transparent;border:1px dashed var(--text-muted)"></i>{{ _("unscored") }}</span>
+  <span><i class="dcb-sw" style="border:1px dashed #b45309"></i>{{ _("dummy process") }}</span>
+  <span>⚠ {{ _("scores to review") }}</span>
+</div>
+
+<div class="dcb-bar" role="search">
+  <input type="search" id="dcbQ" value="{{ request.query_params.get('q', '') }}" placeholder="{{ _('Filter a capability or a process…') }}" aria-label="{{ _('Filter') }}" style="min-width:240px;">
+  <label>{{ _("Macro-process") }} <select id="dcbMacro"><option value="">{{ _("all") }}</option>
+    {% for mid, ml in usage.macros %}<option value="{{ mid }}">{{ ml }}</option>{% endfor %}</select></label>
+  <label>{{ _("Links from") }} <select id="dcbMin">
+    <option value="-1">{{ _("all, unscored included") }}</option>
+    {% for k, label, c in imp | reverse %}<option value="{{ {'critical': 4, 'highly_significant': 3, 'significant': 2, 'some_value': 1, 'no_value': 0}[k] }}">{{ label }}{% if k != 'critical' %} {{ _("and above") }}{% endif %}</option>{% endfor %}
+  </select></label>
+  <label>{{ _("Show") }} <select id="dcbShow">
+    <option value="all">{{ _("all capabilities") }}</option>
+    <option value="linked">{{ _("with processes") }}</option>
+    <option value="empty">{{ _("without any process") }}</option>
+    <option value="dummy">{{ _("with a dummy process") }}</option>
+  </select></label>
+  <label>{{ _("Sort") }} <select id="dcbSort">
+    <option value="crit">{{ _("by importance") }}</option>
+    <option value="count">{{ _("by number of processes") }}</option>
+    <option value="tax">{{ _("by taxonomy") }}</option>
+  </select></label>
+  <span id="dcbCount" class="dcb-meta" aria-live="polite"></span>
+</div>
+
+<div id="dcbList">
+{% for g in usage.groups %}
+  <div class="dcb-card{% if not g.links %} empty{% endif %}" data-macro="{{ g.macro_id }}" data-max="{{ g.max_rank }}"
+       data-n="{{ g.links | length }}" data-dummy="{{ g.n_dummy }}" data-id="{{ g.dc_id }}"
+       data-text="{{ (g.dc_id ~ ' ' ~ g.label ~ ' ' ~ (g.links | map(attribute='bp.name') | join(' '))) | lower }}">
+    <div class="dcb-head">
+      <a href="/projects/{{ project.id }}/dc-dashboard/{{ g.dc_id }}">{{ g.label }}</a>
+      <div class="dcb-meta">{{ g.dc_id }}{% if g.parent_label %} · {{ _("in") }} {{ g.parent_label }}{% endif %}{% if g.macro_label %} · {{ g.macro_label }}{% endif %}
+        · {{ g.links | length }} {{ _("process(es)") }}</div>
+      {% if g.links %}
+      <div class="dcb-dist" title="{% for k, label, c in imp %}{% if g.counts[k] %}{{ label }}: {{ g.counts[k] }}  {% endif %}{% endfor %}{% if g.counts.unscored %}{{ _('unscored') }}: {{ g.counts.unscored }}{% endif %}">
+        {% for k, label, c in imp %}{% if g.counts[k] %}<span style="flex:{{ g.counts[k] }}; background:{{ c }};"></span>{% endif %}{% endfor %}
+        {% if g.counts.unscored %}<span style="flex:{{ g.counts.unscored }}; background:var(--border);"></span>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+    <div class="dcb-chips">
+      {% for x in g.links %}{% set e = x.edge %}{% set c = colour.get(e.impact) %}
+      <a class="dcb-chip{% if x.bp.is_dummy %} dummy{% endif %}" data-rank="{{ x.rank }}"
+         href="/projects/{{ project.id }}/nodes/business_process/{{ x.bp.id }}?tab=links"
+         style="{% if c %}border-left-color:{{ c }}; background:color-mix(in srgb, {{ c }} 16%, transparent);{% else %}border-left-color:var(--border); border-style:dashed;{% endif %}{% if x.bp.is_dummy %} border-color:#b45309;{% if c %} border-left-color:{{ c }};{% endif %}{% endif %}"
+         title="{{ impact_label.get(e.impact, _('unscored')) }}{% if e.target_level %} · {{ _('target') }} {{ lv.get(e.target_level, e.target_level) }}{% endif %}{% if e.current_level %} · {{ _('current') }} {{ lv.get(e.current_level, e.current_level) }}{% endif %}{% if x.ccs %} · CC: {{ x.ccs | map(attribute='name') | join(', ') }}{% endif %}{% if x.bp.is_dummy %} · {{ _('dummy process: coarse attachment') }}{% endif %}">
+        {% if e.stale %}<span aria-label="{{ _('scores to review') }}">⚠</span>{% endif %}
+        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ x.bp.name }}</span>
+        {% if e.target_level %}<small>→ {{ lv.get(e.target_level, e.target_level) }}</small>{% endif %}
+      </a>
+      {% endfor %}
+      {% if not g.links %}<span class="dcb-none">{{ _("Activated, but no business process relies on it yet.") }}
+        {% if can_write %}<a href="/projects/{{ project.id }}/structure">{{ _("Attach it") }}</a>{% endif %}</span>{% endif %}
+    </div>
+  </div>
+{% else %}
+  <p class="dcb-meta">{{ _("No data capability is activated or linked in this project yet.") }}</p>
+{% endfor %}
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  const list = document.getElementById('dcbList');
+  const cards = Array.from(list.querySelectorAll('.dcb-card'));
+  const q = document.getElementById('dcbQ'), macro = document.getElementById('dcbMacro'),
+        min = document.getElementById('dcbMin'), show = document.getElementById('dcbShow'),
+        sort = document.getElementById('dcbSort'), count = document.getElementById('dcbCount');
+  const order = cards.slice();
+  function apply() {
+    const text = q.value.trim().toLowerCase(), m = macro.value, lo = parseInt(min.value, 10), s = show.value;
+    let visible = 0;
+    cards.forEach(card => {
+      let shown = 0;
+      card.querySelectorAll('.dcb-chip').forEach(ch => {
+        const ok = parseInt(ch.dataset.rank, 10) >= lo;
+        ch.style.display = ok ? '' : 'none';
+        if (ok) shown++;
+      });
+      const n = parseInt(card.dataset.n, 10);
+      let ok = (!m || card.dataset.macro === m) && (!text || card.dataset.text.includes(text));
+      if (s === 'linked') ok = ok && n > 0;
+      if (s === 'empty') ok = ok && n === 0;
+      if (s === 'dummy') ok = ok && parseInt(card.dataset.dummy, 10) > 0;
+      if (lo >= 0 && n > 0 && shown === 0) ok = false;
+      card.style.display = ok ? '' : 'none';
+      if (ok) visible++;
+    });
+    count.textContent = visible + ' / ' + cards.length;
+  }
+  function resort() {
+    let sorted = order.slice();
+    if (sort.value === 'count') sorted.sort((a, b) => b.dataset.n - a.dataset.n || b.dataset.max - a.dataset.max);
+    else if (sort.value === 'tax') sorted.sort((a, b) => a.dataset.id.localeCompare(b.dataset.id));
+    sorted.forEach(c => list.appendChild(c));
+  }
+  [q, macro, min, show].forEach(el => el.addEventListener('input', apply));
+  sort.addEventListener('change', resort);
+  apply();
+})();
+</script>
+{% endblock %}

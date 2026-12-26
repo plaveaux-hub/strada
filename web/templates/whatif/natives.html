@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Native capabilities") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/whatif">{{ _("What-If") }}</a> / <strong>{{ _("Native capabilities") }}</strong></div>
+{% endblock %}
+{% block content %}
+{% set tab = 'natives' %}{% set page_title = _("Native capabilities") %}
+{% include "whatif/_head.html" %}
+{% set lv = {'absent': _('Absent'), 'basic': _('Basic'), 'on_par': _('On Par'), 'leading': _('Leading')} %}
+
+<p class="wi-muted" style="margin-top:0;">
+    {{ _("A native capability is a capability as the organisation names and runs it. It may cover several DC anchors and an anchor may be covered by several natives; a native may also cover none (a capability outside the taxonomy, or not mapped yet). A native carries its own levels, with their history, and its own realizations. An anchor with natives has no level of its own: its DC page shows each native's levels. In What-If projections, an anchor whose natives with full coverage carry levels takes the weakest of them.") }}
+</p>
+
+{% macro native_form(n=none) %}
+{% set own = levels.get(n.id, {}) if n else {} %}
+<form method="POST" action="/projects/{{ project.id }}/whatif/natives" class="wi-form" style="margin-top:0.4rem;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    {% if n %}<input type="hidden" name="native_id" value="{{ n.id }}">{% endif %}
+    <label>{{ _("Name") }}<input type="text" name="name" value="{{ n.name if n else '' }}" required style="min-width:220px;"></label>
+    <label>{{ _("Owner unit") }}<select name="owner_ou_id"><option value="">—</option>
+        {% for ou in org_units %}<option value="{{ ou.id }}" {{ 'selected' if n and n.owner_ou_id == ou.id }}>{{ ou.name }}</option>{% endfor %}</select></label>
+    <label style="flex:1;">{{ _("Description") }}<input type="text" name="description" value="{{ (n.description or '') if n else '' }}"></label>
+    <div style="flex-basis:100%; display:grid; grid-template-columns:6rem repeat(2, minmax(120px, 1fr)); gap:0.3rem; font-size:0.76rem; align-items:center;">
+        <span></span><span class="wi-muted">{{ _("Current level") }}</span><span class="wi-muted">{{ _("Target level") }}</span>
+        {% for d in PPSD %}{% set row = own.get(d) %}
+        <span>{{ d }}</span>
+        <select name="{{ d }}_current"><option value="">—</option>{% for l in LEVELS %}<option value="{{ l }}" {{ 'selected' if row and row.current_level == l }}>{{ lv[l] }}</option>{% endfor %}</select>
+        <select name="{{ d }}_target"><option value="">—</option>{% for l in LEVELS %}<option value="{{ l }}" {{ 'selected' if row and row.target_level == l }}>{{ lv[l] }}</option>{% endfor %}</select>
+        {% endfor %}
+    </div>
+    <label>{{ _("Map to DC anchor") }}<select name="anchor" style="max-width:320px;"><option value="">—</option>
+        {% for a in anchors %}<option value="{{ a.id }}">{{ a.id }} — {{ a.label_en }}</option>{% endfor %}</select></label>
+    <fieldset style="border:none; padding:0; margin:0; display:flex; gap:0.5rem; align-items:center; font-size:0.78rem;">
+        <legend class="wi-muted" style="float:left; margin-right:0.3rem;">{{ _("Components covered") }}</legend>
+        {% for d in PPSD %}<label style="flex-direction:row; gap:0.2rem;"><input type="checkbox" name="covers" value="{{ d }}" checked> {{ d }}</label>{% endfor %}
+    </fieldset>
+    <label style="min-width:200px;">{{ _("Perimeter") }}<input type="text" name="perimeter" placeholder="{{ _('e.g. third-party and supplier data') }}"></label>
+    <button type="submit" class="btn btn-primary btn-small">{{ _("Save") }}</button>
+</form>
+{% endmacro %}
+
+{% if can_align %}
+<section class="wi-card" aria-labelledby="wi-new-native">
+    <h2 id="wi-new-native">{{ _("New native capability") }}</h2>
+    {{ native_form() }}
+</section>
+{% endif %}
+
+<section class="wi-card" aria-labelledby="wi-natives">
+    <h2 id="wi-natives">{{ _("Native capabilities") }} ({{ natives | length }})</h2>
+    {% for n in natives %}
+    <div id="native-{{ n.id }}" style="border-top:1px solid var(--border); padding:0.6rem 0;">
+        <strong>{{ n.name }}</strong>
+        {% set ms = maps.get(n.id, []) %}
+        {% if not ms %}<span class="wi-badge" style="color:#b45309;" title="{{ _('Not mapped to any DC anchor: visible in What-If, not in signal-based analyses') }}">{{ _("not anchored") }}</span>{% endif %}
+        {% if n.description %}<span class="wi-muted"> — {{ n.description }}</span>{% endif %}
+        <div style="font-size:0.78rem; margin-top:0.2rem;">
+            {% for m in ms %}
+            {% set share = share_of(m) %}{% set comps = components_of(m) %}
+            <span class="wi-badge" title="{{ (comps | join(', ')) if comps is not none else _('Components not recorded yet: edit the mapping to say which of People, Process, System and Data the native covers') }}">{{ m.dom_dc_id }} · {{ anchor_labels.get(m.dom_dc_id, '') }} · {% if share is not none %}{{ (share * 100) | round | int }} %{% else %}{{ m.coverage }} — {{ _("components to review") }}{% endif %}{% if m.perimeter %} · {{ m.perimeter }}{% endif %}</span>
+            {% if can_align %}<form method="POST" action="/projects/{{ project.id }}/whatif/natives/{{ n.id }}/unmap" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="anchor" value="{{ m.dom_dc_id }}">
+                <button type="submit" class="btn btn-tiny btn-ghost" title="{{ _('Remove this mapping') }}">✕</button></form>{% endif %}
+            {% endfor %}
+        </div>
+        <div class="wi-muted" style="font-size:0.76rem; margin-top:0.2rem;">{{ _("Holder") }}:
+            {% if user_project_role == 'admin' %}<form method="POST" action="/projects/{{ project.id }}/whatif/natives/{{ n.id }}/holder" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <select name="user_id" aria-label="{{ _('Holder') }}" data-autosubmit><option value="">{{ _("follows its anchor") }}</option>
+                {% for u in holders %}<option value="{{ u.id }}" {{ 'selected' if n.assigned_to == u.id }}>{{ u.display_name }}</option>{% endfor %}</select></form>
+            {% else %}{% set _h = holders | selectattr('id', 'equalto', n.assigned_to) | list %}{{ _h[0].display_name if _h else _("follows its anchor") }}{% endif %}
+        </div>
+        {% set own = levels.get(n.id, {}) %}
+        {% if own %}<div class="wi-muted" style="font-size:0.76rem;">
+            {% for d in PPSD %}{% if own.get(d) %}{{ d }}: {{ lv.get(own[d].current_level, '—') }} → {{ lv.get(own[d].target_level, '—') }}{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}
+        </div>{% endif %}
+        {% set lks = links.get(n.id, []) %}
+        <div style="font-size:0.78rem; margin-top:0.3rem;">
+            <span class="wi-muted">{{ _("Realizations") }}:</span>
+            {% for lk in lks %}
+            <span class="wi-badge">{{ re_names.get(lk.re_node_id, '#' ~ lk.re_node_id) }}{% if lk.reliance %} · {{ _("relies") }} ({{ lk.reliance }}{% if lk.required_level %}, {{ _("needs") }} {{ lv.get(lk.required_level, lk.required_level) }}{% endif %}{% if lk.criticality == 'critical_path' %}, {{ _("critical path") }}{% endif %}){% endif %}{% if lk.dc_action %} · {{ lk.dc_action }}{% endif %}</span>
+            {% if can_write %}<form method="POST" action="/projects/{{ project.id }}/whatif/natives/{{ n.id }}/realizations/remove" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="re_node_id" value="{{ lk.re_node_id }}">
+                <button type="submit" class="btn btn-tiny btn-ghost" title="{{ _('Remove this link') }}">✕</button></form>{% endif %}
+            {% else %}<span class="wi-muted">{{ _("none") }}</span>{% endfor %}
+        </div>
+        {% if can_write %}
+        <details style="margin-top:0.3rem;"><summary class="wi-muted" style="cursor:pointer;">{{ _("Link a realization") }}</summary>
+            <form method="POST" action="/projects/{{ project.id }}/whatif/natives/{{ n.id }}/realizations" class="wi-form" style="margin-top:0.4rem;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <label>{{ _("Realization") }}<select name="re_node_id" required><option value="">—</option>
+                    {% for r in realizations %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></label>
+                <label>{{ _("Relies on it") }}<select name="reliance"><option value="">—</option><option value="required">{{ _("required") }}</option><option value="helpful">{{ _("helpful") }}</option></select></label>
+                <label>{{ _("Level needed") }}<select name="required_level"><option value="">—</option>{% for l in LEVELS %}<option value="{{ l }}">{{ lv[l] }}</option>{% endfor %}</select></label>
+                <label>{{ _("Criticality") }}<select name="criticality"><option value="">—</option><option value="critical_path">{{ _("critical path") }}</option><option value="standard">{{ _("standard") }}</option></select></label>
+                <label>{{ _("Changes it") }}<select name="dc_action"><option value="">—</option><option value="creation">{{ _("creation") }}</option><option value="rescoping">{{ _("rescoping") }}</option><option value="evolution">{{ _("evolution") }}</option><option value="decommission">{{ _("decommission") }}</option></select></label>
+                <button type="submit" class="btn btn-primary btn-small">{{ _("Save") }}</button>
+            </form>
+        </details>
+        {% endif %}
+        {% if can_align %}
+        <details style="margin-top:0.3rem;"><summary class="wi-muted" style="cursor:pointer;">{{ _("Edit") }}</summary>
+            {{ native_form(n) }}
+            <form method="POST" action="/projects/{{ project.id }}/whatif/natives/{{ n.id }}/delete" style="margin-top:0.3rem;"
+                  data-on-submit='[["confirm",{{ _("Delete this native capability? Its mappings stay, without native; its prerequisites are removed.") | tojson }}]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-tiny btn-danger">{{ _("Delete") }}</button>
+            </form>
+        </details>
+        {% endif %}
+    </div>
+    {% else %}
+    <p class="wi-muted">{{ _("No native capability yet. They are also created from the existing DC mappings of the project.") }}</p>
+    {% endfor %}
+</section>
+{% endblock %}

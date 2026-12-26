@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}DOM Taxonomy — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb"><strong>{{ _("DOM Taxonomy") }}</strong></div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ _("DOM Taxonomy") }}</h1>
+    <p class="page-subtitle">{{ _("Data Operating Model — complete capability reference. Use the") }} <strong>?</strong> {{ _("button to view the full DOM card with 15 sections.") }}</p>
+</div>
+
+{% include "taxonomy/_tabs.html" %}
+
+<div style="overflow-x:auto;">
+<table class="data-table cap-table" id="tax-table">
+    <thead>
+        <tr>
+            <th class="cap-th-l0">L0</th>
+            <th class="cap-th-l1">L1</th>
+            <th class="cap-th-l2">L2</th>
+            <th class="cap-th-def">{{ _("Definition") }}</th>
+            <th class="cap-th-btn" style="width:36px;"></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% set ns = namespace(cur_macro='') %}
+        {% for row in table_rows %}
+
+        {% if row.type == 'L1' %}
+        {% if row.macro != ns.cur_macro %}
+        {% set ns.cur_macro = row.macro %}
+        <tr class="cap-row-l0" data-macro="{{ row.macro_id }}">
+            <td class="cap-cell-l0"><span class="cap-l0-name">{{ row.macro }}</span></td>
+            <td></td>
+            <td></td>
+            <td class="cell-muted"></td>
+            <td class="text-center">
+                <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["call","openDomInfo",[{{ (((row.macro_id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('View macro-process details') }}" aria-label="Info {{ row.macro }}">?</button>
+            </td>
+        </tr>
+        {% endif %}
+
+        <tr class="cap-row-l1" data-l1="{{ row.l1_id }}" data-macro="{{ row.macro_id }}">
+            <td></td>
+            <td class="cap-cell-l1">
+                <div class="flex gap-sm" style="align-items:center;">
+                    {% if row.l3_count > 0 %}
+                    <button class="mx-hdr-btn mx-hdr-toggle" data-l1="{{ row.l1_id }}"
+                            data-on-click='[["call","toggleTaxL1",[{"$":"el"}],0]]' title="{{ _('Show/hide L2 sub-capabilities') }}" aria-label="{{ _('Toggle L2') }}">+</button>
+                    {% endif %}
+                    <span>{{ row.l1_name }}</span>
+                </div>
+            </td>
+            <td></td>
+            <td class="cell-muted">{{ row.definition|truncate(80) if row.definition else '' }}</td>
+            <td class="text-center">
+                <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["call","openDomInfo",[{{ (((row.node_id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('View details') }}" aria-label="{{ _('Info') }}">?</button>
+            </td>
+        </tr>
+
+        {% else %}
+        <tr class="cap-row-l2 hidden" data-l1="{{ row.l1_id }}" data-macro="{{ row.macro_id }}">
+            <td></td>
+            <td></td>
+            <td class="cap-cell-l2">{{ row.l2_name }}</td>
+            <td class="cell-muted" style="font-size:0.78rem;">{{ row.definition|truncate(100) if row.definition else '' }}</td>
+            <td class="text-center">
+                <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["call","openDomInfo",[{{ (((row.node_id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('View details') }}" aria-label="{{ _('Info') }}">?</button>
+            </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+function toggleTaxL1(btn) {
+    const l1Id = btn.dataset.l1;
+    const expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+    document.querySelectorAll('.cap-row-l2[data-l1="' + l1Id + '"]').forEach(tr => {
+        tr.classList.toggle('hidden', !expanding);
+    });
+}
+</script>
+{% endblock %}

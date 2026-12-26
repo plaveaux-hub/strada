@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "readiness/_macros.html" import styles, lv, head %}
+{% block title %}{{ _("Readiness profiles") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/readiness">{{ _("Readiness") }}</a> / <strong>{{ _("Profiles") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'profiles') }}
+{% if error %}<div class="rd-banner rd-err" role="alert">{{ error }}</div>{% endif %}
+<section class="rd-card">
+  <p class="rd-muted" style="margin:0;">
+    {{ _("A profile gives, for one readiness level of a capability, the minimum each dimension must hold. Three layers apply in order: the project's refinement, then the default of the DOM taxonomy, then the generic profile (every dimension at least the level).") }}
+    {% if not n_taxonomy %}<br>{{ _("The DOM taxonomy carries no readiness profile yet (backlog C-08): until then the generic profile applies wherever the project has not refined it.") }}{% endif %}
+  </p>
+</section>
+
+{% if can_write %}
+<section class="rd-card" aria-labelledby="rd-newp">
+  <h2 id="rd-newp">{{ _("Refine a profile") }}</h2>
+  <form method="POST" action="/projects/{{ project.id }}/readiness/profiles" class="rd-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Data capability") }}<select name="dc_id" required style="max-width:300px;"><option value=""></option>
+      {% for r in dc_choices %}<option value="{{ r.dc }}" {{ 'selected' if preselect == r.dc }}>{{ r.dc }} — {{ r.label }}</option>{% endfor %}</select></label>
+    <label>{{ _("Level") }}<select name="level">{% for l in READINESS_LEVELS %}<option value="{{ l }}">{{ {'basic': _('Basic'), 'on_par': _('On Par'), 'leading': _('Leading')}[l] }}</option>{% endfor %}</select></label>
+    {% for d in PPSD %}
+    <label>{{ d | capitalize }} ≥<select name="min_{{ d }}"><option value="">{{ _("no minimum") }}</option>
+      {% for l in PROFILE_MIN_LEVELS if l != 'absent' %}<option value="{{ l }}">{{ {'basic': _('Basic'), 'on_par': _('On Par'), 'leading': _('Leading')}[l] }}</option>{% endfor %}</select></label>
+    {% endfor %}
+    <label style="flex:1; min-width:220px;">{{ _("Why") }} *<input type="text" name="why" required></label>
+    <button type="submit" class="btn btn-primary">{{ _("Save") }}</button>
+  </form>
+  <p class="rd-muted" style="margin-top:0.4rem;">{{ _("Saving the same capability and level again replaces the refinement.") }}</p>
+</section>
+{% endif %}
+
+<section class="rd-card" aria-labelledby="rd-plist">
+  <h2 id="rd-plist">{{ _("Project refinements") }} ({{ rows | length }})</h2>
+  {% if rows %}
+  <table class="data-table" style="font-size:0.8rem;">
+    <thead><tr><th>{{ _("Data capability") }}</th><th>{{ _("Level") }}</th>{% for d in PPSD %}<th>{{ d | capitalize }}</th>{% endfor %}<th>{{ _("Why") }}</th><th></th></tr></thead>
+    <tbody>{% for p in rows %}
+    <tr><td><a href="/projects/{{ project.id }}/readiness/dc/{{ p.dc_anchor_id }}">{{ labels.get(p.dc_anchor_id, p.dc_anchor_id) }}</a></td>
+      <td>{{ lv(p.level) }}</td>
+      {% for d in PPSD %}{% set m = p['min_' ~ d] %}<td>{% if m %}≥ {{ lv(m) }}{% else %}<span class="rd-muted">—</span>{% endif %}</td>{% endfor %}
+      <td class="rd-muted">{{ p.why }}</td>
+      <td>{% if can_write %}<form method="POST" action="/projects/{{ project.id }}/readiness/profiles/{{ p.id }}/delete">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-tiny btn-ghost" title="{{ _('Remove: the taxonomy or generic profile applies again') }}">✕</button></form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="rd-muted">{{ _("No refinement yet.") }}</p>{% endif %}
+</section>
+{% endblock %}

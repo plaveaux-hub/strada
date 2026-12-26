@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}My Profile — STRADA{% endblock %}
+
+{% block content %}
+<style>
+.profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; max-width: 900px; }
+@media (max-width: 640px) { .profile-grid { grid-template-columns: 1fr; } }
+.profile-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md,10px); overflow: hidden; }
+.profile-card-head { padding: .7rem 1.1rem; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text2); display: flex; align-items: center; gap: .5rem; }
+.profile-card-icon { width: 20px; height: 20px; border-radius: 5px; background: rgba(var(--strada-accent-rgb,91,79,211),.1); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.profile-card-body { padding: 1.1rem; }
+.profile-field { margin-bottom: .85rem; }
+.profile-label { font-size: 0.75rem; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: .05em; margin-bottom: .3rem; }
+.profile-input { width: 100%; padding: .45rem .7rem; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text1); font-size: .82rem; font-family: inherit; box-sizing: border-box; transition: border-color .15s; }
+.profile-input:focus { outline: none; border-color: var(--strada-accent,#5B4FD3); box-shadow: 0 0 0 3px rgba(var(--strada-accent-rgb,91,79,211),.1); }
+.save-bar { display: flex; align-items: center; gap: .75rem; padding: .75rem 1.1rem; background: var(--surface-2); border-top: 1px solid var(--border); }
+.profile-hint { font-size: 0.75rem; color: var(--text3); margin-top: .2rem; }
+.alert-saved { background: rgba(34,197,94,.08); border: 1px solid rgba(34,197,94,.3); border-radius: 8px; padding: .6rem 1rem; font-size: .8rem; color: #16a34a; margin-bottom: 1rem; }
+.alert-error { background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.3); border-radius: 8px; padding: .6rem 1rem; font-size: .8rem; color: #dc2626; margin-bottom: 1rem; }
+.theme-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: .4rem; margin-top: .35rem; }
+.theme-opt { display: flex; flex-direction: column; align-items: center; gap: .25rem; padding: .4rem .2rem; border-radius: 7px; border: 2px solid var(--border); cursor: pointer; transition: border-color .15s; }
+.theme-opt.selected { border-color: var(--strada-accent,#5B4FD3); }
+.theme-swatch { width: 24px; height: 24px; border-radius: 6px; }
+.theme-lbl { font-size: 0.75rem; color: var(--text3); text-align: center; }
+</style>
+
+{% if request.query_params.get('saved') %}<div class="alert-saved">{{ _("Profile saved successfully.") }}</div>{% endif %}
+{% if request.query_params.get('must_change') %}<div class="alert-error">{{ _("You are using the default password. Choose a new one before using STRADA.") }}</div>{% endif %}
+{% if request.query_params.get('error') == 'weak_password' %}<div class="alert-error">{{ _("The new password must be at least 10 characters long and different from the current one.") }}</div>{% endif %}
+{% if request.query_params.get('error') == 'wrong_password' %}<div class="alert-error">{{ _("Current password is incorrect.") }}</div>{% endif %}
+
+<div style="display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem;">
+    <div style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,var(--strada-accent,#5B4FD3),#818cf8);display:flex;align-items:center;justify-content:center;font-size:1.3rem;font-weight:800;color:#fff;flex-shrink:0;">{{ current_user.display_name[0]|upper }}</div>
+    <div>
+        <div style="font-size:1.1rem;font-weight:800;color:var(--text1);">{{ current_user.display_name }}</div>
+        <div style="font-size:.75rem;color:var(--text3);">{{ current_user.username }} · {{ current_user.role|capitalize }}</div>
+    </div>
+</div>
+
+<div class="profile-grid">
+    <!-- Personal info + contact -->
+    <div class="profile-card" style="grid-column:1/-1;">
+        <div class="profile-card-head">{{ _("Personal Information &amp; Contact") }}</div>
+        <form method="POST" action="/profile/update">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <div class="profile-card-body">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:.85rem;">
+                    <div class="profile-field">
+                        <div class="profile-label">{{ _("Display Name") }}</div>
+                        <input class="profile-input" type="text" name="display_name" value="{{ current_user.display_name }}" required>
+                    </div>
+                    <div class="profile-field">
+                        <div class="profile-label">{{ _("Username") }}</div>
+                        <input class="profile-input" type="text" value="{{ current_user.username }}" disabled>
+                        <div class="profile-hint">{{ _("Cannot be changed.") }}</div>
+                    </div>
+                    <div class="profile-field">
+                        <div class="profile-label">{{ _("Email") }}</div>
+                        <input class="profile-input" type="email" name="email" value="{{ current_user.email or '' }}" placeholder="{{ _('email@organisation.com') }}">
+                    </div>
+                    <div class="profile-field">
+                        <div class="profile-label">{{ _("Language") }}</div>
+                        <select class="profile-input" name="default_language">
+                            <option value="en" {% if current_user.language == 'en' %}selected{% endif %}>{{ _("English") }}</option>
+                            <option value="fr" {% if current_user.language == 'fr' %}selected{% endif %}>{{ _("Français") }}</option>
+                            <option value="nl" {% if current_user.language == 'nl' %}selected{% endif %}>{{ _("Nederlands") }}</option>
+                            <option value="de" {% if current_user.language == 'de' %}selected{% endif %}>{{ _("Deutsch") }}</option>
+                            <option value="es" {% if current_user.language == 'es' %}selected{% endif %}>{{ _("Español") }}</option>
+                            <option value="it" {% if current_user.language == 'it' %}selected{% endif %}>{{ _("Italiano") }}</option>
+                            <option value="pt" {% if current_user.language == 'pt' %}selected{% endif %}>{{ _("Português") }}</option>
+                        </select>
+                    </div>
+                    <div class="profile-field">
+                        <div class="profile-label">{{ _("Office Phone") }}</div>
+                        <input class="profile-input" type="tel" name="phone_office" value="{{ current_user.phone_office or '' }}" placeholder="{{ _('+32 2 xxx xx xx') }}">
+                    </div>
+                    <div class="profile-field">
+                        <div class="profile-label">{{ _("Mobile Phone") }}</div>
+                        <input class="profile-input" type="tel" name="phone_mobile" value="{{ current_user.phone_mobile or '' }}" placeholder="{{ _('+32 4xx xx xx xx') }}">
+                    </div>
+                </div>
+                <div class="profile-field" style="margin-top:.85rem;">
+                    <div class="profile-label">{{ _("Theme") }}</div>
+                    <div class="theme-grid">
+                        {% for t, sw, lbl in [('dark','#1a1c2e','Dark'),('light','#f4f6fb','Light'),('high-contrast','#000','Hi-Contrast'),('blue','#0ea5e9','Blue'),('green','#22c55e','Green')] %}
+                        <label class="theme-opt {% if current_user.theme == t %}selected{% endif %}" data-on-click='[["radio_class",".theme-opt","selected"]]'>
+                            <input type="radio" name="theme" value="{{ t }}" style="display:none" {% if current_user.theme == t %}checked{% endif %}>
+                            <div class="theme-swatch" style="background:{{ sw }};border:1px solid var(--border);"></div>
+                            <div class="theme-lbl">{{ lbl }}</div>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div class="save-bar"><button type="submit" class="btn btn-primary">{{ _("Save changes") }}</button></div>
+        </form>
+    </div>
+
+    <!-- Change password -->
+    <div class="profile-card">
+        <div class="profile-card-head">{{ _("Change Password") }}</div>
+        <form method="POST" action="/profile/change-password">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <div class="profile-card-body">
+                <div class="profile-field">
+                    <div class="profile-label">{{ _("Current Password") }}</div>
+                    <input class="profile-input" type="password" name="current_password" required autocomplete="current-password">
+                </div>
+                <div class="profile-field">
+                    <div class="profile-label">{{ _("New Password") }}</div>
+                    <input class="profile-input" type="password" name="new_password" required autocomplete="new-password" minlength="8">
+                </div>
+            </div>
+            <div class="save-bar"><button type="submit" class="btn btn-primary">{{ _("Change password") }}</button></div>
+        </form>
+    </div>
+
+    <!-- Account info -->
+    <div class="profile-card">
+        <div class="profile-card-head">{{ _("Account Information") }}</div>
+        <div class="profile-card-body">
+            <div class="profile-field"><div class="profile-label">{{ _("Role") }}</div><div style="font-size:.85rem;font-weight:600;">{{ current_user.role|capitalize }}</div></div>
+            <div class="profile-field"><div class="profile-label">{{ _("Created") }}</div><div style="font-size:.82rem;color:var(--text2);">{{ current_user.created_at.strftime('%B %d, %Y') if current_user.created_at else '—' }}</div></div>
+            <div class="profile-field"><div class="profile-label">{{ _("Status") }}</div><span style="font-size:0.75rem;font-weight:700;color:{% if current_user.active %}#22c55e{% else %}#ef4444{% endif %};">{% if current_user.active %}Active{% else %}Inactive{% endif %}</span></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

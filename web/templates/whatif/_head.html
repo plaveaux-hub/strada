@@ -1,0 +1,40 @@
+{# Shared header and styles of the What-If pages. #}
+<style>
+  .wi-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:0.9rem 1.1rem; margin-bottom:1rem; }
+  .wi-card h2 { font-size:1rem; margin:0 0 0.5rem; color:var(--text); }
+  .wi-card a:not(.btn) { color:var(--text); text-decoration:underline; text-decoration-color:var(--text-muted); text-underline-offset:2px; }
+  .wi-muted { color:var(--text-muted); font-size:0.8rem; }
+  .wi-tabs { display:flex; gap:0.4rem; margin:0.4rem 0 1rem; flex-wrap:wrap; }
+  .wi-tabs a { padding:0.3rem 0.7rem; border-radius:6px; border:1px solid var(--border); font-size:0.8rem; color:var(--text); text-decoration:none; }
+  .wi-tabs a.active { background:color-mix(in srgb, #5B4FD3 18%, transparent); border-color:#5B4FD3; }
+  .wi-st { display:inline-block; padding:0 0.35rem; border-radius:4px; font-size:0.75rem; font-weight:600; }
+  .wi-met { background:rgba(14,159,110,0.15); color:#0E9F6E; }
+  .wi-partially_met { background:rgba(217,119,6,0.15); color:#D97706; }
+  .wi-not_met { background:rgba(220,38,38,0.13); color:#DC2626; }
+  .wi-unknown { background:rgba(148,163,184,0.15); color:var(--text-muted); }
+  .wi-badge { display:inline-block; padding:0 0.35rem; border-radius:4px; font-size:0.75rem; border:1px solid var(--border); color:var(--text-muted); }
+  .wi-stake { color:#b45309; font-weight:700; }
+  .wi-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:0.6rem; }
+  .wi-kpi { border:1px solid var(--border); border-radius:8px; padding:0.6rem 0.8rem; background:var(--surface-2); }
+  .wi-kpi b { font-size:1.3rem; display:block; color:var(--text); }
+  .wi-form { display:flex; gap:0.5rem; flex-wrap:wrap; align-items:flex-end; }
+  .wi-form label { font-size:0.75rem; color:var(--text-muted); display:flex; flex-direction:column; gap:0.15rem; }
+  .wi-traj { position:relative; height:1.1rem; min-width:220px; border-bottom:1px solid var(--border); }
+  .wi-traj .m { position:absolute; top:0; bottom:0; width:1px; background:color-mix(in srgb, #5B4FD3 45%, transparent); }
+  .wi-traj .e { position:absolute; top:2px; transform:translateX(-50%); font-size:0.75rem; font-weight:700; padding:0 3px;
+                border-radius:3px; background:#0E9F6E; color:#fff; white-space:nowrap; }
+  .wi-traj .e.assume { background:#5B4FD3; }
+  .wi-traj .e.beyond { opacity:0.45; }
+</style>
+<div class="page-header">
+    <div>
+        <h1>{{ _("What-If") }}{% if page_title %} — {{ page_title }}{% endif %}</h1>
+        <p class="page-subtitle">{{ _("Test a plan of action on a copy of today's picture. Nothing here changes live data; a scenario becomes a decision only when it is promoted to a decision case and decided there.") }}</p>
+    </div>
+</div>
+<nav class="wi-tabs" aria-label="{{ _('What-If sections') }}">
+    <a href="/projects/{{ project.id }}/whatif" class="{{ 'active' if tab == 'scenarios' }}">{{ _("Scenarios") }}</a>
+    <a href="/projects/{{ project.id }}/whatif/natives" class="{{ 'active' if tab == 'natives' }}">{{ _("Native capabilities") }}</a>
+    <a href="/projects/{{ project.id }}/whatif/prerequisites" class="{{ 'active' if tab == 'prerequisites' }}">{{ _("Prerequisites") }}</a>
+</nav>
+{% if error %}<div class="alert alert-danger" role="alert" style="margin-bottom:1rem;">{{ error }}</div>{% endif %}

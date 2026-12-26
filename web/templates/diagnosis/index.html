@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "diagnosis/_macros.html" import styles, sev, head, banners with context %}
+{% from "readiness/_macros.html" import lv %}
+{% block title %}{{ _("Diagnosis") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<strong>{{ _("Diagnosis") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'findings') }}
+{{ banners(error, notice) }}
+{% set titles = {'D-01': _('Readiness gap'), 'D-02': _('Hidden dependency on an enabler'), 'D-03': _('Unverified assumption on the critical path'),
+                 'D-04': _('Evidence and levels disagree'), 'D-05': _('Obligation not covered by the plan'), 'D-06': _('Over-investment'),
+                 'D-07': _('Co-dependent cluster'), 'D-08': _('Tunnel effect'), 'D-09': _('Generic readiness profile on a priority path')} %}
+
+<section class="rd-card">
+  <div style="display:flex;gap:1rem;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;">
+    <div>
+      {% if run %}
+      <p style="margin:0;">{{ _("Last run") }}: <strong>{{ run.run_at.strftime('%Y-%m-%d %H:%M') }}</strong>
+        · {{ summary.get('total', 0) }} {{ _("finding(s)") }}
+        · {{ counts.open }} {{ _("open") }}, {{ counts.addressed }} {{ _("addressed") }}, {{ counts.dismissed }} {{ _("dismissed") }}</p>
+      {% else %}
+      <p style="margin:0;">{{ _("No diagnosis has run yet.") }}</p>
+      {% endif %}
+      <p class="rd-muted" style="margin:0.3rem 0 0;">
+        {% if assessment %}{{ _("Assessment read") }}: <a href="/projects/{{ project.id }}/diagnosis/assessment?id={{ assessment.id }}">{{ assessment.name }}</a> ({{ assessment.status }})
+        {% else %}{{ _("No assessment yet: the rules on readiness, enablers and over-investment run anyway; those on hypotheses and obligations need an assessment.") }}{% endif %}
+      </p>
+    </div>
+    {% if can_write %}
+    <form method="post" action="/projects/{{ project.id }}/diagnosis/run">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-primary btn-sm" type="submit">{{ _("Run the diagnosis") }}</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+{% if run %}
+<form class="rd-form" method="get" style="margin-bottom:0.8rem;">
+  <label>{{ _("Status") }}<select name="status"><option value="">{{ _("All") }}</option>
+    {% for s, n in [('open', _('Open')), ('addressed', _('Addressed')), ('dismissed', _('Dismissed'))] %}<option value="{{ s }}" {% if f_status == s %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+  <label>{{ _("Severity") }}<select name="severity"><option value="">{{ _("All") }}</option>
+    {% for s in ['critical', 'high', 'medium', 'low'] %}<option value="{{ s }}" {% if f_sev == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label>{{ _("Rule") }}<select name="rule"><option value="">{{ _("All") }}</option>
+    {% for k, t in titles | dictsort %}<option value="{{ k }}" {% if f_rule == k %}selected{% endif %}>{{ k }} · {{ t }}</option>{% endfor %}</select></label>
+  <button class="btn btn-secondary btn-sm" type="submit">{{ _("Filter") }}</button>
+</form>
+
+<section class="rd-card" aria-label="{{ _('Findings') }}">
+  {% for it in items %}{% set f = it.f %}{% set x = it.facts %}
+  <div class="dg-row" id="f{{ f.id }}">
+    <div style="display:flex;gap:0.6rem;justify-content:space-between;flex-wrap:wrap;">
+      <div style="min-width:0;flex:1 1 420px;">
+        {{ sev(f.severity) }} <span class="dg-tag" title="{{ _('rule and version') }}">{{ f.rule_id }} v{{ f.rule_version }}</span>
+        <strong>{{ titles.get(f.rule_id, f.rule_id) }}</strong>
+        {% if f.status != 'open' %}<span class="dg-tag">{{ {'addressed': _('Addressed'), 'dismissed': _('Dismissed')}[f.status] }}</span>{% endif %}
+        <div style="margin-top:0.25rem;">
+          {% if f.dc_anchor_id %}<a href="/projects/{{ project.id }}/readiness/dc/{{ f.dc_anchor_id }}">{{ labels.get(f.dc_anchor_id, f.dc_anchor_id) }}</a> <span class="rd-muted">{{ f.dc_anchor_id }}</span>{% endif %}
+        </div>
+        <div class="rd-muted" style="margin-top:0.25rem;">
+          {% if f.rule_id == 'D-01' %}
+            {{ _("Attained") }} {{ lv(x.attained) }} · {{ _("required") }} {{ lv(x.required) }}
+            {% if x.required_from == 'obligation' %} · {{ _("required by the obligation") }} “{{ x.obligation }}”{% endif %}
+            {% if not x.assessed %} · {{ _("levels not assessed") }}{% endif %}
+            {% if x.gap %} · {{ _("missing on") }} {{ x.gap.keys() | list | join(', ') }}{% endif %}
+          {% elif f.rule_id == 'D-02' %}
+            {{ _("Enabler") }} <a href="/projects/{{ project.id }}/readiness/dc/{{ x.enabler }}">{{ labels.get(x.enabler, x.enabler) }}</a> ({{ x.contribution_pct }} %)
+            · {{ _("start threshold") }} {{ lv(x.start_threshold) }} · {{ _("it holds") }} {{ lv(x.enabler_attained) }}
+            · {{ _("target") }} {{ lv(x.target_required) }}
+            <br>{{ _("The target needs the threshold to start, not the enabler's full readiness.") }} <span title="{{ x.threshold_basis }}">ⓘ</span>
+          {% elif f.rule_id == 'D-03' %}
+            {{ _("Typically weak in this situation, not checked yet, and a") }} {{ {'target': _('target'), 'enabler': _('enabler')}.get(x.role, x.role) }} {{ _("on the critical path.") }}
+            <a href="/projects/{{ project.id }}/diagnosis/assessment#h{{ x.hypothesis_id }}">{{ _("Check the hypothesis") }}</a>
+          {% elif f.rule_id == 'D-04' %}
+            {{ _("Refuted hypothesis") }} ({{ _("expected") }} {{ {'weak': _('weak'), 'solid': _('solid')}[x.expected] }}) · {{ _("attained") }} {{ lv(x.attained) }}{% if x.required %} · {{ _("required") }} {{ lv(x.required) }}{% endif %}
+            {% if x.note %}<br>“{{ x.note }}”{% endif %}
+          {% elif f.rule_id == 'D-05' %}
+            “{{ x.obligation }}” ({{ x.pattern }}) · {{ _("due") }} <strong>{{ x.due_date }}</strong> · {{ _("required") }} {{ lv(x.required) }} · {{ _("attained") }} {{ lv(x.attained) }}
+            <br>{{ _("No approved realization brings this level in time.") }}
+          {% elif f.rule_id == 'D-06' %}
+            {{ _("Declared target above the required profile on") }} {{ x.dimensions | join(', ') }} · {{ _("required") }} {{ lv(x.required) }}
+          {% elif f.rule_id == 'D-07' %}
+            {{ _("They enable one another and are all weak: build them together, in increments.") }}<br>
+            {% for m in x.members %}<span class="dg-tag">{{ labels.get(m, m) }} · {{ x.attained[m] }}</span>{% endfor %}
+          {% elif f.rule_id == 'D-08' %}
+            {{ _("Starts on") }} <strong>{{ x.target_start }}</strong>, {{ _("after the enabler is finished") }} ({{ x.enabler_done }}) ·
+            <a href="/projects/{{ project.id }}/readiness/dc/{{ x.enabler }}">{{ labels.get(x.enabler, x.enabler) }}</a>
+            {{ _("reaches the start threshold") }} {{ lv(x.start_threshold) }} {{ _("on") }} {{ x.threshold_reached }}
+            <br>{{ _("It could start") }} <strong>{{ x.days_lost }}</strong> {{ _("days earlier.") }}
+            <a href="/projects/{{ project.id }}/diagnosis/sequence">{{ _("See the staircase sequence") }}</a>
+          {% elif f.rule_id == 'D-09' %}
+            {{ _("Required") }} {{ lv(x.required) }} · {{ _("path impact") }} {{ x.path_impact }}/5 · {{ x.path | join(' → ') }}
+            <br>{{ _("The readiness profile is still the generic one. Adapt the necessary and sufficient minimum per dimension.") }}
+            <a href="/projects/{{ project.id }}/readiness/dc/{{ f.dc_anchor_id }}">{{ _("Open the capability") }}</a>
+          {% endif %}
+        </div>
+        {% if f.status_why %}<div class="rd-muted" style="margin-top:0.25rem;">✎ {{ f.status_why }}</div>{% endif %}
+        <details class="dg-more"><summary>{{ _("Facts used") }}</summary><pre style="font-size:0.75rem;white-space:pre-wrap;margin:0.3rem 0 0;">{{ x | tojson(indent=1) }}</pre></details>
+      </div>
+      {% if can_write %}
+      <form method="post" action="/projects/{{ project.id }}/diagnosis/findings/{{ f.id }}/status" class="dg-inline" style="align-self:flex-start;">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        {% if f.status == 'open' %}
+          <input type="text" name="why" placeholder="{{ _('Why (needed to dismiss)') }}" aria-label="{{ _('Why') }}" style="width:12rem;">
+          <button class="btn btn-secondary btn-sm" name="status" value="addressed">{{ _("Addressed") }}</button>
+          <button class="btn btn-secondary btn-sm" name="status" value="dismissed">{{ _("Dismiss") }}</button>
+        {% else %}
+          <button class="btn btn-secondary btn-sm" name="status" value="open">{{ _("Reopen") }}</button>
+        {% endif %}
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <p class="rd-muted">{{ _("No finding matches.") }}</p>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,52 @@
+{#- V75-4 — anchor check flags on the review page (SPEC-native-dc-review §7). Nothing is re-anchored automatically:
+    the analyst moves the signal to a better-fitting candidate, or keeps its anchor. -#}
+
+{% macro anchor_check_bar(checks, run, project_id, csrf_token, can_fix, running) %}
+{% set n_check = checks.values() | selectattr('verdict', 'equalto', 'to_check') | list | length %}
+{% set n_identify = checks.values() | selectattr('verdict', 'equalto', 'to_identify') | list | length %}
+<div class="ac-bar" role="status">
+  {% if running %}
+  <span>⏳ {{ _("Anchor check running — reload the page in a moment.") }}</span>
+  {% elif n_check or n_identify %}
+  <span>{{ _("Anchor check:") }}
+    {% if n_check %}<button type="button" class="ac-jump" data-on-click='[["call","acJump",["to_check"],0]]'>⚠ {{ ngettext("%(num)s anchor to check", "%(num)s anchors to check", n_check) }}</button>{% endif %}
+    {% if n_identify %}<button type="button" class="ac-jump" data-on-click='[["call","acJump",["to_identify"],0]]'>? {{ ngettext("%(num)s People signal whose DC is to identify", "%(num)s People signals whose DC is to identify", n_identify) }}</button>{% endif %}
+  </span>
+  {% else %}
+  <span class="ac-muted">{{ _("Anchor check: no open flag on this run.") }}</span>
+  {% endif %}
+  {% if can_fix and not running %}
+  <form method="POST" action="/projects/{{ project_id }}/documents/analysis/{{ run.id }}/anchor-check" style="margin:0;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn btn-tiny btn-ghost" title="{{ _('Compare the nature and intent of each proposed signal with the specification of its DC anchor') }}">↻ {{ _("Check anchors") }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro anchor_check(chk, sig, project_id, csrf_token, can_fix) %}
+{% if chk and sig.dc_anchor_id %}
+<details class="ac-flag ac-{{ chk.verdict }}" data-anchor-check="{{ chk.verdict }}">
+  <summary>{% if chk.verdict == 'to_check' %}⚠ {{ _("Anchor to check") }}{% else %}? {{ _("DC to identify") }}{% endif %}</summary>
+  <div class="ac-body">
+    <div class="ac-reason">{{ chk.reason }}</div>
+    {% if chk.method == 'lexical' %}<div class="ac-note">{{ _("Word matching only: the embedding model was not loaded during the check.") }}</div>{% endif %}
+    {% if can_fix %}
+    {% set back = "/projects/" ~ project_id ~ "/documents/analysis/" ~ sig.analysis_run_id ~ "/review" %}
+    {% for c in chk.candidates %}
+    <form method="POST" action="/projects/{{ project_id }}/documents/signals/{{ sig.id }}/re-anchor" class="ac-form">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ back }}">
+      {% if c.id.startswith('n:') %}<input type="hidden" name="native_ids" value="{{ c.id[2:] }}">{% else %}<input type="hidden" name="anchor_ids" value="{{ c.id }}">{% endif %}
+      <button type="submit" class="btn btn-tiny btn-ghost" title="{{ c.id }}">↪ {{ c.label }}{% if c.section %} · {{ c.section }}{% endif %}</button>
+    </form>
+    {% endfor %}
+    <form method="POST" action="/projects/{{ project_id }}/documents/signals/{{ sig.id }}/anchor-check/keep" class="ac-form">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ back }}">
+      <button type="submit" class="btn btn-tiny btn-ghost">✓ {{ _("Keep %(anchor)s", anchor=sig.dc_anchor_id) }}</button>
+    </form>
+    {% if not chk.candidates %}<div class="ac-note">{{ _("Another DC: use Reformulate.") }}</div>{% endif %}
+    {% endif %}
+  </div>
+</details>
+{% endif %}
+{% endmacro %}

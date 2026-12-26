@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STRADA Training — Semantic Engineer Guide</title>
+<link href="/static/vendor/inter/inter.css" rel="stylesheet">
+<style>
+:root {
+  --accent: #c084fc;
+  --bg: #0c0d12; --surface: #14161e; --surface-2: #1a1d28;
+  --border: #282d3e; --text: #e4e6ed; --text-muted: #8b90a0; --text-faint: #6e7390;
+  --radius: 12px; --persona-color: #c084fc;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:0.75rem 2rem; border-bottom:1px solid var(--border); background:var(--surface); position:sticky; top:0; z-index:10; }
+.back { color:var(--text-muted); text-decoration:none; font-size:0.82rem; display:flex; align-items:center; gap:0.35rem; }
+.back:hover { color:var(--text); }
+.topbar-title { font-size:0.85rem; font-weight:600; color:var(--text-muted); }
+.persona-pill { background:rgba(192,132,252,.15); color:var(--persona-color); border:1px solid rgba(192,132,252,.25); border-radius:20px; font-size:0.75rem; font-weight:700; padding:0.25rem 0.75rem; text-transform:uppercase; letter-spacing:0.05em; }
+.hero { padding:3rem 2rem 2rem; max-width:800px; margin:0 auto; border-bottom:1px solid var(--border); }
+.hero-label { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--persona-color); margin-bottom:0.5rem; }
+.hero h1 { font-size:1.8rem; font-weight:800; letter-spacing:-0.02em; margin-bottom:0.5rem; }
+.hero-meta { font-size:0.85rem; color:var(--text-muted); display:flex; gap:1.5rem; flex-wrap:wrap; margin-bottom:1rem; }
+.hero-desc { font-size:0.92rem; color:var(--text-muted); line-height:1.65; max-width:640px; }
+.content { max-width:800px; margin:0 auto; padding:2rem; }
+.step { display:flex; gap:1.25rem; margin-bottom:2rem; padding-bottom:2rem; border-bottom:1px solid var(--border); }
+.step:last-child { border-bottom:none; }
+.step-num { width:36px; height:36px; border-radius:50%; flex-shrink:0; background:rgba(192,132,252,.12); border:1.5px solid rgba(192,132,252,.3); display:flex; align-items:center; justify-content:center; font-size:0.82rem; font-weight:800; color:var(--persona-color); }
+.step-body { flex:1; min-width:0; }
+.step-title { font-size:1rem; font-weight:700; margin-bottom:0.4rem; }
+.step-desc { font-size:0.87rem; color:var(--text-muted); line-height:1.6; margin-bottom:0.6rem; }
+.step-path { display:inline-flex; align-items:center; gap:0.3rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.3rem 0.7rem; font-size:0.78rem; font-family:monospace; color:var(--text-muted); }
+.step-note { margin-top:0.6rem; padding:0.6rem 0.85rem; background:rgba(192,132,252,.06); border-left:2px solid var(--persona-color); border-radius:0 6px 6px 0; font-size:0.82rem; color:var(--text-muted); line-height:1.5; }
+.step-note strong { color:var(--text); }
+.step-actions { margin-top:0.75rem; display:flex; flex-wrap:wrap; gap:0.5rem; }
+.action-tag { background:var(--surface-2); border:1px solid var(--border); border-radius:5px; padding:0.2rem 0.6rem; font-size:0.75rem; color:var(--text-muted); }
+.action-tag.do   { border-color:rgba(52,211,153,.3); color:#34d399; background:rgba(52,211,153,.06); }
+.action-tag.see  { border-color:rgba(79,140,255,.3); color:#4f8cff; background:rgba(79,140,255,.06); }
+.action-tag.warn { border-color:rgba(239,68,68,.3); color:#ef4444; background:rgba(239,68,68,.06); }
+.action-tag.ai   { border-color:rgba(192,132,252,.3); color:#c084fc; background:rgba(192,132,252,.06); }
+.section-header { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-faint); margin:2rem 0 1.25rem; padding-top:0.5rem; border-top:1px solid var(--border); }
+.access-grid { display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; margin:1rem 0; }
+.access-card { padding:0.75rem 1rem; border-radius:8px; border:1px solid var(--border); font-size:0.82rem; }
+.access-card.can { border-color:rgba(52,211,153,.25); background:rgba(52,211,153,.04); }
+.access-card.cannot { border-color:rgba(239,68,68,.15); background:rgba(239,68,68,.03); }
+.access-card-label { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.4rem; }
+.access-card.can .access-card-label { color:#34d399; }
+.access-card.cannot .access-card-label { color:#f87171; }
+.access-card ul { list-style:none; color:var(--text-muted); line-height:1.7; }
+.kpi-row { display:flex; gap:1rem; margin:1rem 0; flex-wrap:wrap; }
+.kpi-chip { padding:0.4rem 0.9rem; background:var(--surface-2); border:1px solid var(--border); border-radius:20px; font-size:0.78rem; color:var(--text-muted); }
+.kpi-chip strong { color:var(--text); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/training" class="back">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 2L4 7l5 5"/></svg>
+    {{ _("All guides") }}
+  </a>
+  <span class="topbar-title">STRADA Training</span>
+  <span class="persona-pill">{{ _("Semantic Engineer") }}</span>
+</div>
+
+<div class="hero">
+  <div class="hero-label">{{ _("Persona — Semantic Engineer") }}</div>
+  <h1>The Vocabulary &amp; LLM Quality Owner</h1>
+  <div class="hero-meta">
+    <span>{{ _("🧩 Role:") }} <strong>{{ _("semantic_engineer") }}</strong></span>
+    <span>{{ _("Login:") }} <strong style="font-family:monospace">semantic.demo / Training2026!</strong></span>
+    <span>{{ _("📍 Domain: Glossary · Lexicon · SKOS · LLM Calibration") }}</span>
+    <span>{{ _("🎯 Goal: maximize signal detection accuracy through vocabulary quality") }}</span>
+  </div>
+  <p class="hero-desc">
+    {{ _("The Semantic Engineer owns the knowledge layer that makes STRADA's LLM pipeline accurate. Every term in the glossary, every SKOS alignment between the DOM taxonomy and the organisation's own vocabulary, and every calibration decision on the embedding/inference stack passes through this role. The Semantic Engineer does not validate business signals or score matrices — but without their work, the AI produces noisy, poorly-anchored signals that the analyst then wastes time rejecting.") }}
+  </p>
+</div>
+
+<div class="content">
+
+  <p class="section-header">{{ _("Access perimeter") }}</p>
+
+  <div class="access-grid">
+    <div class="access-card can">
+      <div class="access-card-label">{{ _("✓ Can do") }}</div>
+      <ul>
+        <li>{{ _("Create, edit, validate glossary terms") }}</li>
+        <li>{{ _("Manage SKOS relations (broader/narrower/related)") }}</li>
+        <li>{{ _("Create and arbitrate SKOS InterMappings") }}</li>
+        <li>{{ _("Change the scoring thresholds on measured evidence, with a written reason (Calibration)") }}</li>
+        <li>{{ _("Access Signal Detection Quality dashboard (AI-06)") }}</li>
+        <li>{{ _("Review LLM calibration recommendations") }}</li>
+        <li>{{ _("Promote unrecognised terms found in the documents to draft glossary terms") }}</li>
+        <li>{{ _("Map the organisation's capabilities onto DOM: DC mappings and native DCs") }}</li>
+        <li>{{ _("Put a signal on the right DC anchor or native, without validating it") }}</li>
+        <li>{{ _("View all project data (read-only on decisions)") }}</li>
+      </ul>
+    </div>
+    <div class="access-card cannot">
+      <div class="access-card-label">{{ _("✗ Cannot do") }}</div>
+      <ul>
+        <li>{{ _("Validate or reject signals") }}</li>
+        <li>{{ _("Create or modify Decision Cases") }}</li>
+        <li>{{ _("Score DC matrices") }}</li>
+        <li>{{ _("Submit ExCom reviews") }}</li>
+        <li>{{ _("Manage project members") }}</li>
+        <li>{{ _("Launch corpus analysis runs") }}</li>
+        <li>{{ _("Modify EUF/Pareto thresholds") }}</li>
+      </ul>
+    </div>
+  </div>
+
+  <p class="section-header">{{ _("Weekly routine — what to check first") }}</p>
+
+  <div class="step">
+    <div class="step-num">1</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Start from My vocabulary work") }}</div>
+      <div class="step-desc">{{ _("Open the project: as a semantic engineer you land on My vocabulary work. It shows the health of the semantic layer — signals anchored, glossary grounding, SKOS coverage, terms related, measured precision — its trend over the last runs, and what needs you: kept signals without a capability (put each on its anchor or native, the panel says what it changed), capabilities without a validated mapping, natives to complete, terms without relations (STRADA proposes relations from the definitions).") }}</div>
+      <div class="step-path">{{ _("Project → My vocabulary work") }}</div>
+      <div class="step-note">{{ _("Accepting a SKOS mapping shows its effect at once: the capability's discount, its SDRI amplification, and the signals that now count at that weight.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Semantic health and trend") }}</span>
+        <span class="action-tag do">{{ _("Anchor two signals without a capability") }}</span>
+        <span class="action-tag do">{{ _("Accept one proposed relation") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">2</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Align the runs before arbitration") }}</div>
+      <div class="step-desc">{{ _("After every run, My vocabulary work lists the runs to align: their signals whose anchor looks wrong, with better-fitting candidates and the taxonomy section that supports them. Keep the anchor, or move the signal to a candidate, to a native capability or to another capability. A People signal with an unknown role goes to DC to identify. The analyst arbitrates once the run is aligned.") }}</div>
+      <div class="step-path">{{ _("My vocabulary work → Runs to align before arbitration") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Settle the anchors of one run") }}</span>
+        <span class="action-tag see">{{ _("The run chip turns to aligned") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">3</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Propose changes to the DOM model") }}</div>
+      <div class="step-desc">{{ _("You do not change the DOM reference relations, and the project's own relations belong to the analysts. When the field shows that a reference relation does not hold, has the wrong type or weight, or that one is missing, propose it to the author with your reason and evidence, and a separate reason for the pool with no names and no excerpts. The field evidence shows relations removed or added in several projects.") }}</div>
+      <div class="step-path">{{ _("DC Matrix → DC-DC relations → ⚑ Propose to the DOM model") }}</div>
+      <div class="step-note">{{ _("The author decides in an OWL release; at the next OWL load, an accepted proposal is closed with the OWL version.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Flag one reference relation") }}</span>
+        <span class="action-tag see">{{ _("Proposals to the DOM model in My vocabulary work") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">4</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Signal Detection Quality — AI-06 dashboard") }}</div>
+      <div class="step-desc">
+        {{ _("Start here. The dashboard shows precision and recall of the AI detection pipeline, broken down by confidence level, PPSD dimension, signal class, and corpus run. This is the single most important indicator of whether the vocabulary layer is doing its job.") }}
+      </div>
+      <div class="step-path">{{ _("Project → Decisions → Quality Metrics → Signal Detection Quality") }}</div>
+      <div class="step-note">
+        <strong>{{ _("What to look for:") }}</strong> precision below 70% in high-confidence signals
+        means the LLM is over-claiming — tighten the evidence threshold or improve the
+        glossary definitions for the failing dimension.
+        Recall below 50% means valid signals are being missed — expand SKOS relations
+        and synonym coverage for that domain.
+      </div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Precision / Recall matrix") }}</span>
+        <span class="action-tag see">{{ _("Cross-tab Confidence × Decision") }}</span>
+        <span class="action-tag see">{{ _("Breakdown by PPSD dimension") }}</span>
+        <span class="action-tag ai">{{ _("Auto-calibration recommendations") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">5</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Glossary health check") }}</div>
+      <div class="step-desc">
+        {{ _("Review new terms proposed by analysts (status: draft). Validate definitions, assign domains, add SKOS relations (broader / narrower / related), and set abbreviations. A term without SKOS relations is invisible to the RAG expansion pipeline — it will only match on exact lexical hit.") }}
+      </div>
+      <div class="step-path">{{ _("Top bar → Glossary → Terms (filter: status = draft)") }}</div>
+      <div class="step-note">
+        <strong>{{ _("Priority:") }}</strong> {{ _("terms used in recently uploaded documents but not yet in the glossary. Check the Lexicon tab for unrecognised tokens from recent corpus runs.") }}
+      </div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Validate terms") }}</span>
+        <span class="action-tag do">{{ _("Add SKOS broader/narrower") }}</span>
+        <span class="action-tag do">{{ _("Set abbreviations") }}</span>
+        <span class="action-tag do">{{ _("Assign domain") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">6</div>
+    <div class="step-body">
+      <div class="step-title">SKOS InterMapping arbitration</div>
+      <div class="step-desc">
+        SKOS InterMappings translate between the DOM canonical vocabulary and the
+        organisation's own language. When a document says "Référentiel client unique",
+        the LLM needs to know this maps to DOM DC "Customer Master Data Management"
+        (DC-3.1) with a closeMatch relation. Without this mapping, the passage will
+        produce a signal anchored to the wrong DC — or no anchor at all.
+      </div>
+      <div class="step-path">{{ _("Sidebar → Alignment → ③ SKOS Mapping Review") }}</div>
+      <div class="step-note">
+        <strong>{{ _("Workflow:") }}</strong> {{ _("AI generates a scaffold (Phase 1). You arbitrate (accept / amend / reject) each proposed mapping. Phase 2 Spotlight refines the most-used DCs to exactMatch precision. Accepted mappings increase the discount_factor of matched signals, raising their readiness score automatically.") }}
+      </div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Accept high-confidence mappings (≥ 0.80)") }}</span>
+        <span class="action-tag do">{{ _("Amend relation type if needed") }}</span>
+        <span class="action-tag warn">{{ _("Reject mappings with wrong scope") }}</span>
+        <span class="action-tag ai">{{ _("Generate Phase 2 Spotlight for key DCs") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">7</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Signal scoring threshold review") }}</div>
+      <div class="step-desc">
+        {{ _("Once per sprint, review on the Calibration page whether the scoring thresholds produce a good signal-to-noise ratio. If analysts reject more than 40%% of high-confidence signals, the alert threshold (default 75) may need to rise; if alerts are rare despite active corpus runs, lower it. The page refuses a change without a written reason and without enough arbitrations (30, of which 5 rejections), and journals every change. The thresholds apply to every project.") }}
+      </div>
+      <div class="step-path">{{ _("Sidebar → Calibration") }}</div>
+      <div class="step-note">
+        <strong>{{ _("Principle:") }}</strong> {{ _("do not change thresholds based on intuition alone. Always anchor the decision to the AI-06 precision/recall data. A threshold change without a metric anchor is a guess, not a calibration.") }}
+      </div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("AI-06 precision by confidence bucket") }}</span>
+        <span class="action-tag do">{{ _("Adjust threshold_alert / threshold_suggest") }}</span>
+        <span class="action-tag do">{{ _("Tune dimension-specific weights if one PPSD is noisy") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">8</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Lexicon and domain taxonomy maintenance") }}</div>
+      <div class="step-desc">
+        {{ _("The lexicon captures tokens that appear in documents but are not yet glossary terms. Regular review ensures the glossary stays aligned with the organisation's evolving vocabulary. New product names, regulatory acronyms, and internal project codes appear here first.") }}
+      </div>
+      <div class="step-path">{{ _("Sidebar → Unrecognised terms") }}</div>
+      <div class="step-note">
+        <strong>{{ _("Tip:") }}</strong> {{ _("sort by frequency. High-frequency unrecognised tokens are the highest-value candidates for glossary promotion. A token appearing in 8 documents with no glossary entry means 8 passages where the LLM had no grounding — creating noise in every signal generated from those passages.") }}
+      </div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Promote high-frequency tokens to glossary") }}</span>
+        <span class="action-tag do">{{ _("Tag acronyms with full form") }}</span>
+        <span class="action-tag do">{{ _("Assign domain to new terms") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <p class="section-header">{{ _("Key performance indicators for this role") }}</p>
+
+  <div class="kpi-row">
+    <div class="kpi-chip"><strong>{{ _("Precision (high confidence)") }}</strong> target ≥ 70%</div>
+    <div class="kpi-chip"><strong>SKOS mapping coverage</strong> target ≥ 80% of active DCs</div>
+    <div class="kpi-chip"><strong>{{ _("Glossary validated terms") }}</strong> {{ _("growing weekly") }}</div>
+    <div class="kpi-chip"><strong>{{ _("Unvalidated drafts") }}</strong> {{ _("cleared within 5 days") }}</div>
+    <div class="kpi-chip"><strong>{{ _("Avg discount_factor") }}</strong> {{ _("on active SKOS mappings ≥ 0.75") }}</div>
+  </div>
+
+  <p class="section-header">{{ _("Common mistakes to avoid") }}</p>
+
+  <div class="step">
+    <div class="step-num">!</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Validating a SKOS mapping without checking the signal anchoring impact") }}</div>
+      <div class="step-desc">
+        {{ _("Every accepted mapping changes the discount_factor of associated signals. A wrongly accepted exactMatch (where the reality is only a relatedMatch) will inflate the readiness score of signals anchored to that DC, pushing false positives into the analyst's queue. Always check the mapping's relation_type before accepting.") }}
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">!</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Changing thresholds without AI-06 data") }}</div>
+      <div class="step-desc">
+        AppSettings are immediately effective on the next corpus run. A threshold change
+        based on one analyst's complaint — rather than on the precision/recall dashboard —
+        will likely trade one problem for another. Always review the cross-tab before
+        modifying <code>threshold_alert</code> or weight parameters.
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">!</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Leaving terms in draft for more than a sprint") }}</div>
+      <div class="step-desc">
+        {{ _("Draft terms are not injected into the LLM prompt or the RAG index. Every day a term stays in draft, every new corpus passage containing that term produces a signal with no glossary grounding — degrading precision on that concept until validation happens.") }}
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

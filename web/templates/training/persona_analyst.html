@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STRADA Training — Analyst Guide</title>
+<link href="/static/vendor/inter/inter.css" rel="stylesheet">
+<style>
+:root {
+  --accent: #a78bfa;
+  --bg: #0c0d12; --surface: #14161e; --surface-2: #1a1d28;
+  --border: #282d3e; --text: #e4e6ed; --text-muted: #8b90a0; --text-faint: #6e7390;
+  --radius: 12px; --persona-color: #a78bfa;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:0.75rem 2rem; border-bottom:1px solid var(--border); background:var(--surface); position:sticky; top:0; z-index:10; }
+.back { color:var(--text-muted); text-decoration:none; font-size:0.82rem; display:flex; align-items:center; gap:0.35rem; }
+.back:hover { color:var(--text); }
+.topbar-title { font-size:0.85rem; font-weight:600; color:var(--text-muted); }
+.persona-pill { background:rgba(167,139,250,.15); color:var(--persona-color); border:1px solid rgba(167,139,250,.25); border-radius:20px; font-size:0.75rem; font-weight:700; padding:0.25rem 0.75rem; text-transform:uppercase; letter-spacing:0.05em; }
+.hero { padding:3rem 2rem 2rem; max-width:800px; margin:0 auto; border-bottom:1px solid var(--border); }
+.hero-label { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--persona-color); margin-bottom:0.5rem; }
+.hero h1 { font-size:1.8rem; font-weight:800; letter-spacing:-0.02em; margin-bottom:0.5rem; }
+.hero-meta { font-size:0.85rem; color:var(--text-muted); display:flex; gap:1.5rem; flex-wrap:wrap; margin-bottom:1rem; }
+.hero-desc { font-size:0.92rem; color:var(--text-muted); line-height:1.65; max-width:640px; }
+.content { max-width:800px; margin:0 auto; padding:2rem; }
+.step { display:flex; gap:1.25rem; margin-bottom:2rem; padding-bottom:2rem; border-bottom:1px solid var(--border); }
+.step:last-child { border-bottom:none; }
+.step-num { width:36px; height:36px; border-radius:50%; flex-shrink:0; background:rgba(167,139,250,.12); border:1.5px solid rgba(167,139,250,.3); display:flex; align-items:center; justify-content:center; font-size:0.82rem; font-weight:800; color:var(--persona-color); }
+.step-body { flex:1; min-width:0; }
+.step-title { font-size:1rem; font-weight:700; margin-bottom:0.4rem; }
+.step-desc { font-size:0.87rem; color:var(--text-muted); line-height:1.6; margin-bottom:0.6rem; }
+.step-path { display:inline-flex; align-items:center; gap:0.3rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.3rem 0.7rem; font-size:0.78rem; font-family:monospace; color:var(--text-muted); }
+.step-note { margin-top:0.6rem; padding:0.6rem 0.85rem; background:rgba(167,139,250,.06); border-left:2px solid var(--persona-color); border-radius:0 6px 6px 0; font-size:0.82rem; color:var(--text-muted); line-height:1.5; }
+.step-note strong { color:var(--text); }
+.step-actions { margin-top:0.75rem; display:flex; flex-wrap:wrap; gap:0.5rem; }
+.action-tag { background:var(--surface-2); border:1px solid var(--border); border-radius:5px; padding:0.2rem 0.6rem; font-size:0.75rem; color:var(--text-muted); }
+.action-tag.do   { border-color:rgba(52,211,153,.3); color:#34d399; background:rgba(52,211,153,.06); }
+.action-tag.see  { border-color:rgba(79,140,255,.3); color:#4f8cff; background:rgba(79,140,255,.06); }
+.action-tag.warn { border-color:rgba(239,68,68,.3); color:#ef4444; background:rgba(239,68,68,.06); }
+.action-tag.ai   { border-color:rgba(167,139,250,.3); color:#a78bfa; background:rgba(167,139,250,.06); }
+.section-header { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-faint); margin:2rem 0 1.25rem; padding-top:0.5rem; border-top:1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/training" class="back">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 2L4 7l5 5"/></svg>
+    {{ _("All guides") }}
+  </a>
+  <span class="topbar-title">STRADA Training</span>
+  <span class="persona-pill">{{ _("Analyst") }}</span>
+</div>
+
+<div class="hero">
+  <div class="hero-label">{{ _("Persona — Analyst") }}</div>
+  <h1>{{ _("Julien Leroi") }}</h1>
+  <div class="hero-meta">
+    <span>{{ _("Login:") }} <strong style="color:var(--persona-color);font-family:monospace">{{ _("analyst.demo / Training2026!") }}</strong></span>
+    <span>{{ _("~75 min") }}</span>
+    <span>{{ _("%(n)s steps", n=17) }}</span>
+  </div>
+  <p class="hero-desc">{{ _("You are Julien, the data analyst in charge of the Datacom Group corpus analysis. You turn documents into evidence: you arbitrate each signal the AI proposes, settle the contradictions, close each run, and carry what matters to a decision case. Along the way STRADA shows you what each arbitration changed and, at the end, the value of the work for the Data Office and the business.") }}</p>
+</div>
+
+<div class="content">
+
+  <div class="section-header">{{ _("Your day") }}</div>
+
+  <div class="step">
+    <div class="step-num">1</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Start from My work") }}</div>
+      <div class="step-desc">{{ _("Open the project: as an analyst you land on My work. It gathers what waits for you across every corpus run — signals to arbitrate, contradictions to settle, ruptures, overdue recoveries, decision cases waiting for your arbitration — and the milestones of the project.") }}</div>
+      <div class="step-path">{{ _("Project → My work") }}</div>
+      <div class="step-note">{{ _("Keyboard triage: J and K move between signals, V validates, R rejects (with the reason typed next to it), D defers, O opens the signal in its run review.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Inbox across runs") }}</span>
+        <span class="action-tag do">{{ _("Triage two signals with the keyboard") }}</span>
+        <span class="action-tag see">{{ _("Project milestones") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">2</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Follow the continuous intake") }}</div>
+      <div class="step-desc">{{ _("When the project admin has switched on the continuous intake, a flux run reads every night the e-mails and tickets that arrived. Each signal goes to the holder of its capability. A strong signal or a rupture on one of your capabilities sends you an alert; the others wait in My work, the ones older than 7 days flagged.") }}</div>
+      <div class="step-path">{{ _("Project → My work → Mine") }}</div>
+      <div class="step-note">{{ _("A period run (baseline, quarter close) leaves out what a flux run already read: its signals are already in the flux runs.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Alerts on strong signals and ruptures") }}</span>
+        <span class="action-tag do">{{ _("Filter My work on Mine, then To assign") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("Document library") }}</div>
+
+  <div class="step">
+    <div class="step-num">3</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Explore the document library") }}</div>
+      <div class="step-desc">Log in as <code>analyst.demo</code> and navigate to <strong>{{ _("Documents") }}</strong>{{ _(". The library shows all documents uploaded to the project, their classification status, and the number of passages and signals extracted. The training project may have documents pre-loaded or be empty — both are valid starting points.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Documents") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Document list and status indicators") }}</span>
+        <span class="action-tag see">{{ _("Filter by classification status") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">4</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Upload a document") }}</div>
+      <div class="step-desc">{{ _("Click") }} <strong>{{ _("Upload Document") }}</strong>{{ _(". Upload any PDF, DOCX, XLSX, PPTX or TXT file — a strategy document, a governance report, meeting minutes. STRADA will extract text, segment it into passages (1–3 paragraphs each), and classify the document type automatically.") }}</div>
+      <div class="step-path">{{ _("Documents → Upload") }}</div>
+      <div class="step-note"><strong>{{ _("Tip:") }}</strong> {{ _("For best results, use a real organisational document related to data governance, IT strategy, or a transformation programme. Even a 5-page document produces meaningful signals. Avoid purely financial spreadsheets — the AI rejection gate will filter out raw numbers.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Upload 1–2 documents") }}</span>
+        <span class="action-tag see">{{ _("Auto-classification result") }}</span>
+        <span class="action-tag ai">{{ _("AI text extraction") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("AI corpus analysis") }}</div>
+
+  <div class="step">
+    <div class="step-num">5</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Launch a corpus run") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Documents → Corpus") }}</strong>{{ _('. Select the "Baseline — Q4 2025" Collection Run, then select your uploaded documents. Click') }} <strong>{{ _("Launch Corpus Run") }}</strong>{{ _(". The AI pipeline will process each passage: extract signals, anchor them to DOM DCs, and characterise each by PPSD dimension, direction, intensity and motivation.") }}</div>
+      <div class="step-path">{{ _("Documents → Corpus → Launch") }}</div>
+      <div class="step-note"><strong>{{ _("AI pipeline:") }}</strong> The detection prompt includes the DC-DC subgraph (upstream/downstream context), active tensions on the candidate DC, and top-K glossary terms via RAG retrieval. Prompt caching reduces API cost by ~40–50% on runs of 20+ passages.</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Select documents and launch") }}</span>
+        <span class="action-tag see">{{ _("Live progress bar and passage counter") }}</span>
+        <span class="action-tag ai">{{ _("AI pipeline in action") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">6</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Monitor the run status") }}</div>
+      <div class="step-desc">{{ _("The page of the run updates live. Watch the passage counter, the number of signals and any errors. You can stop a run at any time, and resume an interrupted one where it stopped. Once it is complete, go to the signal review.") }}</div>
+      <div class="step-path">{{ _("Documents → Corpus → Run status") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Live passage / signal counters") }}</span>
+        <span class="action-tag see">DC anchor distribution chart</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("Signal arbitration (HITL)") }}</div>
+
+  <div class="step">
+    <div class="step-num">7</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Check the run is aligned") }}</div>
+      <div class="step-desc">{{ _("Before you arbitrate a run, look at its chip in My work. To align means some anchors are still to check: a signal whose capability looks wrong is flagged with better-fitting candidates. The semantic engineer settles them, or you do. Arbitrate once the run is aligned: a signal validated on the wrong capability counts there until someone moves it.") }}</div>
+      <div class="step-path">{{ _("My work → run chip → Anchors to check") }}</div>
+      <div class="step-note">{{ _("Align, then arbitrate: the semantic engineer settles where a signal belongs, the analyst decides whether it holds.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Anchor to check, with candidates") }}</span>
+        <span class="action-tag do">{{ _("Keep or re-anchor one signal") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">8</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Open the signal review screen") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Documents → Review") }}</strong> {{ _("(or from the completed run). You will see all proposed signals grouped by DC. Each signal shows the raw excerpt, the AI characterisation (PPSD, direction, intensity, motivation), and its confidence level. The training seed provides 6 pre-existing signals to start with.") }}</div>
+      <div class="step-path">{{ _("Documents → Review") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Signal cards grouped by DC anchor") }}</span>
+        <span class="action-tag see">{{ _("Strong vs Weak signal sub-grouping") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">9</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Validate a signal") }}</div>
+      <div class="step-desc">{{ _("Click") }} <strong>{{ _("Validate") }}</strong> {{ _("on a signal you agree with. Before confirming, review: the DC anchor (correct capability?), the PPSD dimension (people / process / system / data?), and the direction (degradation or reinforcement?). Add an analyst note to explain your reasoning — this builds institutional memory.") }}</div>
+      <div class="step-path">{{ _("Review → Signal card → Validate") }}</div>
+      <div class="step-note"><strong>{{ _("Strong signal path:") }}</strong> {{ _("If a signal has") }} <em>{{ _("strong") }}</em> {{ _("intensity and direction") }} <em>{{ _("degradation") }}</em>{{ _(", a PPSD update suggestion appears. You can accept or modify the suggested level before applying: it changes the level of that component on the capability, with the signal recorded as its evidence.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Validate 2–3 signals") }}</span>
+        <span class="action-tag do">{{ _("Add analyst notes") }}</span>
+        <span class="action-tag ai">{{ _("Review PPSD suggestion on a strong signal") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">10</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Reject or reformulate a signal") }}</div>
+      <div class="step-desc"><strong>{{ _("Reject") }}</strong> {{ _("a signal that is factually wrong, off-scope (raw business metric), or not anchored to a real DOM implication.") }} <strong>{{ _("Reformulate") }}</strong> {{ _("when the signal is correct in substance but the AI characterisation is wrong — you keep the signal but correct the fields.") }}</div>
+      <div class="step-path">{{ _("Review → Signal card → Reject / Reformulate") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Reject one signal with a reason") }}</span>
+        <span class="action-tag do">{{ _("Reformulate one signal (change intensity or anchor)") }}</span>
+        <span class="action-tag warn">{{ _("Mandatory rejection gate: raw revenue/volume signals") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">11</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Review signal tensions") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Documents → Tensions") }}</strong>{{ _(". A tension is detected when two validated signals on the same capability — an anchor, or one of its natives — contradict each other (one says reinforcement, the other degradation). Signals on two natives of one anchor, two different perimeters, never contradict. Settle each tension with a written reason.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Documents → Tensions") }}</div>
+      <div class="step-note"><strong>{{ _("Analytical value:") }}</strong> {{ _("Tensions reveal genuine organisational ambiguity — for example, a governance charter signed at ExCom level (reinforcement) while stewardship roles are empty on the ground (degradation). Both signals are true and complementary.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Tension list and conflict details") }}</span>
+        <span class="action-tag do">{{ _("Resolve one tension if present") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("From evidence to decision") }}</div>
+
+  <div class="step">
+    <div class="step-num">12</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Read what each arbitration changed") }}</div>
+      <div class="step-desc">{{ _("Each validation, rejection or deferral now answers with a short panel: the levels it moved, the contradiction or rupture it opened, the realizations it exposed, or the capabilities it informs. Follow its links to see the detail.") }}</div>
+      <div class="step-path">{{ _("Review → Validate → panel at the bottom right") }}</div>
+      <div class="step-note">{{ _("When the arbitration opens a contradiction or a rupture, the panel offers to open a decision case at once.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Consequence panel") }}</span>
+        <span class="action-tag do">{{ _("Validate a strong signal and read its consequences") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">13</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Close the run") }}</div>
+      <div class="step-desc">{{ _("When the last signal of a run is arbitrated, the review offers the run's closure report: signals kept, capabilities informed, levels moved, tensions raised, business targets more exposed or better covered, and the time from a document's arrival to the arbitration of its signals.") }}</div>
+      <div class="step-path">{{ _("Review → See what the run changed") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Arbitrate the last signal of a run") }}</span>
+        <span class="action-tag see">{{ _("Closure report") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">14</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Turn a contradiction into a decision case") }}</div>
+      <div class="step-desc">{{ _("On a contradiction that matters, open a decision case: it starts from the two signals and the capability they bear on, and goes through the DOM-DL steps — causal tree, options, EUF scoring, your arbitration.") }}</div>
+      <div class="step-path">{{ _("Tensions → + Decision Case") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Open one decision case from a contradiction") }}</span>
+        <span class="action-tag see">{{ _("Decision case lifecycle") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">15</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Replay a run with another model") }}</div>
+      <div class="step-desc">{{ _("On a finished run, Replay and compare reads the same passages again as a shadow run: with the model configured now, with today's context, or in written order. Its signals stay out of every analysis. The comparison report shows what both found and what only one found; promote a signal found only by the replay and it joins the run's review.") }}</div>
+      <div class="step-path">{{ _("Documents → Corpus → Run → Replay and compare") }}</div>
+      <div class="step-note">{{ _("Do this before changing the AI model: you compare the models on your own corpus, not on a benchmark.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Start a model replay") }}</span>
+        <span class="action-tag see">{{ _("Comparison report") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("Matrix scoring and glossary") }}</div>
+
+  <div class="step">
+    <div class="step-num">16</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Score the BP→DC Impact-Current-Target matrix") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Matrices → BP→DC") }}</strong>{{ _(". For each Business Process / DC pair, set the Impact (critical to none), the current level (where the organisation stands today: Basic, On Par or Leading) and the target level wanted by management, each with a note explaining why. Use validated signals as evidence — a strong degradation signal anchored to a DC is direct evidence for the current level.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Matrices → BP→DC") }}</div>
+      <div class="step-note"><strong>{{ _("Key rule:") }}</strong> {{ _("the") }} <em>{{ _("current level") }}</em> {{ _("is always assessed by the analyst from organisational knowledge — never AI-suggested. The AI only suggests") }} <em>{{ _("impact") }}</em> {{ _("and") }} <em>{{ _("target level") }}</em> {{ _("through score proposals; nothing is recorded until you accept it.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Score 3–4 matrix cells manually") }}</span>
+        <span class="action-tag ai">{{ _("Try the AI score proposal on one cell") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">17</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Browse the glossary") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Glossary") }}</strong>{{ _(". STRADA has a domain glossary that feeds the AI signal detection. The training project has 5 terms pre-loaded (Data Steward, Signal, Data Capability…). Browse the terms, review definitions and SKOS relations between concepts.") }}</div>
+      <div class="step-path">{{ _("Top nav → Glossary") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Term definitions and domain tags") }}</span>
+        <span class="action-tag do">{{ _("Add one new term relevant to Datacom Group") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">18</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Explore the DC Dashboard") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("DC Dashboard") }}</strong> {{ _("in the sidebar. This PPSD overview shows, for all active DCs and for each of the four dimensions (People, Process, System, Data), the commitment level wanted by management and whether it is met. The colour tints indicate the DO Cycle phase. Compare what you see here with the signals you validated.") }}</div>
+      <div class="step-path">{{ _("Sidebar → DC Dashboard") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">PPSD table by DC</span>
+        <span class="action-tag see">{{ _("DO Cycle band") }}</span>
+        <span class="action-tag see">{{ _("Budget and roadmap columns") }}</span>
+      </div>
+    </div>
+  </div>
+
+
+  <div class="section-header">{{ _("Show the value") }}</div>
+
+  <div class="step">
+    <div class="step-num">19</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Check readiness and diagnosis, native by native") }}</div>
+      <div class="step-desc">{{ _("Readiness tells whether each data capability is ready for what the critical capabilities expect. When the organisation runs its own capabilities on an anchor — two data quality teams, for example — each native has its own line, assessed on its own levels; the diagnosis gives its findings native by native.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Readiness, Diagnosis") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Readiness of an anchor and of its natives") }}</span>
+        <span class="action-tag see">{{ _("Diagnosis findings") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">20</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Show the value of the work") }}</div>
+      <div class="step-desc">{{ _("Value of the work shows, for a period, what the evidence work produced: documents received, signals arbitrated, levels raised or lowered, contradictions settled, decision cases built on evidence and the business targets they protect, how early the evidence saw a drop. The Evidence map shows how fresh the evidence is on each capability: dashed tiles are blind spots worth a look.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Value of the work, Evidence map, ExCom") }}</div>
+      <div class="step-note">{{ _("Milestones reward closure, resolution, evidence coverage and calibration — never the number of signals validated.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Value ledger") }}</span>
+        <span class="action-tag see">{{ _("Evidence map") }}</span>
+        <span class="action-tag do">{{ _("Pick one blind spot to explore in the next collection") }}</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

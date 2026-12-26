@@ -1,0 +1,201 @@
+{#
+  _dc_anchor_tree.html — Standard DC Anchor tree component.
+
+  Renders the DC hierarchy (L0 / L1 / L2) with:
+    - L0 group headers (GOVERN, MANAGE, etc.)
+    - L1 rows with + toggle button to expand L2s
+    - L2 rows (hidden by default, shown on +)
+    - ? button to open DOM info panel
+    - DC Anchor / DC Native toggle (if show_toggle=True)
+    - Clickable rows (if row_url_pattern is defined)
+
+  Parameters (set before include):
+    dc_tree        — list from get_dc_anchor_tree()  [required]
+    show_toggle    — bool: show DC Anchor/Native toggle  [default: false]
+    row_clickable  — bool: make rows clickable  [default: false]
+    row_url_base   — str: URL prefix for row click e.g. '/projects/6/dc-dashboard/'  [optional]
+    extra_cols_header — raw HTML for extra <th> tags  [optional]
+    extra_cols_l1  — macro(l1) for extra <td> content  [optional]
+    tree_id        — str: unique id prefix (for multiple trees on same page)  [default: 'dctree']
+    show_checkboxes — bool: show activation checkboxes (like capabilities screen)  [default: false]
+
+  CSS classes used:
+    .dc-tree-table, .dc-tree-l0, .dc-tree-l1, .dc-tree-l2
+    .dc-tree-toggle, .dc-tree-info-btn, .dc-tree-native-badge
+#}
+
+{% set tree_id = tree_id if tree_id is defined else 'dctree' %}
+{% set show_toggle = show_toggle if show_toggle is defined else false %}
+{% set row_clickable = row_clickable if row_clickable is defined else false %}
+{% set row_url_base = row_url_base if row_url_base is defined else '' %}
+{% set show_checkboxes = show_checkboxes if show_checkboxes is defined else false %}
+
+<style>
+.dc-tree-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
+.dc-tree-table th { padding:0.4rem 0.6rem; text-align:left; color:var(--text-muted); font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; border-bottom:2px solid var(--border); }
+.dc-tree-l0 { background:var(--surface-2); }
+.dc-tree-l0 td { padding:0.5rem 0.75rem; font-weight:700; color:var(--text); font-size:0.78rem; letter-spacing:0.08em; }
+.dc-tree-l1 td { padding:0.45rem 0.75rem 0.45rem 1.25rem; border-bottom:1px solid var(--border); vertical-align:middle; }
+.dc-tree-l1:hover td { background:var(--surface-2); }
+.dc-tree-l2 { display:none; }
+.dc-tree-l2 td { padding:0.35rem 0.75rem 0.35rem 2.5rem; border-bottom:1px solid var(--border,#2a3250); background:var(--surface); font-size:0.78rem; color:var(--text-muted); vertical-align:middle; }
+.dc-tree-l2:hover td { background:var(--surface-2); }
+.dc-tree-l2.visible { display:table-row; }
+.dc-tree-toggle { background:none; border:1px solid var(--border); border-radius:3px; width:18px; height:18px; cursor:pointer; font-size:0.75rem; color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; line-height:1; flex-shrink:0; margin-right:0.35rem; transition:background .12s; }
+.dc-tree-toggle:hover { background:var(--surface-2); color:var(--text); }
+.dc-tree-info-btn { background:none; border:1px solid var(--border); border-radius:50%; width:18px; height:18px; cursor:pointer; font-size:0.75rem; color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; line-height:1; flex-shrink:0; }
+.dc-tree-info-btn:hover { border-color:var(--strada-accent); color:var(--strada-accent); }
+.dc-tree-label { display:flex; align-items:center; gap:0.3rem; }
+.dc-tree-id { font-size:0.75rem; color:var(--text-muted); margin-top:1px; }
+.dc-tree-def { color:var(--text-muted); font-size:0.75rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:320px; }
+.dc-tree-native-badge { font-size:0.75rem; background:rgba(91,79,211,0.15); color:var(--strada-accent); border:1px solid rgba(91,79,211,0.3); border-radius:10px; padding:0.1rem 0.4rem; white-space:nowrap; }
+tr.dc-tree-clickable:hover td { background:var(--surface-2); cursor:pointer; }
+
+/* Toggle DC Anchor / Native */
+.dc-tree-mode-toggle { display:inline-flex; border:1px solid var(--border); border-radius:5px; overflow:hidden; margin-bottom:0.75rem; }
+.dc-tree-mode-btn { padding:0.28rem 0.75rem; font-size:0.75rem; font-weight:600; border:none; cursor:pointer; background:var(--surface-2); color:var(--text-muted); transition:background .15s,color .15s; }
+.dc-tree-mode-btn.active { background:var(--strada-accent,#5B4FD3); color:#fff; }
+</style>
+
+{% if show_toggle %}
+<div class="dc-tree-mode-toggle" id="{{ tree_id }}-mode-toggle">
+    <button class="dc-tree-mode-btn active" data-on-click='[["call","dcTreeSetMode",[{{ (((tree_id)|string))|tojson }},"anchor",{"$":"el"}],0]]'>{{ _("DC Anchor") }}</button>
+    <button class="dc-tree-mode-btn" data-on-click='[["call","dcTreeSetMode",[{{ (((tree_id)|string))|tojson }},"native",{"$":"el"}],0]]'>{{ _("DC Native") }}</button>
+</div>
+{% endif %}
+
+<table class="dc-tree-table" id="{{ tree_id }}-table">
+    <thead>
+        <tr>
+            <th style="width:42%">{{ _("Capability") }}</th>
+            <th style="width:28%">{{ _("Definition") }}</th>
+            {% if extra_cols_header is defined %}{{ extra_cols_header }}{% endif %}
+            {% if show_checkboxes %}<th style="width:5%;text-align:center;">{{ _("Active") }}</th>{% endif %}
+        </tr>
+    </thead>
+    <tbody>
+    {% for macro in dc_tree %}
+        {# ── L0 macro row ── #}
+        <tr class="dc-tree-l0" data-macro="{{ macro.id }}">
+            <td colspan="{% if show_checkboxes %}3{% else %}2{% endif %}" style="border-bottom:2px solid var(--border);">
+                {{ macro.label }}
+                {% if macro.definition %}
+                <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);margin-left:0.5rem;">{{ macro.definition[:60] }}{% if macro.definition|length > 60 %}…{% endif %}</span>
+                {% endif %}
+            </td>
+            <td style="text-align:right;border-bottom:2px solid var(--border);">
+                <button class="dc-tree-info-btn" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((macro.id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View DOM details') }}">?</button>
+            </td>
+            {% if extra_cols_header is defined %}<td style="border-bottom:2px solid var(--border);"></td>{% endif %}
+        </tr>
+
+        {% for l1 in macro.l1s %}
+        {# ── L1 row ── #}
+        <tr class="dc-tree-l1 {% if row_clickable %}dc-tree-clickable{% endif %}"
+            data-l1="{{ l1.id }}" data-macro="{{ macro.id }}"
+            {% if row_clickable and row_url_base %}data-on-click='[["unless_closest","a,button,select,input",[["nav",{{ (row_url_base ~ l1.id)|tojson }}]]]]'{% endif %}>
+            <td>
+                <div class="dc-tree-label">
+                    {% if l1.l2s %}
+                    <button class="dc-tree-toggle" data-on-click='[["stop"],["call","dcTreeToggleL1",[{"$":"el"},{{ (((tree_id)|string))|tojson }}],0]]' data-l1="{{ l1.id }}" title="{{ _('Expand sub-capabilities') }}">+</button>
+                    {% else %}
+                    <span style="width:18px;display:inline-block;margin-right:0.35rem;"></span>
+                    {% endif %}
+                    <div>
+                        <span class="dc-tree-anchor-label">{{ l1.label }}</span>
+                        {% if l1.native_label %}<span class="dc-tree-native-label" style="display:none;">{{ l1.native_label }}</span>{% endif %}
+                        <div class="dc-tree-id">{{ l1.id }}</div>
+                    </div>
+                </div>
+            </td>
+            <td><span class="dc-tree-def" title="{{ l1.definition }}">{{ l1.definition[:80] }}{% if l1.definition|length > 80 %}…{% endif %}</span></td>
+            {% if extra_cols_header is defined %}
+            <td>{% if extra_l1_content is defined %}{{ extra_l1_content(l1) }}{% endif %}</td>
+            {% endif %}
+            <td style="text-align:right;">
+                <button class="dc-tree-info-btn" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((l1.id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View DOM details') }}">?</button>
+                {% if show_checkboxes %}
+                <input type="checkbox" {% if l1.active %}checked{% endif %} style="margin-left:0.5rem;"
+                       data-on-change='[["when_fn","onCapL1Change",[["call","onCapL1Change",[{"$":"el"}],0]]]]'
+                       data-node-id="{{ l1.id }}" data-macro="{{ macro.id }}">
+                {% endif %}
+            </td>
+        </tr>
+
+        {% for l2 in l1.l2s %}
+        {# ── L2 row ── #}
+        <tr class="dc-tree-l2 {% if row_clickable %}dc-tree-clickable{% endif %}"
+            data-l2="{{ l2.id }}" data-l1="{{ l1.id }}" data-macro="{{ macro.id }}"
+            {% if row_clickable and row_url_base %}data-on-click='[["unless_closest","a,button,select,input",[["nav",{{ (row_url_base ~ l2.id)|tojson }}]]]]'{% endif %}>
+            <td>
+                <div class="dc-tree-label">
+                    <div>
+                        <span class="dc-tree-anchor-label">{{ l2.label }}</span>
+                        {% if l2.native_label %}<span class="dc-tree-native-label" style="display:none;">{{ l2.native_label }}</span>{% endif %}
+                        <div class="dc-tree-id">{{ l2.id }}</div>
+                    </div>
+                </div>
+            </td>
+            <td><span class="dc-tree-def" title="{{ l2.definition }}">{{ l2.definition[:80] }}{% if l2.definition|length > 80 %}…{% endif %}</span></td>
+            {% if extra_cols_header is defined %}
+            <td>{% if extra_l2_content is defined %}{{ extra_l2_content(l2) }}{% endif %}</td>
+            {% endif %}
+            <td style="text-align:right;">
+                <button class="dc-tree-info-btn" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((l2.id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View DOM details') }}">?</button>
+                {% if show_checkboxes %}
+                <input type="checkbox" {% if l2.active %}checked{% endif %} style="margin-left:0.5rem;"
+                       data-on-change='[["when_fn","onCapL2Change",[["call","onCapL2Change",[{"$":"el"}],0]]]]'
+                       data-node-id="{{ l2.id }}" data-l1="{{ l1.id }}" data-macro="{{ macro.id }}">
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+
+        {% endfor %}
+    {% endfor %}
+    </tbody>
+</table>
+
+<script nonce="{{ csp_nonce() }}">
+(function() {
+    function dcTreeToggleL1(btn, treeId) {
+        const l1Id = btn.dataset.l1;
+        const table = document.getElementById(treeId + '-table');
+        if (!table) return;
+        const expanding = btn.textContent.trim() === '+';
+        btn.textContent = expanding ? '−' : '+';
+        table.querySelectorAll('tr.dc-tree-l2[data-l1="' + l1Id + '"]').forEach(function(row) {
+            row.classList.toggle('visible', expanding);
+        });
+    }
+
+    function dcTreeSetMode(treeId, mode, btn) {
+        // Toggle active on mode buttons
+        const toggle = document.getElementById(treeId + '-mode-toggle');
+        if (toggle) toggle.querySelectorAll('.dc-tree-mode-btn').forEach(function(b) {
+            b.classList.toggle('active', b === btn);
+        });
+        // ORG-05: swap between DC Anchor label and DC Native label
+        const table = document.getElementById(treeId + '-table');
+        if (!table) return;
+        const isNative = mode === 'native';
+        // Show/hide anchor vs native label spans
+        table.querySelectorAll('.dc-tree-anchor-label').forEach(function(el) {
+            el.style.display = isNative ? 'none' : '';
+        });
+        table.querySelectorAll('.dc-tree-native-label').forEach(function(el) {
+            el.style.display = isNative ? '' : 'none';
+        });
+        // Show DOM id in anchor mode, hide in native mode (cleaner native view)
+        table.querySelectorAll('.dc-tree-id').forEach(function(el) {
+            el.style.display = isNative ? 'none' : '';
+        });
+        // Remove old generic badges if any remain from previous version
+        table.querySelectorAll('.dc-tree-native-badge').forEach(function(el) { el.remove(); });
+    }
+
+    // Expose globally
+    window.dcTreeToggleL1  = dcTreeToggleL1;
+    window.dcTreeSetMode   = dcTreeSetMode;
+})();
+</script>

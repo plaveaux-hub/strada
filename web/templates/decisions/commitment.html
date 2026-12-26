@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "decisions/_workbench.html" import styles, tabs, status_name, blocker, resource_type with context %}
+{% from "diagnosis/_macros.html" import banners, sev with context %}
+{% block title %}{{ _("Consequences and resources") }} — {{ case.title }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/decisions">{{ _("Decisions") }}</a> / <a href="/projects/{{ project.id }}/decisions/{{ case.id }}">{{ case.title }}</a> / <strong>{{ _("Consequences and resources") }}</strong></div>
+{% endblock %}
+{% set here = "/projects/%s/decisions/%s/commitment" | format(project.id, case.id) %}
+{% macro csrf() %}<input type="hidden" name="_csrf_token" value="{{ csrf_token }}">{% endmacro %}
+{% macro res_row(i, r) %}
+<tr><td><input type="hidden" name="r_index" value="{{ i }}"><select name="r_type" aria-label="{{ _('Kind') }}">{% for t in RESOURCE_TYPES %}<option value="{{ t }}" {% if r and r.type == t %}selected{% endif %}>{{ resource_type(t) }}</option>{% endfor %}</select></td>
+<td><input type="text" name="r_label" maxlength="200" aria-label="{{ _('Resource') }}" value="{{ r.label if r else '' }}"></td>
+<td><input type="text" name="r_substitute" maxlength="200" aria-label="{{ _('Substitute') }}" value="{{ (r.substitute or '') if r else '' }}"></td>
+<td><select name="r_person" aria-label="{{ _('Person followed') }}"><option value="">—</option>{% for p in people %}<option value="{{ p.id }}" {% if r and r.stakeholder_id == p.id %}selected{% endif %}>{{ p.full_name }}</option>{% endfor %}</select></td>
+<td><select name="r_work" aria-label="{{ _('Realization followed') }}"><option value="">—</option>{% for w in works %}<option value="{{ w.id }}" {% if r and r.re_node_id == w.id %}selected{% endif %}>{{ w.name }}</option>{% endfor %}</select></td></tr>
+{% endmacro %}
+{% block content %}
+{{ styles() }}
+<div class="page-header"><div><h1>{{ case.title }}</h1>
+<p class="rd-muted" style="margin:0.2rem 0 0;">{{ _("What the decision is expected to change and by when, what it leans on, and what is observed afterwards. The expected consequences are signed with the decision; STRADA follows them from then on.") }}</p></div></div>
+{% set journey_here = 'commitment' %}{% include "decisions/_next_step.html" %}
+{{ tabs(project, case, 'commitment') }}
+{{ banners(error, notice) }}
+{% if o %}<p class="rd-muted">{{ _("Option") }}: <strong>{{ o.title }}</strong></p>{% endif %}
+{% if plan %}
+{% set editable = can_write and open_ and not plan.approved_at %}
+<section class="rd-card"><h2>{{ _("Expected consequences") }}{% if plan.approved_at %} <span class="dg-tag">{{ _("Approved on %(d)s", d=plan.approved_at[:10]) }}</span>{% else %} <span class="dg-tag">{{ _("Draft") }}</span>{% endif %}</h2>
+<form method="post" action="{{ here }}" class="dg-form">{{ csrf() }}
+  {% if plan.capability_maturity %}
+  <div class="wb-scroll"><table class="wb-table"><thead><tr><th>{{ _("Data capability") }}</th><th>{{ _("Today") }}</th><th>{{ _("Expected") }}</th><th>{{ _("By") }}</th></tr></thead><tbody>
+  {% for dc, e in plan.capability_maturity.items() %}<tr><td><strong>{{ anchors.get(dc, dc) }}</strong><br><span class="rd-muted">{{ dc }}</span></td><td>{{ status_name(e.before) }}</td>
+    {% if editable %}<td><input type="hidden" name="dc" value="{{ dc }}"><select name="projected" aria-label="{{ _('Expected') }}">{% for s in ('met', 'partially_met', 'not_met') %}<option value="{{ s }}" {% if e.projected == s %}selected{% endif %}>{{ status_name(s) }}</option>{% endfor %}<option value="">{{ _("No effect expected") }}</option></select></td>
+    <td><input type="date" name="by" aria-label="{{ _('By') }}" value="{{ e.by or '' }}"></td>
+    {% else %}<td>{{ status_name(e.projected) }}</td><td>{{ e.by or '—' }}</td>{% endif %}</tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="rd-muted">{{ _("The case names no data capability: link a signal, or name them in the causal tree, to follow an effect.") }}</p>{% endif %}
+  {% if plan.tension_resolution %}<p>{{ _("Tensions it should settle") }}: {% for t in plan.tension_resolution %}<a href="/projects/{{ project.id }}/documents/tensions#tension-{{ t }}">#{{ t }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% if plan.feature_unlocks %}<p>{{ _("Features it unlocks") }}: {% for f in plan.feature_unlocks %}{{ f.capability }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% if plan.resource_consumption %}<p>{{ _("Planned") }}: {% for k, v in plan.resource_consumption.items() %}{{ {'effort_days': _('Effort (person-days)'), 'cost': _('Direct cost')}.get(k, k) }} {{ '%g' | format(v.allocated or 0) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  {% if editable %}
+  <label class="rd-muted">{{ _("Milestones, one per line: YYYY-MM-DD then the name") }}<textarea class="wb-area" name="milestones" rows="3">{% for m in milestones %}{{ m.expected_date }} {{ m.label }}
+{% endfor %}</textarea></label>
+  <div class="rd-form"><label>{{ _("Horizon") }}<input type="date" name="horizon" value="{{ (plan.horizon_date or '')[:10] }}"></label>
+  <label>{{ _("Checked every (days)") }}<input type="number" name="frequency" min="1" max="365" value="{{ plan.monitoring_frequency }}"></label>
+  <button class="btn btn-primary btn-sm" type="submit" name="do" value="plan">{{ _("Save") }}</button>
+  <button class="btn btn-ghost btn-sm" type="submit" name="do" value="draft" title="{{ _('Replaces what is written here') }}">{{ _("Start again from the option") }}</button></div>
+  {% else %}
+  {% for m in milestones %}<div>{{ m.expected_date }} · {{ m.label }}{% if m.actual_date %} · {{ _("reached on %(d)s", d=m.actual_date) }}{% endif %}</div>{% endfor %}
+  <p class="rd-muted">{{ _("Horizon") }}: {{ (plan.horizon_date or '—')[:10] }} · {{ _("Checked every (days)") }}: {{ plan.monitoring_frequency }}</p>{% endif %}
+</form></section>
+{% if plan.is_active and can_write %}
+<section class="rd-card"><h2>{{ _("What is observed") }}</h2><form method="post" action="{{ here }}" class="rd-form">{{ csrf() }}
+  {% for k, v in plan.resource_consumption.items() %}<label>{{ {'effort_days': _('Person-days consumed'), 'cost': _('Cost so far')}.get(k, k) }}<input type="hidden" name="res" value="{{ k }}"><input type="number" name="consumed" min="0" step="any" value="{{ v.consumed_actual if v.consumed_actual is not none else '' }}"></label>{% endfor %}
+  {% for m in milestones %}<label>{{ m.label }}<input type="hidden" name="mark" value="{{ m.label }}"><input type="date" name="reached" value="{{ m.actual_date or '' }}"></label>{% endfor %}
+  <button class="btn btn-secondary btn-sm" type="submit" name="do" value="actuals">{{ _("Save and check the drift") }}</button></form></section>
+{% endif %}{% endif %}
+{% if o %}
+<section class="rd-card" id="resources"><h2>{{ _("What the option leans on") }}{% if o.contingency_score is not none %} <span class="dg-tag">{{ _("Contingency") }} {{ '%.0f%%' | format(o.contingency_score * 100) }}</span>{% endif %}</h2>
+<p class="rd-muted">{{ _("The people, data, systems, suppliers or money whose loss would make the option fail. Contingency is the share of them that would do it alone. With a substitute, a loss changes nothing. STRADA watches the person or the realization you link.") }}</p>
+{% if can_write %}
+<form method="post" action="{{ here }}">{{ csrf() }}<div class="wb-scroll"><table class="wb-table"><thead><tr><th>{{ _("Kind") }}</th><th>{{ _("Resource") }}</th><th>{{ _("Substitute") }}</th><th>{{ _("Person followed") }}</th><th>{{ _("Realization followed") }}</th></tr></thead><tbody>
+{% for r in resources %}{{ res_row(loop.index0, r) }}{% endfor %}{{ res_row('', none) }}{{ res_row('', none) }}</tbody></table></div>
+<button class="btn btn-secondary btn-sm" type="submit" name="do" value="resources">{{ _("Save the resources") }}</button> <span class="rd-muted">{{ _("Empty the name of a line to remove it.") }}</span></form>
+{% endif %}
+{% for r in resources %}<div class="dg-row"><strong>{{ r.label }}</strong> <span class="rd-muted">{{ resource_type(r.type) }}{% if r.substitute %} · {{ _("Substitute") }}: {{ r.substitute }}{% endif %}</span>
+  {% if r.lost %}<span class="dg-sev dg-sev-high">{{ _("Lost") }} {{ r.lost_on }}</span> <span class="rd-muted">{{ r.lost_why }}</span>{% endif %}
+  {% if can_write %}<form method="post" action="{{ here }}" class="rd-form">{{ csrf() }}<input type="hidden" name="index" value="{{ loop.index0 }}">
+  {% if r.lost %}<button class="btn btn-ghost btn-sm" type="submit" name="do" value="restored">{{ _("Available again") }}</button>
+  {% else %}<label style="flex:1 1 14rem;">{{ _("What happened") }}<input type="text" name="why" maxlength="500" required></label><button class="btn btn-ghost btn-sm" type="submit" name="do" value="lost">{{ _("Declare it lost") }}</button>{% endif %}</form>{% endif %}</div>{% endfor %}
+</section>{% endif %}
+{% if drift.has_projection and (drift.is_active or drift.drift_events) %}
+{% set drift_state = {'detected': _('To explain'), 'assessed': _('Explained'), 'accepted': _('Accepted'), 'resolved': _('Closed'), 're_evaluating': _('Being evaluated again')} %}
+<section class="rd-card" id="drift"><h2>{{ _("Drift") }}</h2>
+{% set kinds = {'execution': _('Execution'), 'contextual': _('Context'), 'discovery': _('Discovery')} %}
+{% for d in drift.drift_events %}<div class="dg-row">{{ sev(d.severity) }} <strong>{{ kinds.get(d.drift_type, d.drift_type) }}</strong> <span class="rd-muted">{{ (d.detected_at or '')[:10] }} · {{ drift_state.get(d.status, d.status) }}{% if d.re_evaluation_triggered %} · {{ _("option evaluated again") }}{% endif %}</span><div>{{ d.description }}</div>
+  {% if d.root_cause %}<div class="rd-muted">{{ _("Cause") }}: {{ d.root_cause }}{% if d.corrective_action %} · {{ _("Action") }}: {{ d.corrective_action }}{% endif %}</div>{% endif %}
+  {% if can_write and d.status != 'resolved' %}<details class="dg-more"><summary>{{ _("Answer") }}</summary><form method="post" action="{{ here }}" class="rd-form">{{ csrf() }}<input type="hidden" name="drift_id" value="{{ d.id }}">
+    <label style="flex:1 1 14rem;">{{ _("What caused it") }}<input type="text" name="cause" maxlength="2000" value="{{ d.root_cause or '' }}"></label>
+    <label style="flex:1 1 14rem;">{{ _("What is done about it") }}<input type="text" name="action" maxlength="2000" value="{{ d.corrective_action or '' }}"></label>
+    <button class="btn btn-secondary btn-sm" type="submit" name="do" value="assessed">{{ _("Save") }}</button>
+    <button class="btn btn-secondary btn-sm" type="submit" name="do" value="resolved">{{ _("Close the drift") }}</button>
+    {% if not d.re_evaluation_triggered %}<button class="btn btn-ghost btn-sm" type="submit" name="do" value="evaluate">{{ _("Evaluate the option again") }}</button>{% endif %}
+    {% if d.drift_type == 'discovery' %}<button class="btn btn-ghost btn-sm" type="submit" name="do" value="learn">{{ _("Keep as a learning") }}</button>{% endif %}</form></details>{% endif %}</div>{% else %}<p class="rd-muted">{{ _("No drift so far.") }}</p>{% endfor %}
+{% if can_write and drift.is_active %}<details class="dg-more"><summary>{{ _("Report a discovery: an assumption was wrong") }}</summary>
+<form method="post" action="{{ here }}" class="dg-form">{{ csrf() }}<label class="rd-muted">{{ _("What was discovered") }}<textarea class="wb-area" name="description" rows="3" required></textarea></label>
+<p class="rd-muted">{{ _("If it is a dependency between two data capabilities nobody had seen, name it: it becomes a proposal in the DC-DC matrix, never an accepted relation.") }}</p>
+<div class="rd-form"><label style="flex:1 1 14rem;">{{ _("From") }}<select name="source"><option value="">—</option>{% for i, n in anchors.items() %}<option value="{{ i }}">{{ i }} · {{ n }}</option>{% endfor %}</select></label>
+<label>{{ _("Relation") }}<select name="relation_type">{% for t in RELATION_TYPES %}<option value="{{ t }}" {% if t == 'depends_on' %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+<label style="flex:1 1 14rem;">{{ _("To") }}<select name="target"><option value="">—</option>{% for i, n in anchors.items() %}<option value="{{ i }}">{{ i }} · {{ n }}</option>{% endfor %}</select></label>
+<label>{{ _("Weight") }}<select name="weight">{% for w in range(1, 6) %}<option {% if w == 4 %}selected{% endif %}>{{ w }}</option>{% endfor %}</select></label>
+<button class="btn btn-secondary btn-sm" type="submit" name="do" value="discovery">{{ _("Report") }}</button></div></form></details>{% endif %}
+</section>{% endif %}
+<section class="rd-card"><h2>{{ _("The five DOM-DL principles on this case") }}</h2><ul>
+  <li>{{ _("Human in the loop") }}: {% if case.hitl_validated_at %}{{ _("signed by a person on %(d)s", d=case.hitl_validated_at.strftime('%Y-%m-%d')) }}{% else %}{{ _("not signed yet") }}{% endif %}</li>
+  <li>{{ _("Useful artefacts") }}: {% if case.downstream_action_id %}{{ _("the decision has tasks") }}{% elif checks.p2_utility.warning %}<strong>{{ checks.p2_utility.warning }}</strong>{% else %}{{ _("no task yet") }}{% endif %}</li>
+  <li>{{ _("Sufficient before optimal") }}: {% if case.no_option_detected %}<strong>{{ _("no option is sufficient") }}</strong>{% else %}{{ _("at least one option is sufficient, or some are still to be assessed") }}{% endif %}</li>
+  <li>{{ _("Contingency of means") }}: {% if checks.p4_contingency %}<strong>{{ ngettext('%(num)s option leans on resources that cannot be lost', '%(num)s options lean on resources that cannot be lost', checks.p4_contingency | length) }}</strong>{% elif resources %}{{ _("no strong exposure") }}{% else %}{{ _("the critical resources are not listed") }}{% endif %}</li>
+  <li>{{ _("Reversible first") }}: {% set hard = checks.p5_reversibility | selectattr('justification_missing') | list %}{% if hard %}<strong>{{ ngettext('%(num)s option is hard to reverse and not justified', '%(num)s options are hard to reverse and not justified', hard | length) }}</strong>{% else %}{{ _("nothing to justify") }}{% endif %}</li>
+</ul></section>
+{% endblock %}

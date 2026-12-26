@@ -1,0 +1,369 @@
+{% extends "base.html" %}
+{% from "diagnosis/_macros.html" import styles, head, banners with context %}
+{% block title %}{{ _("Trajectory") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/diagnosis">{{ _("Diagnosis") }}</a> / <strong>{{ _("Trajectory") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+<style>
+.tr-root{--s1:#3987e5;--s2:#d95926;--s3:#199e70}
+[data-theme="light"] .tr-root{--s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a}
+.tr-chart{overflow:auto;background:var(--surface-2);border:0.5px solid var(--border);border-radius:var(--radius-md);position:relative}
+.tr-chart svg{display:block}
+.tr-chart text{font-size:12px;fill:var(--text)}
+.tr-chart .m{fill:var(--text-muted)}
+.tr-seg{display:inline-flex;flex-wrap:wrap;border:0.5px solid var(--border);border-radius:999px;overflow:hidden;margin:.25rem 0 .5rem}
+.tr-seg button{font:500 .8rem/1 inherit;min-height:32px;padding:.35rem .8rem;border:0;background:var(--surface);color:var(--text);cursor:pointer}
+.tr-seg button[aria-pressed=true]{background:var(--strada-accent);color:#fff}
+.tr-legend{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-size:.75rem;color:var(--text-muted);margin:.4rem 0}
+.tr-legend i{display:inline-block;vertical-align:middle;margin-right:.35rem}
+.tr-tip{position:fixed;pointer-events:none;z-index:50;background:var(--surface);color:var(--text);border:0.5px solid var(--border);border-radius:8px;padding:.45rem .6rem;font-size:.78rem;max-width:340px;box-shadow:0 6px 20px rgba(0,0,0,.25);display:none;white-space:pre-line}
+.tr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin:.5rem 0}
+.tr-kpi{border:0.5px solid var(--border);border-radius:var(--radius-md);padding:.55rem .8rem;background:var(--surface)}
+.tr-kpi b{display:block;font-size:1.3rem;font-variant-numeric:tabular-nums}
+.tr-kpi span{font-size:0.75rem;color:var(--text-muted)}
+.tr-two{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:1rem;align-items:start}
+@media (max-width:900px){.tr-two{grid-template-columns:1fr}}
+.tr-num{font-variant-numeric:tabular-nums;text-align:right}
+</style>
+{{ head(project, 'trajectory') }}
+{{ banners(error, notice) }}
+<div class="tr-root">
+<section class="rd-card">
+  <p class="rd-muted" style="margin-top:0;">{{ _("The trajectory puts side by side what the diagnosis proposes and what is planned: the capability paths (the one chosen and the possible ones), the risks, the realizations on a timeline with their major milestones, and the costs. The AI plays no part here; every path is a proposal and you arbitrate.") }}</p>
+  <div class="tr-kpis" id="tr-kpis"></div>
+</section>
+
+{% set pt = perturbations %}
+{% if pt and pt.sequence_id %}
+<section class="rd-card" id="tr-perturbations">
+  <h2>{{ _("Perturbations since the sequence") }} <span class="dg-tag">#{{ pt.sequence_id }} · {{ pt.since }}</span></h2>
+  {% if not pt.events and not pt.impact.targets and not pt.impact.delta_months %}
+  <p class="rd-muted" style="margin:0;">{{ _("Nothing has disturbed the trajectory since the sequence was computed.") }}</p>
+  {% else %}
+  <p class="rd-muted" style="margin-top:0;">{{ _("Events on the capabilities the sequence needs, the critical ones first. The impact is the same options recomputed today; nothing is changed until you re-sequence, and even then the previous sequence is kept.") }}</p>
+  {% set kinds = {'new_requirement': _('New requirement'), 'level_drop': _('Level drop'), 'slip': _('Realization late'), 'signal': _('Degradation signal'), 'progress': _('Progress')} %}
+  <table class="table" style="width:100%;font-size:.82rem;text-align:left;">
+    <thead><tr><th>{{ _("Event") }}</th><th>{{ _("Capability") }}</th><th>{{ _("What happened") }}</th></tr></thead>
+    <tbody>
+    {% for e in pt.events[:25] %}
+      <tr><td>{% if e.kind == 'progress' %}✓{% else %}⚠{% endif %} {{ kinds.get(e.kind, e.kind) }}{% if e.critical and e.kind != 'progress' %} <span class="dg-tag">{{ _("critical path") }}</span>{% endif %}</td>
+        <td><a href="/projects/{{ project.id }}/readiness/dc/{{ e.dc }}">{{ e.label }}</a></td><td class="rd-muted">{{ e.what }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if pt.events | length > 25 %}<p class="rd-muted">{{ pt.events | length - 25 }} {{ _("more") }}</p>{% endif %}
+  {% set im = pt.impact %}
+  <p><strong>{{ _("Impact") }}</strong> — {{ _("required levels reached by") }} {{ im.required_end_before or '—' }} → {{ im.required_end_after or '—' }}{% if im.delta_months %} ({% if im.delta_months > 0 %}+{% endif %}{{ im.delta_months }} {{ _("month(s)") }}){% endif %}.
+  {% for t in im.targets %}<br>{{ t.label }} → {{ t.to }} ({{ _("due") }} {{ t.due }}): {{ t.before }} → {{ t.after }} {{ _("month(s) late") }}{% endfor %}</p>
+  {% if im.critical_before != im.critical_after %}<p class="rd-muted">{{ _("The critical path changes") }}: {{ im.critical_after | join(' → ') or '—' }}</p>{% endif %}
+  {% if can_write and pt.disturbing %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/trajectory/resequence" class="rd-form dg-inline">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-primary" type="submit">{{ _("Re-sequence and compare in What-If") }}</button>
+    <span class="rd-muted">{{ _("A new sequence is stored next to the previous one; a What-If scenario opens with one checkpoint per wave. You decide.") }}</span>
+  </form>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="rd-card">
+  <h2>{{ _("Capability paths") }}</h2>
+  {% if not data.paths %}
+  <p class="rd-muted">{{ _("No sequence computed yet.") }} <a href="/projects/{{ project.id }}/diagnosis/sequence">{{ _("Compute the sequence") }}</a></p>
+  {% else %}
+  <p class="rd-muted" style="margin:0;">{{ _("Each row is a capability; each mark the level it reaches in a wave, starting from its current level. Filled marks are on the critical path, outlined marks are required, dashed marks can be deferred.") }}</p>
+  <div class="tr-seg" role="group" aria-label="{{ _('Path shown') }}" id="tr-paths"></div>
+  {% if not with_variants %}<a class="btn btn-small" href="?variants=1">{{ _("Compute the possible paths") }}</a>{% endif %}
+  <div class="tr-legend" id="tr-path-legend"></div>
+  <div id="tr-late"></div>
+  <div class="tr-chart" id="tr-path-chart"></div>
+  <p id="tr-path-more"></p>
+  {% endif %}
+</section>
+
+<section class="rd-card">
+  <h2>{{ _("Risks") }}</h2>
+  <div class="tr-two">
+    <div>
+      <div class="tr-chart" id="tr-heat" style="background:var(--surface);"></div>
+      <div class="tr-legend" id="tr-heat-legend"></div>
+    </div>
+    <div>
+      <table class="table" style="width:100%;font-size:.82rem;text-align:left;">
+        <thead><tr><th>{{ _("Risk") }}</th><th>{{ _("Capability") }}</th><th class="tr-num">P × I</th></tr></thead>
+        <tbody id="tr-risk-rows"></tbody>
+      </table>
+      <p><a href="/projects/{{ project.id }}/diagnosis/risks">{{ _("Risk register") }}</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="rd-card">
+  <h2>{{ _("Roadmap timeline and milestones") }}</h2>
+  <p class="rd-muted" style="margin:0;">{{ _("Realizations as planned (forecast, else baseline). A thin line under a bar is its baseline when the dates moved; a shift marker shows where it would start if its dependencies are honoured. Triangles are the major milestones.") }}</p>
+  <div class="tr-legend" id="tr-gantt-legend"></div>
+  <div class="tr-chart" id="tr-gantt"></div>
+  <p class="rd-muted" id="tr-gantt-note"></p>
+  <p><a href="/projects/{{ project.id }}/critical-path">{{ _("Critical path of the realizations") }}</a></p>
+</section>
+
+<section class="rd-card">
+  <h2>{{ _("Costs") }}</h2>
+  <p class="rd-muted" style="margin:0;">{{ _("Build budget spread evenly over the months of each realization; running cost spread over its horizon after delivery. Committed (approved and later) and proposed are shown apart.") }}</p>
+  <div class="tr-legend" id="tr-cost-legend"></div>
+  <div class="tr-chart" id="tr-cost"></div>
+  <h3 style="font-size:.9rem;margin:.9rem 0 .2rem;">{{ _("Cumulative") }}</h3>
+  <div class="tr-chart" id="tr-cum"></div>
+  <p class="rd-muted" id="tr-cost-note"></p>
+  <details class="dg-more"><summary>{{ _("Table view") }}</summary><div id="tr-cost-table" style="overflow:auto;max-height:320px;"></div></details>
+</section>
+</div>
+<div class="tr-tip" id="tr-tip" role="tooltip" data-no-lexicon></div>
+{% for k, p in data.paths.items() %}{% set _l = p.update({'label': _(p.label)}) %}{% endfor %}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  const DATA = {{ data | tojson }};
+  const T = {{ {
+    'now': _('Now'), 'wave': _('Wave'), 'basic': _('Basic'), 'on_par': _('On par'), 'leading': _('Leading'), 'absent': _('Absent'),
+    'critical': _('On the critical path'), 'required': _('Required'), 'deferrable': _('Deferrable'), 'late': _('Late against a due date'),
+    'months_late': _('month(s) late'), 'slack': _('slack'), 'waves': _('wave(s)'), 'risk': _('Highest open risk'),
+    'show_all': _('Show all'), 'capabilities': _('capabilities'), 'increments': _('Increments'), 'req_by': _('Required levels by'),
+    'late_targets': _('Late targets'), 'open_risks': _('Open risks (P × I total)'), 'realizations': _('Planned realizations'),
+    'build': _('Build budget'), 'probability': _('Probability'), 'impact': _('Impact'), 'appetite': _('At or above the appetite'),
+    'low': _('Low'), 'medium': _('Medium'), 'high': _('High'), 'critical_band': _('Critical'), 'none': _('No open risk.'),
+    'today': _('Today'), 'committed': _('Committed build'), 'proposed': _('Proposed build'), 'running': _('Running cost'),
+    'cumulative': _('Cumulative'), 'baseline': _('Baseline'), 'milestone': _('Milestone'), 'achieved': _('achieved'),
+    'overdue': _('overdue'), 'planned_bar': _('Planned (committed)'), 'proposed_bar': _('Proposed'), 'critical_bar': _('Critical'),
+    'honoured': _('Start with dependencies honoured'), 'unplanned': _('realization(s) without dates are not shown.'),
+    'no_re': _('No realization with dates yet.'), 'no_cost': _('No budget recorded on the planned realizations.'),
+    'other_cur': _('Amounts in another currency, not converted and not shown:'), 'missing': _('realization(s) with a budget but no dates are not counted.'),
+    'month': _('Month'), 'total': _('Total'), 'truncated': _('Shown over ten years at most.'), 'level_reached': _('level reached'),
+    'path_cost': _('Estimated cost of the chosen path'), 'from': _('from'), 'target': _('target'), 'enabler': _('enabler'), 'extension': _('extension'), 'due': _('due')
+  } | tojson }};
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const LV = {absent: 0, basic: 1, on_par: 2, leading: 3};
+  const SH = {absent: '–', basic: 'B', on_par: 'P', leading: 'L'};
+  const BAND = {low: 'var(--surface-3)', medium: 'rgba(217,160,0,0.45)', high: 'rgba(239,68,68,0.5)', critical: 'var(--danger)'};
+  const BAND_T = {low: T.low, medium: T.medium, high: T.high, critical: T.critical_band};
+  const fm = m => m == null ? '?' : Math.floor(m / 12) + '-' + String(m % 12 + 1).padStart(2, '0');
+  const cut = (s, px) => { const n = Math.max(8, Math.floor(px / 6.6)); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  const num = (v, cur) => (Math.round(v)).toLocaleString() + (cur ? ' ' + cur : '');
+
+  // hover layer: any element with data-tip
+  const tip = $('tr-tip');
+  document.querySelector('.tr-root').addEventListener('mousemove', ev => {
+    const t = ev.target.closest('[data-tip]');
+    if (!t) { tip.style.display = 'none'; return; }
+    tip.textContent = t.getAttribute('data-tip'); tip.style.display = 'block';
+    const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + 'px'; tip.style.top = (ev.clientY + 14) + 'px';
+  });
+  document.querySelector('.tr-root').addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+
+  // ── KPIs ──
+  function kpis() {
+    const p = DATA.paths.chosen, k = [];
+    if (p) {
+      k.push([p.summary.capabilities ?? p.rows.length, T.capabilities]);
+      k.push([p.summary.required_end || '–', T.req_by]);
+      k.push([p.late.length, T.late_targets, p.late.length > 0]);
+      Object.entries(p.summary.cost || {}).forEach(([cur, c]) => k.push([num(c.required + c.deferrable, cur), T.path_cost]));
+    }
+    k.push([DATA.risks.total_open, T.open_risks]);
+    k.push([DATA.timeline.res.length, T.realizations]);
+    const c = DATA.costs;
+    if (c.months.length) k.push([num((c.totals.build_committed || 0) + (c.totals.build_proposed || 0), c.currency), T.build]);
+    $('tr-kpis').innerHTML = k.map(x => '<div class="tr-kpi"><b' + (x[2] ? ' style="color:var(--danger)"' : '') + '>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div>').join('');
+  }
+
+  // ── capability paths ──
+  const st = {path: 'chosen', all: false};
+  window.trSetPath = function (k) { st.path = k; drawPaths(); };
+  window.trAll = function () { st.all = !st.all; drawPaths(); };
+  function drawPaths() {
+    const box = $('tr-path-chart'); if (!box) return;
+    const keys = Object.keys(DATA.paths);
+    $('tr-paths').innerHTML = keys.map(k => '<button type="button" aria-pressed="' + (k === st.path) + '" data-on-click=\'[["call","trSetPath",["' + k + '"],0]]\'>' + esc(DATA.paths[k].label) + '</button>').join('');
+    const P = DATA.paths[st.path], rows = st.all ? P.rows : P.rows.slice(0, 30);
+    $('tr-path-legend').innerHTML =
+      '<span><i style="width:22px;height:12px;border-radius:6px;background:var(--strada-accent)"></i>' + esc(T.critical) + '</span>' +
+      '<span><i style="width:22px;height:12px;border-radius:6px;border:1.5px solid var(--strada-accent)"></i>' + esc(T.required) + '</span>' +
+      '<span><i style="width:22px;height:12px;border-radius:6px;border:1.5px dashed var(--text-muted)"></i>' + esc(T.deferrable) + '</span>' +
+      '<span><i style="width:22px;height:12px;border-radius:6px;border:2px solid var(--danger)"></i>' + esc(T.late) + '</span>' +
+      '<span>B · P · L = ' + esc(T.basic + ' · ' + T.on_par + ' · ' + T.leading) + '</span>';
+    $('tr-late').innerHTML = P.late.length ? '<div class="rd-banner rd-err" role="status">⚠ ' + P.late.map(l => esc(l.label + ' → ' + T[l.to] + ': ' + T.due + ' ' + l.due + ', ' + l.months_late + ' ' + T.months_late)).join(' · ') + '</div>' : '';
+    const W0 = box.clientWidth || 900, LW = Math.min(280, Math.max(180, W0 * 0.26)), n = P.waves.length;
+    const CW = Math.max(58, Math.min(110, (W0 - LW - 20) / (n + 1))), RH = 30, top = 44;
+    const W = LW + CW * (n + 1) + 20, H = top + rows.length * RH + 10;
+    const X = w => LW + CW * w + CW / 2;           // w = 0 for "Now"
+    let s = '<svg width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(P.label) + '">';
+    s += '<text class="m" x="' + X(0) + '" y="20" text-anchor="middle" style="font-weight:600">' + esc(T.now) + '</text>';
+    P.waves.forEach(w => {
+      s += '<line x1="' + (LW + CW * w.number) + '" y1="28" x2="' + (LW + CW * w.number) + '" y2="' + H + '" style="stroke:var(--border)"/>';
+      s += '<text x="' + X(w.number) + '" y="18" text-anchor="middle" style="font-weight:600">' + esc(T.wave + ' ' + w.number) + '</text>';
+      if (w.start) s += '<text class="m" x="' + X(w.number) + '" y="32" text-anchor="middle" style="font-size:12px">' + esc(w.start) + '</text>';
+    });
+    const Y = {};
+    rows.forEach((r, i) => {
+      const y = top + i * RH + RH / 2; Y[r.dc] = y;
+      s += '<g data-tip="' + esc(r.label + ' (' + r.dc + ')\n' + T.now + ': ' + T[r.now] + (r.risk ? '\n' + T.risk + ': ' + r.risk.score + ' (' + BAND_T[r.risk.band] + ') — ' + r.risk.statement : '')) + '">' +
+        '<rect x="0" y="' + (y - RH / 2) + '" width="' + LW + '" height="' + RH + '" fill="transparent"/>' +
+        '<text x="10" y="' + (y + 4) + '"' + (r.target ? ' style="font-weight:600"' : '') + '>' + esc(cut(r.label, LW - 52)) + '</text>';
+      if (r.risk) s += '<rect x="' + (LW - 38) + '" y="' + (y - 9) + '" width="30" height="18" rx="4" style="fill:' + BAND[r.risk.band] + '"/><text x="' + (LW - 23) + '" y="' + (y + 4) + '" text-anchor="middle" style="font-weight:600">' + r.risk.score + '</text>';
+      s += '</g>';
+      s += '<line x1="' + X(0) + '" y1="' + y + '" x2="' + X(n) + '" y2="' + y + '" style="stroke:var(--border)" stroke-dasharray="2 4"/>';
+      s += '<text class="m" x="' + X(0) + '" y="' + (y + 4) + '" text-anchor="middle">' + SH[r.now] + '</text>';
+      let px = X(0);
+      r.steps.forEach(st_ => {
+        const x = X(st_.wave);
+        s += '<line x1="' + (px + 14) + '" y1="' + y + '" x2="' + (x - 16) + '" y2="' + y + '" style="stroke:' + (st_.required ? 'var(--strada-accent)' : 'var(--text-muted)') + '" stroke-width="1.5"' + (st_.required ? '' : ' stroke-dasharray="3 3"') + '/>';
+        px = x;
+      });
+      r.steps.forEach(st_ => {
+        const x = X(st_.wave), fill = st_.critical ? 'var(--strada-accent)' : 'var(--surface)';
+        const stroke = st_.late ? 'var(--danger)' : (st_.required ? 'var(--strada-accent)' : 'var(--text-muted)');
+        const tipT = r.label + ' → ' + T[st_.to] + ' (' + T.from + ' ' + T[st_.from] + ')\n' + T.wave + ' ' + st_.wave + (st_.start ? ' · ' + st_.start + ' → ' + st_.end : '') + ' · ' + (T[st_.role] || st_.role) +
+          '\n' + (st_.critical ? T.critical : (st_.required ? T.required + (st_.slack ? ' · ' + T.slack + ' ' + st_.slack + ' ' + T.waves : '') : T.deferrable)) +
+          (st_.late ? '\n⚠ ' + st_.late + ' ' + T.months_late : '');
+        s += '<g data-tip="' + esc(tipT) + '"><rect x="' + (x - 15) + '" y="' + (y - 9) + '" width="30" height="18" rx="9" style="fill:' + fill + ';stroke:' + stroke + '" stroke-width="' + (st_.late ? 2.2 : 1.5) + '"' + (st_.required ? '' : ' stroke-dasharray="3 2"') + '/>' +
+          '<text x="' + x + '" y="' + (y + 4) + '" text-anchor="middle" style="font-weight:600;' + (st_.critical ? 'fill:#fff' : (st_.required ? '' : 'fill:var(--text-muted)')) + '">' + SH[st_.to] + '</text></g>';
+      });
+    });
+    // critical chain across capabilities
+    const pts = P.chain.filter(c => Y[c.dc] != null).map(c => [X(c.wave), Y[c.dc]]);
+    for (let i = 1; i < pts.length; i++) {
+      const [xa, ya] = pts[i - 1], [xb, yb] = pts[i];
+      if (ya === yb) continue;
+      s += '<path d="M' + (xa + 15) + ',' + ya + ' C' + (xa + CW / 2) + ',' + ya + ' ' + (xb - CW / 2) + ',' + yb + ' ' + (xb - 15) + ',' + yb + '" fill="none" style="stroke:var(--strada-accent)" stroke-width="2" opacity=".7"/>';
+    }
+    box.innerHTML = s + '</svg>';
+    $('tr-path-more').innerHTML = P.rows.length > 30 ? '<button type="button" class="btn btn-small" data-on-click=\'[["call","trAll",[],0]]\'>' + esc(st.all ? '−' : T.show_all + ' (' + P.rows.length + ')') + '</button>' : '';
+  }
+
+  // ── risks ──
+  function drawRisks() {
+    const R = DATA.risks, C = 44, L = 34, top = 8;
+    let s = '<svg width="' + (L + C * 5 + 10) + '" height="' + (top + C * 5 + 40) + '" role="img" aria-label="' + esc(T.probability + ' × ' + T.impact) + '">';
+    R.cells.forEach(c => {
+      const x = L + (c.P - 1) * C, y = top + (5 - c.I) * C, above = c.P * c.I >= R.appetite;
+      s += '<g data-tip="' + esc(T.probability + ' ' + c.P + ' × ' + T.impact + ' ' + c.I + ' = ' + c.P * c.I + ' (' + BAND_T[c.band] + ')\n' + c.n + ' ' + (above ? '· ' + T.appetite : '')) + '">' +
+        '<rect x="' + (x + 1) + '" y="' + (y + 1) + '" width="' + (C - 2) + '" height="' + (C - 2) + '" rx="4" style="fill:' + BAND[c.band] + (above ? ';stroke:var(--text)' : '') + '" stroke-width="' + (above ? 1.2 : 0) + '"/>' +
+        (c.n ? '<text x="' + (x + C / 2) + '" y="' + (y + C / 2 + 5) + '" text-anchor="middle" style="font-weight:700;font-size:13px">' + c.n + '</text>' : '') + '</g>';
+    });
+    for (let i = 1; i <= 5; i++) {
+      s += '<text class="m" x="' + (L + (i - 0.5) * C) + '" y="' + (top + C * 5 + 14) + '" text-anchor="middle">' + i + '</text>';
+      s += '<text class="m" x="' + (L - 10) + '" y="' + (top + (5 - i + 0.5) * C + 4) + '" text-anchor="middle">' + i + '</text>';
+    }
+    s += '<text class="m" x="' + (L + C * 2.5) + '" y="' + (top + C * 5 + 32) + '" text-anchor="middle">' + esc(T.probability) + ' →</text>';
+    s += '<text class="m" transform="translate(10,' + (top + C * 2.5) + ') rotate(-90)" text-anchor="middle">' + esc(T.impact) + ' →</text>';
+    $('tr-heat').innerHTML = s + '</svg>';
+    $('tr-heat-legend').innerHTML = ['low', 'medium', 'high', 'critical'].map(b => '<span><i style="width:12px;height:12px;border-radius:3px;background:' + BAND[b] + '"></i>' + esc(BAND_T[b]) + '</span>').join('') +
+      '<span><i style="width:12px;height:12px;border-radius:3px;border:1.2px solid var(--text)"></i>' + esc(T.appetite) + ' (' + R.appetite + ')</span>';
+    $('tr-risk-rows').innerHTML = R.top.length ? R.top.map(r => '<tr><td>' + (r.above ? '⚑ ' : '') + esc(r.statement) + (r.due ? ' <span class="rd-muted">(' + esc(T.due + ' ' + r.due) + ')</span>' : '') + '</td><td>' + esc(r.dc_label || '–') + '</td><td class="tr-num"><span class="dg-tag" style="white-space:nowrap;background:' + BAND[r.band] + ';color:var(--text)">' + r.P + ' × ' + r.I + ' = ' + r.score + '</span></td></tr>').join('')
+      : '<tr><td colspan="3" class="rd-muted">' + esc(T.none) + '</td></tr>';
+  }
+
+  // ── timeline ──
+  function axis(X, a, b, top, H) {
+    let s = '';
+    for (let m = a; m <= b + 1; m++) {
+      if (m % 12 === 0) s += '<line x1="' + X(m) + '" y1="' + (top - 16) + '" x2="' + X(m) + '" y2="' + H + '" style="stroke:var(--border)"/><text class="m" x="' + (X(m) + 4) + '" y="' + (top - 6) + '" style="font-weight:600">' + (m / 12) + '</text>';
+      else if (m % 3 === 0) s += '<line x1="' + X(m) + '" y1="' + (top - 4) + '" x2="' + X(m) + '" y2="' + H + '" style="stroke:var(--border)" stroke-dasharray="1 4"/>';
+    }
+    return s;
+  }
+  function drawGantt() {
+    const G = DATA.timeline, box = $('tr-gantt');
+    $('tr-gantt-legend').innerHTML =
+      '<span><i style="width:22px;height:10px;border-radius:3px;background:var(--strada-accent)"></i>' + esc(T.critical_bar) + '</span>' +
+      '<span><i style="width:22px;height:10px;border-radius:3px;background:var(--surface-3);border:1px solid var(--border)"></i>' + esc(T.planned_bar) + '</span>' +
+      '<span><i style="width:22px;height:10px;border-radius:3px;border:1.2px dashed var(--text-muted)"></i>' + esc(T.proposed_bar) + '</span>' +
+      '<span><i style="width:22px;height:0;border-top:2px solid var(--text-muted)"></i>' + esc(T.baseline) + '</span>' +
+      '<span><i style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid var(--text)"></i>' + esc(T.milestone) + '</span>';
+    if (!G.res.length) { box.innerHTML = '<p class="rd-muted" style="padding:1rem;">' + esc(T.no_re) + '</p>'; return; }
+    let a = DATA.today, b = DATA.today;
+    G.res.forEach(r => { a = Math.min(a, r.s, r.bs ?? r.s); b = Math.max(b, r.e, r.be ?? r.e, r.honoured_s + (r.e - r.s)); });
+    G.milestones.forEach(m => { a = Math.min(a, m.m); b = Math.max(b, m.m); });
+    a = a - (a % 3) - 1; b = b + 2;
+    const W0 = box.clientWidth || 900, LW = Math.min(280, Math.max(180, W0 * 0.26)), RH = 34, top = 30;
+    const W = Math.max(W0, LW + (b - a) * 12 + 30), H = top + G.res.length * RH + 20;
+    const X = m => LW + ((m - a) / (b - a)) * (W - LW - 20);
+    let s = '<svg width="' + W + '" height="' + H + '" role="img">' + axis(X, a, b, top, H);
+    G.res.forEach((r, i) => {
+      const y = top + i * RH + RH / 2, x1 = X(r.s), x2 = X(r.e + 1), prop = !r.lifecycle || r.lifecycle === 'proposed';
+      const fill = r.critical ? 'var(--strada-accent)' : (prop ? 'transparent' : 'var(--surface-3)');
+      const stroke = r.critical ? 'none' : (prop ? 'var(--text-muted)' : 'var(--border)');
+      s += '<g data-tip="' + esc(r.name + '\n' + fm(r.s) + ' → ' + fm(r.e) + ' · ' + (r.lifecycle || '–').replace('_', ' ') + (r.bs != null && (r.bs !== r.s || r.be !== r.e) ? '\n' + T.baseline + ': ' + fm(r.bs) + ' → ' + fm(r.be) : '') + (r.shift > 0 ? '\n' + T.honoured + ': ' + fm(r.honoured_s) : '')) + '">' +
+        '<rect x="0" y="' + (y - RH / 2) + '" width="' + W + '" height="' + RH + '" fill="transparent"/>' +
+        '<text x="10" y="' + (y + 4) + '"' + (r.critical ? ' style="font-weight:600"' : '') + '>' + esc(cut(r.name, LW - 16)) + '</text>' +
+        '<rect x="' + x1 + '" y="' + (y - 7) + '" width="' + Math.max(3, x2 - x1) + '" height="14" rx="4" style="fill:' + fill + ';stroke:' + stroke + '"' + (prop && !r.critical ? ' stroke-dasharray="4 3"' : '') + '/></g>';
+      if (r.bs != null && r.be != null && (r.bs !== r.s || r.be !== r.e))
+        s += '<line x1="' + X(r.bs) + '" y1="' + (y + 11) + '" x2="' + X(r.be + 1) + '" y2="' + (y + 11) + '" style="stroke:var(--text-muted)" stroke-width="2"/>';
+      if (r.shift > 0) { const xs = X(r.honoured_s); s += '<path d="M' + xs + ',' + (y - 11) + ' l0,22" style="stroke:var(--danger)" stroke-width="2" stroke-dasharray="2 2"/>'; }
+      G.milestones.filter(m => m.re === r.id).forEach(m => {
+        const x = X(m.m + 1) - 1, c = m.overdue ? 'var(--danger)' : (m.status === 'achieved' ? 'var(--success)' : 'var(--text)');
+        s += '<path data-tip="' + esc(m.name + ' — ' + (m.label || fm(m.m)) + (m.overdue ? ' · ' + T.overdue : (m.status === 'achieved' ? ' · ' + T.achieved : ''))) + '" d="M' + (x - 6) + ',' + (y - 16) + ' L' + (x + 6) + ',' + (y - 16) + ' L' + x + ',' + (y - 6) + ' Z" style="fill:' + c + ';stroke:var(--surface-2)" stroke-width="1"/>';
+      });
+    });
+    const xt = X(DATA.today) + (X(DATA.today + 1) - X(DATA.today)) / 2;
+    s += '<line x1="' + xt + '" y1="' + (top - 16) + '" x2="' + xt + '" y2="' + H + '" style="stroke:var(--danger)" stroke-width="1.5" stroke-dasharray="4 3"/><text x="' + (xt + 4) + '" y="' + (H - 4) + '" style="fill:var(--danger);font-weight:600">' + esc(T.today) + '</text>';
+    box.innerHTML = s + '</svg>';
+    $('tr-gantt-note').textContent = G.unplanned ? G.unplanned + ' ' + T.unplanned : '';
+  }
+
+  // ── costs ──
+  const SER = [['build_committed', '--s1', T.committed], ['build_proposed', '--s2', T.proposed], ['running', '--s3', T.running]];
+  function drawCosts() {
+    const C = DATA.costs, box = $('tr-cost');
+    $('tr-cost-legend').innerHTML = SER.map(x => '<span><i style="width:12px;height:12px;border-radius:3px;background:var(' + x[1] + ')"></i>' + esc(x[2]) + '</span>').join('');
+    const notes = [];
+    if (C.other_currencies && C.other_currencies.length) notes.push(T.other_cur + ' ' + C.other_currencies.join(', '));
+    if (C.missing) notes.push(C.missing + ' ' + T.missing);
+    if (C.truncated) notes.push(T.truncated);
+    $('tr-cost-note').textContent = notes.join(' ');
+    if (!C.months.length) { box.innerHTML = '<p class="rd-muted" style="padding:1rem;">' + esc(T.no_cost) + '</p>'; $('tr-cum').innerHTML = ''; $('tr-cost-table').innerHTML = ''; return; }
+    const M = C.months, W0 = box.clientWidth || 900, L = 70, top = 14, Hc = 200;
+    const bw = Math.max(4, Math.min(28, (W0 - L - 20) / M.length - 2)), W = L + M.length * (bw + 2) + 20;
+    const tot = m => m.build_committed + m.build_proposed + m.running, max = Math.max(...M.map(tot)) || 1;
+    const Yv = v => top + Hc - (v / max) * Hc, X = i => L + i * (bw + 2);
+    let s = '<svg width="' + W + '" height="' + (top + Hc + 34) + '" role="img">';
+    [0, 0.5, 1].forEach(f => { const y = Yv(max * f); s += '<line x1="' + L + '" y1="' + y + '" x2="' + W + '" y2="' + y + '" style="stroke:var(--border)"/><text class="m" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + esc(num(max * f)) + '</text>'; });
+    M.forEach((m, i) => {
+      let y0 = top + Hc;
+      const segs = SER.filter(x => m[x[0]] > 0);
+      s += '<g data-tip="' + esc(m.label + '\n' + SER.map(x => x[2] + ': ' + num(m[x[0]], C.currency)).join('\n') + '\n' + T.total + ': ' + num(tot(m), C.currency)) + '">';
+      s += '<rect x="' + X(i) + '" y="' + top + '" width="' + bw + '" height="' + Hc + '" fill="transparent"/>';
+      segs.forEach((x, j) => {
+        const h = (m[x[0]] / max) * Hc, last = j === segs.length - 1, gap = last ? 0 : 1;
+        s += '<rect x="' + X(i) + '" y="' + (y0 - h + gap) + '" width="' + bw + '" height="' + Math.max(0.5, h - gap) + '" rx="' + (last ? 2 : 0) + '" style="fill:var(' + x[1] + ')"/>';
+        y0 -= h;
+      });
+      s += '</g>';
+      if (m.m % 12 === 0 || i === 0) s += '<text class="m" x="' + X(i) + '" y="' + (top + Hc + 16) + '">' + esc(i === 0 ? m.label : String(m.m / 12)) + '</text>';
+    });
+    const ti = M.findIndex(m => m.m === DATA.today);
+    if (ti >= 0) s += '<line x1="' + (X(ti) + bw / 2) + '" y1="' + top + '" x2="' + (X(ti) + bw / 2) + '" y2="' + (top + Hc) + '" style="stroke:var(--danger)" stroke-dasharray="4 3"/><text x="' + (X(ti) + bw / 2 + 4) + '" y="' + (top + 10) + '" style="fill:var(--danger);font-weight:600">' + esc(T.today) + '</text>';
+    box.innerHTML = s + '</svg>';
+    // cumulative: its own chart, one axis
+    const cmax = M[M.length - 1].cumulative || 1, Hk = 110, Yc = v => 10 + Hk - (v / cmax) * Hk;
+    let k = '<svg width="' + W + '" height="' + (Hk + 34) + '" role="img">';
+    [0, 1].forEach(f => { const y = Yc(cmax * f); k += '<line x1="' + L + '" y1="' + y + '" x2="' + W + '" y2="' + y + '" style="stroke:var(--border)"/><text class="m" x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + esc(num(cmax * f)) + '</text>'; });
+    k += '<path d="' + M.map((m, i) => (i ? 'L' : 'M') + (X(i) + bw / 2) + ',' + Yc(m.cumulative)).join(' ') + '" fill="none" style="stroke:var(--text)" stroke-width="2"/>';
+    M.forEach((m, i) => { k += '<rect data-tip="' + esc(m.label + '\n' + T.cumulative + ': ' + num(m.cumulative, C.currency)) + '" x="' + X(i) + '" y="10" width="' + (bw + 2) + '" height="' + Hk + '" fill="transparent"/>'; });
+    k += '<text x="' + (W - 20) + '" y="' + (Yc(cmax) - 2) + '" text-anchor="end" style="font-weight:600">' + esc(num(cmax, C.currency)) + '</text>';
+    $('tr-cum').innerHTML = k + '</svg>';
+    $('tr-cost-table').innerHTML = '<table class="table" style="width:100%;font-size:.8rem;"><thead><tr><th>' + esc(T.month) + '</th>' + SER.map(x => '<th class="tr-num">' + esc(x[2]) + '</th>').join('') + '<th class="tr-num">' + esc(T.cumulative) + '</th></tr></thead><tbody>' +
+      M.map(m => '<tr><td>' + m.label + '</td>' + SER.map(x => '<td class="tr-num">' + num(m[x[0]]) + '</td>').join('') + '<td class="tr-num">' + num(m.cumulative) + '</td></tr>').join('') + '</tbody></table>';
+  }
+
+  function all() { kpis(); drawPaths(); drawRisks(); drawGantt(); drawCosts(); }
+  all();
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(all, 150); });
+})();
+</script>
+{% endblock %}

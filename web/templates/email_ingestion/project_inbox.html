@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}Email Inbox — {{ project.name }} — STRADA{% endblock %}
+{% block extra_css %}<style>
+.lbadge{display:inline-block;padding:.1rem .4rem;border-radius:4px;font-size:0.75rem;font-weight:700;letter-spacing:.04em;font-family:'Consolas',monospace}
+.lb-stored{background:rgba(52,211,153,.12);color:var(--success)}
+.lb-partial{background:rgba(79,140,255,.12);color:var(--primary-light)}
+.lb-skipped{background:var(--surface-2);color:var(--text-faint);border:1px solid var(--border)}
+.lb-error{background:rgba(239,68,68,.12);color:var(--danger)}
+.ei-ltable{width:100%;border-collapse:collapse}
+.ei-ltable th{padding:.4rem .75rem;font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-faint);border-bottom:1px solid var(--border);text-align:left}
+.ei-ltable td{padding:.5rem .75rem;font-size:.78rem;border-bottom:1px solid var(--border);vertical-align:middle}
+.ei-ltable tbody tr:last-child td{border-bottom:none}
+.ei-ltable tbody tr:hover{background:var(--surface-2)}
+.ei-ldate{font-family:'Consolas',monospace;font-size:0.75rem;color:var(--text-faint);white-space:nowrap}
+.ei-lsubj{color:var(--text);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ei-lfrom{color:var(--text-muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi-bar{display:flex;gap:.6rem;margin-bottom:1.25rem;flex-wrap:wrap}
+.kpi-card{background:var(--surface-2);border-radius:var(--radius-sm);padding:.8rem .9rem;flex:1;min-width:100px}
+.kpi-label{font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em}
+.kpi-value{font-size:1.4rem;font-weight:700;color:var(--primary-light);line-height:1.2;font-feature-settings:'tnum' 1}
+</style>{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ _("Email Inbox") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<div class="page-header flex-between" style="flex-wrap:wrap;gap:.75rem;">
+    <div>
+        <h1>{{ _("✉ Email Inbox") }}</h1>
+        <p class="page-subtitle">{{ _("Emails and attachments ingested into this project's Document Store.") }}</p>
+    </div>
+    <div style="display:flex;gap:.5rem;align-items:center;">
+        {% if can_config %}
+        <a href="/projects/{{ project.id }}/settings/email-ingestion"
+           class="btn btn-ghost btn-small">{{ _("⚙ Settings") }}</a>
+        {% endif %}
+        {% if can_run and enabled %}
+        <button class="btn btn-secondary btn-small" id="run-btn" data-on-click='[["call","triggerRun",[],0]]'>{{ _("▶ Run now") }}</button>
+        {% endif %}
+        <a href="/projects/{{ project.id }}" class="btn btn-ghost btn-small">{{ _("← Project") }}</a>
+    </div>
+</div>
+
+{% if not enabled %}
+<div class="alert-banner alert-warning" style="margin-bottom:1rem;">
+    {{ _("⚠ Email Ingestion is not enabled for this project. Contact your STRADA administrator.") }}
+</div>
+{% elif not proj_cfg %}
+<div class="alert-banner alert-warning" style="margin-bottom:1rem;">
+    ⚠ Email Ingestion has not been configured for this project yet.
+    {% if can_config %}<a href="/projects/{{ project.id }}/settings/email-ingestion" style="color:inherit;font-weight:600;">{{ _("Configure now →") }}</a>{% endif %}
+</div>
+{% endif %}
+
+{% if msg == 'run_complete' %}<div class="toast-inline toast-success" style="margin-bottom:1rem;">{{ _("✓ Run completed.") }}</div>{% endif %}
+
+{# Inbox address #}
+{% if proj_cfg and proj_cfg.generated_address %}
+<div style="display:flex;align-items:center;gap:.75rem;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.5rem .85rem;margin-bottom:1.25rem;">
+    <span style="font-size:0.75rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text-faint);white-space:nowrap;">{{ _("Forward to") }}</span>
+    <span id="ei-addr" style="flex:1;font-family:'Consolas',monospace;font-size:.82rem;color:var(--primary-light);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ proj_cfg.generated_address }}</span>
+    <button type="button" class="btn btn-ghost btn-small"
+            data-on-click='[["copy","ei-addr",null,"Address copied"]]'>{{ _("⎘ Copy") }}</button>
+</div>
+{% endif %}
+
+{# KPI bar #}
+{% if log_entries %}
+{% set n_stored  = log_entries | selectattr('status','equalto','stored')  | list | length %}
+{% set n_partial = log_entries | selectattr('status','equalto','partial') | list | length %}
+{% set n_skipped = log_entries | selectattr('status','equalto','skipped') | list | length %}
+{% set n_error   = log_entries | selectattr('status','equalto','error')   | list | length %}
+{% set n_att     = log_entries | sum(attribute='attachment_count') %}
+<div class="kpi-bar">
+    <div class="kpi-card">
+        <div class="kpi-label">{{ _("Total emails") }}</div>
+        <div class="kpi-value tnum">{{ log_entries | length }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">{{ _("Stored") }}</div>
+        <div class="kpi-value tnum" style="color:var(--success);">{{ n_stored }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">{{ _("Attachments") }}</div>
+        <div class="kpi-value tnum">{{ n_att }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">{{ _("Skipped") }}</div>
+        <div class="kpi-value tnum" style="color:var(--text-muted);">{{ n_skipped }}</div>
+    </div>
+    {% if n_error %}
+    <div class="kpi-card">
+        <div class="kpi-label">{{ _("Errors") }}</div>
+        <div class="kpi-value tnum" style="color:var(--danger);">{{ n_error }}</div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{# Log table #}
+<div class="form-card" style="padding:0;overflow:hidden;">
+    <div style="display:flex;align-items:center;justify-content:space-between;
+                padding:.5rem 1rem;border-bottom:1px solid var(--border);
+                background:var(--surface-2);flex-wrap:wrap;gap:.4rem;">
+        <span style="font-size:0.75rem;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.08em;">
+            {{ _("Ingestion log") }}
+        </span>
+        <div style="display:flex;gap:.35rem;align-items:center;">
+            <select class="map-select" style="font-size:0.75rem;padding:.2rem .5rem;"
+                    data-on-change='[["call","filterLog",[{"$":"value"}],0]]'>
+                <option value="">{{ _("All statuses") }}</option>
+                <option value="stored">{{ _("Stored") }}</option>
+                <option value="partial">{{ _("Partial") }}</option>
+                <option value="skipped">{{ _("Skipped") }}</option>
+                <option value="error">{{ _("Error") }}</option>
+            </select>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","location.reload",[],0]]' title="{{ _('Refresh') }}">↺</button>
+        </div>
+    </div>
+
+    {% if log_entries %}
+    <div style="overflow-x:auto;">
+        <table class="ei-ltable">
+            <thead>
+                <tr>
+                    <th>{{ _("Date") }}</th>
+                    <th>{{ _("Subject") }}</th>
+                    <th>{{ _("From") }}</th>
+                    <th style="text-align:center;">{{ _("Att.") }}</th>
+                    <th>{{ _("Status") }}</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="log-body">
+            {% for entry in log_entries %}
+            <tr data-status="{{ entry.status }}">
+                <td class="ei-ldate">
+                    {{ entry.received_at.strftime('%d %b %y') }}<br>
+                    <span style="opacity:.7;">{{ entry.received_at.strftime('%H:%M') }}</span>
+                </td>
+                <td class="ei-lsubj" title="{{ entry.subject or '' }}">
+                    {{ (entry.subject or '(no subject)') | truncate(58) }}
+                </td>
+                <td class="ei-lfrom" title="{{ entry.sender or '' }}">
+                    {{ (entry.sender or '') | truncate(32) }}
+                </td>
+                <td style="text-align:center;color:var(--text-faint);font-size:.78rem;">
+                    {% if entry.attachment_count %}📎 {{ entry.attachment_count }}
+                    {% else %}<span style="opacity:.4;">—</span>{% endif %}
+                </td>
+                <td>
+                    {% if entry.status == 'stored' %}<span class="lbadge lb-stored">{{ _("stored") }}</span>
+                    {% elif entry.status == 'partial' %}<span class="lbadge lb-partial">{{ _("partial") }}</span>
+                    {% elif entry.status == 'skipped' %}<span class="lbadge lb-skipped">{{ _("skipped") }}</span>
+                    {% else %}<span class="lbadge lb-error">{{ _("error") }}</span>{% endif %}
+                    {% if entry.status_detail %}
+                    <span class="cell-muted" title="{{ entry.status_detail }}" style="margin-left:.3rem;cursor:help;">ⓘ</span>
+                    {% endif %}
+                </td>
+                <td style="text-align:right;">
+                    {% if entry.document_ids_list %}
+                    <a href="/projects/{{ project.id }}/documents"
+                       class="btn btn-ghost btn-small"
+                       title="{{ entry.document_ids_list | length }} document(s) in store">
+                        📚 {{ entry.document_ids_list | length }}
+                    </a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div style="padding:.45rem 1rem;border-top:1px solid var(--border);font-size:0.75rem;color:var(--text-faint);">
+        {{ ngettext('Showing the most recent entry.', 'Showing %(num)s most recent entries.', log_entries | length) }}
+        {% if proj_cfg and proj_cfg.last_poll_at %}
+        {{ _('Last poll: %(date)s UTC.', date=proj_cfg.last_poll_at.strftime('%d %b %Y %H:%M')) }}
+        {% endif %}
+    </div>
+
+    {% else %}
+    <div class="empty-state" style="padding:2.5rem 1rem;">
+        <div style="font-size:1.8rem;margin-bottom:.5rem;">📭</div>
+        <div class="fw-600" style="margin-bottom:.3rem;">{{ _("No emails ingested yet") }}</div>
+        <p class="text-sm text-muted">
+            Forward emails to the inbox address above, or
+            {% if can_run and enabled %}click <strong>{{ _("Run now") }}</strong> to poll immediately.
+            {% else %}ask an authorised user to trigger a run.{% endif %}
+        </p>
+    </div>
+    {% endif %}
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Run failed": _("Run failed")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+function filterLog(status) {
+    document.querySelectorAll('#log-body tr').forEach(row => {
+        row.style.display = (!status || row.dataset.status === status) ? '' : 'none';
+    });
+}
+
+async function triggerRun() {
+    const btn = document.getElementById('run-btn');
+    if (!btn) return;
+    const orig = btn.textContent;
+    btn.textContent = '…'; btn.disabled = true;
+    try {
+        const r = await apiFetch('/api/v1/projects/{{ project.id }}/email-ingestion/run',
+                              { method: 'POST', headers: {'Content-Type':'application/json'} });
+        const d = await r.json();
+        if (!r.ok) { showToast(d.detail || _t('Run failed'), 'error'); return; }
+        const s = d.data || {};
+        showToast(
+            'Run complete — ' + (s.emails_fetched||0) + ' fetched, ' +
+            (s.emails_stored||0) + ' stored, ' + (s.emails_skipped||0) + ' skipped',
+            'success', 6000
+        );
+        setTimeout(() => location.reload(), 1500);
+    } catch(e) {
+        showToast('Run failed: ' + e.message, 'error');
+    } finally {
+        btn.textContent = orig; btn.disabled = false;
+    }
+}
+</script>
+{% endblock %}

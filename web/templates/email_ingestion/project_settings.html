@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+{% block title %}Email Ingestion Settings — {{ project.name }} — STRADA{% endblock %}
+{% block extra_css %}<style>
+.ei-switch{position:relative;display:inline-block;width:36px;height:20px;flex-shrink:0}
+.ei-switch input{opacity:0;width:0;height:0}
+.ei-slider{position:absolute;inset:0;background:var(--surface-3);border:1px solid var(--border);border-radius:99px;cursor:pointer;transition:background .18s,border-color .18s}
+.ei-slider::before{content:'';position:absolute;width:14px;height:14px;top:2px;left:2px;border-radius:50%;background:var(--text-faint);transition:transform .18s,background .18s}
+.ei-switch input:checked+.ei-slider{background:rgba(79,140,255,.18);border-color:var(--primary-light)}
+.ei-switch input:checked+.ei-slider::before{transform:translateX(16px);background:var(--primary-light)}
+.ei-toggle-row{display:flex;align-items:center;justify-content:space-between;padding:.55rem 0;border-bottom:1px solid var(--border);gap:1rem}
+.ei-toggle-row:last-child{border-bottom:none}
+.ei-toggle-info{flex:1;min-width:0}
+.ei-toggle-info strong{display:block;font-size:.82rem;font-weight:600;color:var(--text)}
+.ei-toggle-info span{font-size:0.75rem;color:var(--text-muted)}
+.ei-tags{display:flex;flex-wrap:wrap;gap:.3rem;padding:.3rem .5rem;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);min-height:34px;cursor:text}
+.ei-tags:focus-within{border-color:var(--border-focus)}
+.ei-chip{display:inline-flex;align-items:center;gap:.2rem;background:var(--surface-3);border:1px solid var(--border);border-radius:4px;padding:.1rem .4rem;font-size:0.75rem;color:var(--text-muted);font-family:'Consolas',monospace}
+.ei-chip button{background:none;border:none;color:var(--text-faint);cursor:pointer;padding:0;font-size:.85rem;line-height:1}
+.ei-chip button:hover{color:var(--danger)}
+.ei-tinput{background:transparent;border:none;outline:none;font-size:0.75rem;font-family:'Consolas',monospace;color:var(--text);min-width:90px;padding:.1rem 0}
+.ei-tinput::placeholder{color:var(--text-faint)}
+.ei-hint{font-size:0.75rem;color:var(--text-faint);margin-top:.25rem;line-height:1.45}
+.ei-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem}
+@media(max-width:860px){.ei-grid{grid-template-columns:1fr}}
+.perm-row{display:grid;grid-template-columns:1fr 80px 90px 80px 70px;gap:.5rem;align-items:center;padding:.5rem .75rem;border-bottom:1px solid var(--border);font-size:.78rem}
+.perm-row:last-child{border-bottom:none}
+.perm-row:hover{background:var(--surface-2)}
+.perm-head{font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-faint)}
+.status-pill{display:inline-flex;align-items:center;gap:.3rem;padding:.15rem .55rem;border-radius:99px;font-size:0.75rem;font-weight:700}
+.status-pill.enabled{background:rgba(52,211,153,.12);color:var(--success);border:1px solid rgba(52,211,153,.28)}
+.status-pill.disabled{background:var(--surface-2);color:var(--text-faint);border:1px solid var(--border)}
+</style>{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ _("Email Ingestion Settings") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<div class="page-header flex-between" style="flex-wrap:wrap;gap:.75rem;">
+    <div>
+        <h1>{{ _("✉ Email Ingestion Settings") }}</h1>
+        <p class="page-subtitle">{{ _("Routing rules, storage preferences and user permissions for this project.") }}</p>
+    </div>
+    <div style="display:flex;gap:.5rem;align-items:center;">
+        {% if enabled %}
+        <span class="status-pill enabled">{{ _("● Enabled by admin") }}</span>
+        {% else %}
+        <span class="status-pill disabled">{{ _("● Not enabled") }}</span>
+        {% endif %}
+        {# The log of received e-mails, whatever the routing mode (it was only offered with a dedicated address) #}
+        {% if can_view_log %}<a href="/projects/{{ project.id }}/email-ingestion" class="btn btn-secondary btn-small">{{ _("View the received e-mails →") }}</a>{% endif %}
+        <a href="/projects/{{ project.id }}" class="btn btn-ghost btn-small">{{ _("← Project") }}</a>
+    </div>
+</div>
+
+{% if not enabled %}
+<div class="alert-banner alert-warning" style="margin-bottom:1rem;">
+    {{ _("⚠ Email Ingestion has not been enabled for this project by the system administrator.
+    Contact your STRADA admin to activate it.") }}
+</div>
+{% endif %}
+
+{% if msg == 'saved' %}<div class="toast-inline toast-success" style="margin-bottom:1rem;">{{ _("✓ Settings saved.") }}</div>
+{% elif msg == 'perms_saved' %}<div class="toast-inline toast-success" style="margin-bottom:1rem;">{{ _("✓ Permissions updated.") }}</div>
+{% endif %}
+
+{# Show inbox address if configured #}
+{% if proj_cfg and proj_cfg.generated_address %}
+<div style="display:flex;align-items:center;gap:.75rem;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.55rem .85rem;margin-bottom:1.5rem;">
+    <span style="font-size:0.75rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text-faint);white-space:nowrap;">{{ _("Inbox") }}</span>
+    <span id="ei-addr" style="flex:1;font-family:'Consolas',monospace;font-size:.82rem;color:var(--primary-light);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ proj_cfg.generated_address }}</span>
+    <button type="button" class="btn btn-ghost btn-small" data-on-click='[["copy","ei-addr",null,"Copied"]]'>{{ _("⎘ Copy") }}</button>
+</div>
+{% endif %}
+
+{# System config info (read-only for project admin) #}
+<div class="form-card form-card-compact" style="margin-bottom:1rem;font-size:.78rem;">
+    <span style="color:var(--text-muted);">{{ _("System connector:") }}</span>
+    <strong style="margin-left:.4rem;color:var(--text);">{{ sys_cfg.connector_type | upper }}</strong>
+    <span style="margin:0 .75rem;color:var(--border);">|</span>
+    <span style="color:var(--text-muted);">{{ _("Schedule:") }}</span>
+    <strong style="margin-left:.4rem;color:var(--text);">{{ _("every %(poll_schedule_minutes)s min", poll_schedule_minutes=sys_cfg.poll_schedule_minutes) }}</strong>
+    <span style="margin:0 .75rem;color:var(--border);">|</span>
+    <span style="color:var(--text-muted);">{{ _("Max attachment:") }}</span>
+    <strong style="margin-left:.4rem;color:var(--text);">{{ sys_cfg.max_attachment_mb }} MB</strong>
+    <span style="margin-left:.75rem;font-size:0.75rem;color:var(--text-faint);">{{ _("(set by admin — read-only)") }}</span>
+</div>
+
+<form method="POST" action="/projects/{{ project.id }}/settings/email-ingestion">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+<div class="ei-grid">
+
+{# ── Routing & Filters ── #}
+<div class="form-card" style="padding:0;overflow:hidden;">
+    <div style="padding:.55rem 1rem;background:var(--surface-2);border-bottom:1px solid var(--border);">
+        <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);">{{ _("🔀 Routing &amp; Filters") }}</span>
+    </div>
+    <div style="padding:1rem;">
+        {% set rm = proj_cfg.routing_mode if proj_cfg else 'all' %}
+        <div class="form-group" style="margin-bottom:.75rem;">
+            <label class="map-label">{{ _("Routing mode") }}</label>
+            <select name="routing_mode" class="map-select">
+                <option value="all"              {{ 'selected' if rm=='all' }}>{{ _("Accept all incoming emails") }}</option>
+                <option value="subject_prefix"   {{ 'selected' if rm=='subject_prefix' }}>{{ _("Match subject prefix") }}</option>
+                <option value="sender_whitelist" {{ 'selected' if rm=='sender_whitelist' }}>{{ _("Sender whitelist only") }}</option>
+                <option value="combined"         {{ 'selected' if rm=='combined' }}>{{ _("Prefix + sender whitelist") }}</option>
+            </select>
+        </div>
+        <div class="form-group" style="margin-bottom:.75rem;">
+            <label class="map-label">{{ _("Subject prefix") }}</label>
+            <input type="text" name="subject_prefix" class="map-select"
+                   placeholder="{{ _('[STRADA]') }}" value="{{ proj_cfg.subject_prefix or '' if proj_cfg else '' }}">
+        </div>
+        <div class="form-group" style="margin-bottom:.75rem;">
+            <label class="map-label">{{ _("Allowed senders") }}</label>
+            <div class="ei-tags" id="allowed-tags" data-on-click='[["el_q",".ei-tinput","focus"]]'>
+                {% if proj_cfg and proj_cfg.allowed_senders_list %}{% for s in proj_cfg.allowed_senders_list %}
+                <span class="ei-chip">{{ s }}<button type="button" data-on-click='[["call","removeChip",[{"$":"el"},"allowed_senders_input"],0]]' aria-label="{{ _('Remove') }}">×</button></span>
+                {% endfor %}{% endif %}
+                <input class="ei-tinput" type="text" placeholder="{{ _('+ email…') }}" data-on-keydown='[["call","addChip",[{"$":"event"},"allowed-tags","allowed_senders_input"],0]]'>
+            </div>
+            <input type="hidden" name="allowed_senders" id="allowed_senders_input"
+                   value="{{ proj_cfg.allowed_senders_list|join(',') if proj_cfg and proj_cfg.allowed_senders_list else '' }}">
+        </div>
+        <div class="form-group" style="margin-bottom:.75rem;">
+            <label class="map-label">{{ _("Blocked senders") }}</label>
+            <div class="ei-tags" id="blocked-tags" data-on-click='[["el_q",".ei-tinput","focus"]]'>
+                {% if proj_cfg and proj_cfg.blocked_senders_list %}{% for s in proj_cfg.blocked_senders_list %}
+                <span class="ei-chip">{{ s }}<button type="button" data-on-click='[["call","removeChip",[{"$":"el"},"blocked_senders_input"],0]]' aria-label="{{ _('Remove') }}">×</button></span>
+                {% endfor %}{% endif %}
+                <input class="ei-tinput" type="text" placeholder="{{ _('+ email…') }}" data-on-keydown='[["call","addChip",[{"$":"event"},"blocked-tags","blocked_senders_input"],0]]'>
+            </div>
+            <input type="hidden" name="blocked_senders" id="blocked_senders_input"
+                   value="{{ proj_cfg.blocked_senders_list|join(',') if proj_cfg and proj_cfg.blocked_senders_list else '' }}">
+        </div>
+        <div class="form-group">
+            <label class="map-label">{{ _("Allowed types") }} <span style="color:var(--text-faint);font-weight:400;">{{ _("(override — empty = use system defaults)") }}</span></label>
+            <div class="ei-tags" id="ft-tags" data-on-click='[["el_q",".ei-tinput","focus"]]'>
+                {% if proj_cfg and proj_cfg.allowed_filetypes_list %}{% for ft in proj_cfg.allowed_filetypes_list %}
+                <span class="ei-chip">.{{ ft }}<button type="button" data-on-click='[["call","removeChip",[{"$":"el"},"allowed_filetypes_input"],0]]' aria-label="{{ _('Remove') }}">×</button></span>
+                {% endfor %}{% endif %}
+                <input class="ei-tinput" type="text" placeholder="{{ _('+ ext') }}" data-on-keydown='[["call","addChip",[{"$":"event"},"ft-tags","allowed_filetypes_input",true],0]]'>
+            </div>
+            <input type="hidden" name="allowed_filetypes" id="allowed_filetypes_input"
+                   value="{{ proj_cfg.allowed_filetypes_list|join(',') if proj_cfg and proj_cfg.allowed_filetypes_list else '' }}">
+            <span class="ei-hint">{{ _("System defaults: %(allowed_filetypes_list)s", allowed_filetypes_list=sys_cfg.allowed_filetypes_list | join(', ')) }}</span>
+        </div>
+    </div>
+</div>
+
+{# ── Storage & Processing ── #}
+<div class="form-card" style="padding:0;overflow:hidden;">
+    <div style="padding:.55rem 1rem;background:var(--surface-2);border-bottom:1px solid var(--border);">
+        <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint);">{{ _("💾 Storage &amp; Processing") }}</span>
+    </div>
+    <div style="padding:.5rem 1rem;">
+        {% macro toggle(name, label, hint, checked) %}
+        <div class="ei-toggle-row">
+            <div class="ei-toggle-info"><strong>{{ label }}</strong><span>{{ hint }}</span></div>
+            <label class="ei-switch"><input type="checkbox" name="{{ name }}" value="1" {{ 'checked' if checked }}><span class="ei-slider"></span></label>
+        </div>
+        {% endmacro %}
+        {{ toggle('store_attachments', 'Store attachments', 'Ingest allowed file types into the Document Store.', not proj_cfg or proj_cfg.store_attachments) }}
+        {{ toggle('store_email_body', 'Store email as document', 'Save full email body as a source document. Captures signals absent from attachments.', proj_cfg and proj_cfg.store_email_body) }}
+        {{ toggle('store_thread', 'Include thread context', 'Capture the full reply chain.', proj_cfg and proj_cfg.store_thread) }}
+        {{ toggle('extract_metadata', 'Extract metadata', 'Parse sender role, escalation level, CC recipients.', not proj_cfg or proj_cfg.extract_metadata) }}
+        {{ toggle('ai_analysis', 'AI analysis on ingestion', 'Classification, summarisation and keyword extraction.', proj_cfg and proj_cfg.ai_analysis) }}
+        {{ toggle('notify_ingest', 'In-app notifications', 'Show toast when a new email or attachment is ingested.', not proj_cfg or proj_cfg.notify_ingest) }}
+        <div class="form-group" style="padding:.75rem 0 .25rem;">
+            <label class="map-label">{{ _("Digest notification") }}</label>
+            {% set dg = proj_cfg.digest if proj_cfg else 'none' %}
+            <select name="digest" class="map-select" style="width:100%;">
+                <option value="none"   {{ 'selected' if dg=='none'   }}>{{ _("None") }}</option>
+                <option value="daily"  {{ 'selected' if dg=='daily'  }}>{{ _("Daily summary") }}</option>
+                <option value="weekly" {{ 'selected' if dg=='weekly' }}>{{ _("Weekly summary") }}</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+</div>{# /ei-grid #}
+
+<div style="display:flex;justify-content:flex-end;padding:.75rem 0;border-top:1px solid var(--border);margin-bottom:1.5rem;">
+    <span class="text-sm text-muted" style="flex:1;">
+        {% if proj_cfg and proj_cfg.last_saved %}{{ _('Last saved %(date)s UTC', date=proj_cfg.last_saved.strftime('%d %b %Y %H:%M')) }}{% endif %}
+    </span>
+    <button type="submit" class="btn btn-primary">{{ _("Save settings") }}</button>
+</div>
+</form>
+
+{# ── User permissions ─────────────────────────────────────────────────────── #}
+<h2 class="section-title">{{ _("User Permissions") }}</h2>
+<div class="form-card" style="padding:0;overflow:hidden;">
+    <div class="perm-row perm-head" style="background:var(--surface-2);">
+        <span>{{ _("Member") }}</span>
+        <span style="text-align:center;">{{ _("View log") }}</span>
+        <span style="text-align:center;">{{ _("Run now") }}</span>
+        <span style="text-align:center;">{{ _("Configure") }}</span>
+        <span></span>
+    </div>
+    {% for member, user in members %}
+    {% set perm = perms.get(user.id) %}
+    <form method="POST" action="/projects/{{ project.id }}/settings/email-ingestion/permissions/{{ user.id }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <div class="perm-row">
+        <div>
+            <span style="font-weight:600;font-size:.82rem;">{{ user.display_name }}</span>
+            <span class="cell-muted" style="margin-left:.3rem;">{{ member.role }}</span>
+        </div>
+        <div style="text-align:center;"><label class="ei-switch"><input type="checkbox" name="can_view_log" value="1" {{ 'checked' if perm and perm.can_view_log }}><span class="ei-slider"></span></label></div>
+        <div style="text-align:center;"><label class="ei-switch"><input type="checkbox" name="can_trigger_run" value="1" {{ 'checked' if perm and perm.can_trigger_run }}><span class="ei-slider"></span></label></div>
+        <div style="text-align:center;"><label class="ei-switch"><input type="checkbox" name="can_configure" value="1" {{ 'checked' if perm and perm.can_configure }}><span class="ei-slider"></span></label></div>
+        <div style="text-align:right;display:flex;gap:.3rem;justify-content:flex-end;">
+            <button type="submit" class="btn btn-ghost btn-small">{{ _("Save") }}</button>
+            {% if perm %}
+            <button type="button" class="btn btn-ghost btn-small"
+                    data-on-click='[["when_confirm",{{ ("Revoke all ingestion permissions for " ~ (user.display_name|string) ~ "?")|tojson }},[["call","eiRevokePermissions",[{{ ("/projects/" ~ project.id ~ "/settings/email-ingestion/permissions/" ~ user.id ~ "/delete")|tojson }}],0]]]]'>×</button>
+            {% endif %}
+        </div>
+    </div>
+    </form>
+    {% else %}
+    <div class="empty-state" style="padding:1.5rem;">{{ _("No project members found. Add members via Project Settings first.") }}</div>
+    {% endfor %}
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+function eiRevokePermissions(url) { apiFetch(url, {method: "POST"}).then(function () { location.reload(); }); }
+function addChip(event, containerId, hiddenId, isExt) {
+    if (event.key !== 'Enter' && event.key !== ',') return;
+    event.preventDefault();
+    let val = event.target.value.trim().replace(/,$/, '').replace(/^\./, '');
+    if (!val) return;
+    const container = document.getElementById(containerId);
+    const chip = document.createElement('span');
+    chip.className = 'ei-chip';
+    chip.innerHTML = (isExt ? '.' + val : val) + '<button type="button" data-on-click="'+dataOn([["call","removeChip",[{"$":"el"},String(((((hiddenId)))))],0]])+'" aria-label="Remove">×</button>';
+    container.insertBefore(chip, event.target);
+    event.target.value = '';
+    syncHidden(containerId, hiddenId, !!isExt);
+}
+function removeChip(btn, hiddenId) {
+    const chip = btn.closest('.ei-chip');
+    const containerId = chip.parentElement.id;
+    const isExt = hiddenId === 'allowed_filetypes_input';
+    chip.remove();
+    syncHidden(containerId, hiddenId, isExt);
+}
+function syncHidden(containerId, hiddenId, isExt) {
+    const chips = [...document.querySelectorAll('#' + containerId + ' .ei-chip')].map(c =>
+        c.textContent.trim().replace('×','').trim().replace(/^\./,''));
+    document.getElementById(hiddenId).value = chips.join(',');
+}
+</script>
+{% endblock %}

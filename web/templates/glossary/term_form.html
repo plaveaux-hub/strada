@@ -1,0 +1,392 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == 'create' %}New Term{% else %}Edit: {{ term.term }}{% endif %} — Business Glossary{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/glossary/">{{ _("Business Glossary") }}</a> / 
+    {% if mode == 'create' %}<strong>{{ _("New Term") }}</strong>{% else %}<a href="/glossary/term/{{ term.id }}">{{ term.term }}</a> / <strong>{{ _("Edit") }}</strong>{% endif %}
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="form-page">
+    <h1>{% if mode == 'create' %}New Glossary Term{% else %}Edit Term{% endif %}</h1>
+    
+    <form method="POST" action="{% if mode == 'create' %}/glossary/new{% else %}/glossary/term/{{ term.id }}/edit{% endif %}" class="term-form" id="term-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        
+        <div class="form-section">
+            <h2>{{ _("Term Information") }}</h2>
+            
+            <div class="form-row">
+                <div class="form-group form-group-grow">
+                    <label for="term">{{ _("Term *") }}</label>
+                    <input type="text" id="term" name="term" value="{{ term.term if term else '' }}" required placeholder="{{ _('e.g., Data Governance') }}">
+                </div>
+                <div class="form-group">
+                    <label for="term_type">{{ _("Type") }}</label>
+                    <select id="term_type" name="term_type">
+                        <option value="vocabulary" {% if not term or term.term_type == 'vocabulary' %}selected{% endif %}>{{ _("Vocabulary") }}</option>
+                        <option value="acronym" {% if term and term.term_type == 'acronym' %}selected{% endif %}>{{ _("Acronym") }}</option>
+                        <option value="concept" {% if term and term.term_type == 'concept' %}selected{% endif %}>{{ _("Concept") }}</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="abbreviation">{{ _("Abbreviation") }}</label>
+                    <input type="text" id="abbreviation" name="abbreviation" value="{{ term.abbreviation if term and term.abbreviation else '' }}" placeholder="{{ _('e.g., DG') }}">
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="domain">{{ _("Domain") }}</label>
+                    <input type="text" id="domain" name="domain" value="{{ term.domain if term else '' }}" list="domain-list" placeholder="{{ _('e.g., DOM, DAMA, ERA') }}">
+                    <datalist id="domain-list">
+                        {% for d in domains %}
+                        <option value="{{ d }}">
+                        {% endfor %}
+                    </datalist>
+                </div>
+                <div class="form-group">
+                    <label for="owner_id">{{ _("Owner") }}</label>
+                    <select id="owner_id" name="owner_id">
+                        <option value="">{{ _("— No owner —") }}</option>
+                        {% for u in users %}
+                        <option value="{{ u.id }}" {% if term and term.owner_id == u.id %}selected{% endif %}>{{ u.display_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group form-group-grow">
+                    <label for="tags">{{ _("Tags (comma separated)") }}</label>
+                    <input type="text" id="tags" name="tags" value="{{ tags_str if tags_str else '' }}" placeholder="{{ _('e.g., governance, policy, compliance') }}">
+                </div>
+            </div>
+        </div>
+        
+        <div class="form-section">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;padding-bottom:0.5rem;border-bottom:1px solid var(--border);">
+                <h2 style="margin:0;padding:0;border:none;">{{ _("Definition (%(lang)s)", lang=lang|upper if lang else 'EN') }}</h2>
+                <button type="button" class="ai-btn" data-on-click='[["call","openWikipediaLookup",[],0]]' title="{{ _('Wikipedia lookup (AI)') }}" aria-label="{{ _('Wikipedia lookup') }}">
+                <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+                {{ _("Wikipedia") }}
+            </button>
+            </div>
+            <input type="hidden" name="language" value="{{ lang if lang else 'en' }}">
+            
+            <div class="form-group">
+                <label>{{ _("Definition *") }}</label>
+                <div class="rich-editor-wrap">
+                    <div id="editor-definition"></div>
+                </div>
+                <input type="hidden" name="definition" id="input-definition">
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group form-group-grow">
+                    <label>{{ _("Example") }}</label>
+                    <div class="rich-editor-wrap compact">
+                        <div id="editor-example"></div>
+                    </div>
+                    <input type="hidden" name="example" id="input-example">
+                </div>
+                <div class="form-group">
+                    <label for="source">{{ _("Source / Reference") }}</label>
+                    <input type="text" id="source" name="source" value="{{ definition.source if definition and definition.source else '' }}" placeholder="{{ _('e.g., ISO 8000, DAMA DMBOK') }}">
+                </div>
+            </div>
+        </div>
+        
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{% if mode == 'create' %}Create Term{% else %}Save Changes{% endif %}</button>
+            <a href="{% if mode == 'create' %}/glossary/{% else %}/glossary/term/{{ term.id }}{% endif %}" class="btn btn-secondary">{{ _("Cancel") }}</a>
+        </div>
+    </form>
+</div>
+
+<style>
+.form-page { max-width:800px; }
+.form-page h1 { margin-bottom:1.5rem; }
+.form-section { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1.5rem; margin-bottom:1.5rem; }
+.form-section h2 { font-size:1rem; margin-bottom:1rem; padding-bottom:0.5rem; border-bottom:1px solid var(--border); }
+.form-row { display:flex; gap:1rem; flex-wrap:wrap; align-items:flex-end; }
+.form-group { margin-bottom:1rem; }
+.form-group-grow { flex:1; min-width:200px; }
+.form-group label { display:block; font-size:0.82rem; font-weight:500; margin-bottom:0.3rem; color:var(--text-muted); }
+.form-group input, .form-group select { width:100%; }
+.form-actions { display:flex; gap:0.5rem; }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Please enter a Definition": _("Please enter a Definition")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// Quill toolbar configuration
+const toolbarOptions = [
+    ['bold', 'italic', 'underline'],
+    [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+    ['blockquote', 'code-block'],
+    ['link'],
+    ['clean']
+];
+
+// Initialize editors
+const editorDefinition = new Quill('#editor-definition', {
+    theme: 'snow',
+    modules: { toolbar: toolbarOptions },
+    placeholder: 'The definition of this term…'
+});
+
+const editorExample = new Quill('#editor-example', {
+    theme: 'snow',
+    modules: { toolbar: [['bold', 'italic'], ['link'], ['clean']] },
+    placeholder: 'Usage example...'
+});
+
+// Load initial content
+const _defInitHtml = {{ (definition.definition if definition and definition.definition else '') | tojson }};
+const _exInitHtml   = {{ (definition.example   if definition and definition.example   else '') | tojson }};
+if (_defInitHtml) editorDefinition.root.innerHTML = _defInitHtml;
+if (_exInitHtml)  editorExample.root.innerHTML    = _exInitHtml;
+
+// Sync editors to hidden inputs on submit
+document.getElementById('term-form').addEventListener('submit', function(e) {
+    const defHtml = editorDefinition.root.innerHTML;
+    const exampleHtml = editorExample.root.innerHTML;
+    
+    // Check if definition has content (not just empty tags)
+    const defText = editorDefinition.getText().trim();
+    if (!defText) {
+        e.preventDefault();
+        alert(_t('Please enter a Definition'));
+        editorDefinition.focus();
+        return false;
+    }
+    
+    document.getElementById('input-definition').value = defHtml === '<p><br></p>' ? '' : defHtml;
+    document.getElementById('input-example').value = exampleHtml === '<p><br></p>' ? '' : exampleHtml;
+});
+</script>
+
+<!-- Modal: Wikipedia Lookup (form mode — fills editors instead of POSTing) -->
+<div id="wikipedia-modal" class="modal hidden">
+    <div class="modal-content" style="max-width:700px;">
+        <div class="modal-header">
+            <h3>{{ _("🔍 Wikipedia Lookup") }}</h3>
+            <button data-on-click='[["call","closeWikiModal",[],0]]' class="modal-close" aria-label="{{ _('Close') }}">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="wiki-controls">
+                <div class="form-row" style="align-items:flex-end;">
+                    <div class="form-group form-group-grow">
+                        <label>{{ _("Search term") }}</label>
+                        <input type="text" id="wiki-search-term" class="form-control" value="">
+                    </div>
+                    <div class="form-group">
+                        <label>{{ _("Language") }}</label>
+                        <select id="wiki-lang" class="form-control">
+                            {% for l in languages %}
+                            <option value="{{ l }}" {% if (lang and lang == l) or (not lang and l == 'en') %}selected{% endif %}>{{ l|upper }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group" style="flex-shrink:0;">
+                        <label style="visibility:hidden;display:block;font-size:0.82rem;">_</label>
+                        <button type="button" data-on-click='[["call","doWikipediaSearch",[],0]]' class="btn btn-primary" id="wiki-search-btn">{{ _("Search") }}</button>
+                    </div>
+                </div>
+            </div>
+            <div id="wiki-loading" class="wiki-status hidden">
+                <span class="spinner"></span> {{ _("Searching Wikipedia…") }}
+            </div>
+            <div id="wiki-error" class="wiki-status wiki-error hidden"></div>
+            <div id="wiki-empty" class="wiki-status hidden">
+                {{ _("No definitions found on Wikipedia for this term in this language.") }}
+            </div>
+            <div id="wiki-results" class="wiki-results hidden"></div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" data-on-click='[["call","closeWikiModal",[],0]]' class="btn btn-secondary">{{ _("Cancel") }}</button>
+            <button type="button" data-on-click='[["call","importWikiToEditor",[],0]]' class="btn btn-primary" id="wiki-import-btn" disabled>{{ _("Import Selected") }}</button>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Wikipedia Lookup Modal */
+.modal { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:500; }
+.modal.hidden { display:none; }
+.modal-content { background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-lg); width:90%; max-width:700px; max-height:90vh; overflow-y:auto; }
+.modal-header { display:flex; justify-content:space-between; align-items:center; padding:1rem 1.25rem; border-bottom:1px solid var(--border); }
+.modal-header h3 { margin:0; font-size:1.1rem; }
+.modal-close { background:none; border:none; font-size:1.5rem; color:var(--text-muted); cursor:pointer; }
+.modal-close:hover { color:var(--text); }
+.modal-body { padding:1.25rem; }
+.modal-footer { padding:1rem 1.25rem; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:0.5rem; }
+
+.wiki-controls { margin-bottom:1rem; }
+.wiki-status { text-align:center; padding:1.5rem; color:var(--text-muted); font-size:0.9rem; }
+.wiki-status.hidden { display:none; }
+.wiki-error { color:var(--danger); }
+.wiki-results.hidden { display:none; }
+
+.wiki-result-item { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1rem; margin-bottom:0.75rem; cursor:pointer; transition:border-color 0.15s, box-shadow 0.15s; }
+.wiki-result-item:hover { border-color:var(--primary-light); }
+.wiki-result-item.selected { border-color:var(--primary); box-shadow:0 0 0 2px rgba(99,102,241,0.25); }
+.wiki-result-header { display:flex; align-items:flex-start; gap:0.75rem; margin-bottom:0.5rem; }
+.wiki-result-check { margin-top:0.15rem; width:18px; height:18px; accent-color:var(--primary); flex-shrink:0; }
+.wiki-result-title { font-weight:600; font-size:0.95rem; }
+.wiki-result-desc { font-size:0.78rem; color:var(--text-muted); margin-top:0.15rem; }
+.wiki-result-extract { font-size:0.85rem; line-height:1.55; color:var(--text); max-height:120px; overflow-y:auto; margin-top:0.5rem; padding:0.6rem; background:var(--surface-2); border-radius:var(--radius-sm); }
+.wiki-result-footer { display:flex; justify-content:space-between; align-items:center; margin-top:0.5rem; font-size:0.75rem; color:var(--text-faint); }
+.wiki-result-footer a { color:var(--primary-light); text-decoration:none; }
+.wiki-result-footer a:hover { text-decoration:underline; }
+
+.spinner { display:inline-block; width:16px; height:16px; border:2px solid var(--border); border-top-color:var(--primary); border-radius:50%; animation:spin 0.6s linear infinite; vertical-align:middle; margin-right:0.4rem; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+.btn-sm { font-size:0.82rem; padding:0.35rem 0.75rem; }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"View on Wikipedia \u2197": _("View on Wikipedia \u2197")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// ── Wikipedia Lookup for form mode ──
+let wikiSelectedIndex = null;
+let wikiResults = [];
+
+function openWikipediaLookup() {
+    document.getElementById('wikipedia-modal').classList.remove('hidden');
+    // Use the term name from the form input
+    const termInput = document.getElementById('term');
+    const searchTerm = termInput ? termInput.value.trim() : '';
+    document.getElementById('wiki-search-term').value = searchTerm;
+    wikiSelectedIndex = null;
+    wikiResults = [];
+    document.getElementById('wiki-results').classList.add('hidden');
+    document.getElementById('wiki-error').classList.add('hidden');
+    document.getElementById('wiki-empty').classList.add('hidden');
+    document.getElementById('wiki-import-btn').disabled = true;
+    if (searchTerm) {
+        doWikipediaSearch();
+    }
+}
+
+function closeWikiModal() {
+    document.getElementById('wikipedia-modal').classList.add('hidden');
+}
+
+// Close modal on backdrop click
+document.getElementById('wikipedia-modal')?.addEventListener('click', function(e) {
+    if (e.target === this) closeWikiModal();
+});
+
+function doWikipediaSearch() {
+    const searchTerm = document.getElementById('wiki-search-term').value.trim();
+    const lang = document.getElementById('wiki-lang').value;
+    if (!searchTerm) return;
+
+    const loading = document.getElementById('wiki-loading');
+    const errorDiv = document.getElementById('wiki-error');
+    const emptyDiv = document.getElementById('wiki-empty');
+    const resultsDiv = document.getElementById('wiki-results');
+    const searchBtn = document.getElementById('wiki-search-btn');
+
+    loading.classList.remove('hidden');
+    errorDiv.classList.add('hidden');
+    emptyDiv.classList.add('hidden');
+    resultsDiv.classList.add('hidden');
+    searchBtn.disabled = true;
+    wikiSelectedIndex = null;
+    wikiResults = [];
+    document.getElementById('wiki-import-btn').disabled = true;
+
+    // Use the term-independent endpoint
+    apiFetch(`/api/v1/glossary/wikipedia-search?term=${encodeURIComponent(searchTerm)}&lang=${encodeURIComponent(lang)}&limit=5`)
+        .then(r => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.json();
+        })
+        .then(data => {
+            loading.classList.add('hidden');
+            searchBtn.disabled = false;
+            wikiResults = data.data || [];
+
+            if (wikiResults.length === 0) {
+                emptyDiv.classList.remove('hidden');
+                return;
+            }
+
+            resultsDiv.innerHTML = wikiResults.map((def, idx) => `
+                <div class="wiki-result-item" data-idx="${idx}" data-on-click="${dataOn([["call","selectWikiResult",[((idx))],0]])}">
+                    <div class="wiki-result-header">
+                        <input type="checkbox" class="wiki-result-check" id="wiki-check-${idx}"
+                               data-on-change="${dataOn([["call","selectWikiResult",[((idx))],0]])}">
+                        <div>
+                            <div class="wiki-result-title">${escapeHtml(def.title)}</div>
+                            ${def.description ? `<div class="wiki-result-desc">${escapeHtml(def.description)}</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="wiki-result-extract">${escapeHtml(def.extract)}</div>
+                    <div class="wiki-result-footer">
+                        <span>${escapeHtml(def.source)}</span>
+                        <a href="${escapeHtml(def.url)}" target="_blank" rel="noopener">${_t('View on Wikipedia ↗')}</a>
+                    </div>
+                </div>
+            `).join('');
+            resultsDiv.classList.remove('hidden');
+        })
+        .catch(err => {
+            loading.classList.add('hidden');
+            searchBtn.disabled = false;
+            errorDiv.textContent = 'Error searching Wikipedia: ' + err.message;
+            errorDiv.classList.remove('hidden');
+        });
+}
+
+function selectWikiResult(idx) {
+    document.querySelectorAll('.wiki-result-item').forEach(el => {
+        el.classList.remove('selected');
+        const cb = el.querySelector('.wiki-result-check');
+        if (cb) cb.checked = false;
+    });
+
+    if (wikiSelectedIndex === idx) {
+        wikiSelectedIndex = null;
+        document.getElementById('wiki-import-btn').disabled = true;
+        return;
+    }
+
+    wikiSelectedIndex = idx;
+    const item = document.querySelector(`.wiki-result-item[data-idx="${idx}"]`);
+    if (item) {
+        item.classList.add('selected');
+        const cb = item.querySelector('.wiki-result-check');
+        if (cb) cb.checked = true;
+    }
+    document.getElementById('wiki-import-btn').disabled = false;
+}
+
+function importWikiToEditor() {
+    if (wikiSelectedIndex === null || !wikiResults[wikiSelectedIndex]) return;
+
+    const def = wikiResults[wikiSelectedIndex];
+
+    // Fill the Quill editor with the Wikipedia content
+    editorDefinition.setText(def.extract);
+
+    // Set the source field
+    const sourceInput = document.getElementById('source');
+    if (sourceInput) {
+        sourceInput.value = def.source + ' — ' + def.url;
+    }
+
+    closeWikiModal();
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+</script>
+{% endblock %}

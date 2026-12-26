@@ -1,0 +1,859 @@
+{% extends "base.html" %}
+{% block title %}{{ node.name }} — {{ level_label }} — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/nodes/{{ level }}">{{ level_label }}</a> /
+    <strong>{{ node.name }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+/* ── Detail page layout ── */
+.nd-header { display:flex; align-items:flex-start; gap:1rem; margin-bottom:1.5rem; }
+.nd-badge  { display:inline-flex; align-items:center; gap:0.3rem; padding:0.2rem 0.6rem;
+             border-radius:6px; font-size:0.78rem; font-weight:600; }
+.nd-badge-BT { background:rgba(99,102,241,0.15); color:#818cf8; }
+.nd-badge-CC { background:rgba(234,179,8,0.15);  color:#facc15; }
+.nd-badge-BP { background:rgba(34,197,94,0.15);  color:#4ade80; }
+.nd-badge-RE { background:rgba(168,85,247,0.15); color:#c084fc; }
+.nd-title  { font-size:1.4rem; font-weight:600; color:var(--text); margin:0; line-height:1.3; }
+.nd-meta   { font-size:0.8rem; color:var(--text-muted); margin-top:0.3rem; }
+
+/* ── Tabs ── */
+.nd-tabs  { display:flex; gap:0; border-bottom:1px solid var(--border); margin-bottom:1.5rem; }
+.nd-tab   { padding:0.55rem 1.2rem; font-size:0.88rem; color:var(--text-muted);
+            border:none; background:none; cursor:pointer; border-bottom:2px solid transparent;
+            margin-bottom:-1px; transition:color .15s; }
+.nd-tab:hover  { color:var(--text); }
+.nd-tab.active { color:var(--primary-light); border-bottom-color:var(--primary-light); font-weight:500; }
+
+/* ── Form ── */
+.nd-form-grid  { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; }
+.nd-field      { display:flex; flex-direction:column; gap:0.35rem; }
+.nd-field.full { grid-column:1/-1; }
+.nd-label      { font-size:0.78rem; font-weight:500; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; }
+.nd-input      { background:var(--surface-2); border:1px solid var(--border); border-radius:6px;
+                 padding:0.5rem 0.75rem; color:var(--text); font-size:0.9rem; }
+.nd-input:focus { outline:none; border-color:var(--primary-light); }
+.nd-textarea   { resize:vertical; min-height:120px; font-family:inherit; line-height:1.55; }
+.nd-actions    { display:flex; gap:0.75rem; align-items:center; margin-top:1.5rem; padding-top:1rem;
+                 border-top:1px solid var(--border); }
+.nd-status-sel { background:var(--surface-2); border:1px solid var(--border); border-radius:6px;
+                 padding:0.5rem 0.75rem; color:var(--text); font-size:0.9rem; }
+
+/* ── History timeline ── */
+.nd-timeline   { display:flex; flex-direction:column; gap:0; }
+.nd-version    { display:grid; grid-template-columns:60px 1fr auto; gap:0 1.25rem;
+                 padding:1rem 0; border-bottom:1px solid var(--border); align-items:start; }
+.nd-version:last-child { border-bottom:none; }
+.nd-ver-num    { font-size:0.95rem; font-weight:700; color:var(--primary-light); text-align:right;
+                 padding-top:0.1rem; }
+.nd-ver-body   { min-width:0; }
+.nd-ver-name   { font-weight:500; color:var(--text); margin-bottom:0.2rem; }
+.nd-ver-desc   { font-size:0.8rem; color:var(--text-muted); margin-bottom:0.35rem;
+                 white-space:pre-wrap; max-height:80px; overflow:hidden; }
+.nd-ver-meta   { font-size:0.75rem; color:var(--text-faint); display:flex; gap:0.75rem; flex-wrap:wrap; }
+.nd-ver-type   { display:inline-block; padding:0.1rem 0.45rem; border-radius:4px; font-size:0.75rem; font-weight:600; }
+.type-created  { background:rgba(34,197,94,.15);  color:#4ade80; }
+.type-updated  { background:rgba(110,168,254,.12); color:var(--primary-light); }
+.type-rollback { background:rgba(250,204,21,.15);  color:#facc15; }
+.type-imported { background:rgba(168,85,247,.12);  color:#c084fc; }
+.type-enriched { background:rgba(249,115,22,.12);  color:#fb923c; }
+.nd-rollback-btn { font-size:0.75rem; padding:0.25rem 0.6rem; }
+
+/* ── Diff preview in history ── */
+.nd-diff-toggle { font-size:0.75rem; color:var(--primary-light); cursor:pointer; margin-left:0.5rem; }
+.nd-diff-block  { background:var(--surface-2); border-radius:6px; padding:0.6rem 0.8rem;
+                  font-size:0.78rem; margin-top:0.5rem; white-space:pre-wrap;
+                  border-left:3px solid var(--border); color:var(--text-muted); display:none; }
+</style>
+
+<!-- Header -->
+<div class="nd-header">
+    <div>
+        <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.4rem;">
+            <span class="nd-badge nd-badge-{{ level_short }}">{{ level_short }}</span>
+            <span class="badge badge-{{ node.status or 'draft' }}">{{ node.status or 'draft' }}</span>
+            {% if history %}
+            <span style="font-size:0.75rem; color:var(--text-muted);">v{{ history[0].version }}</span>
+            {% endif %}
+        </div>
+        <h1 class="nd-title">{{ node.name }}{% if node.is_dummy %} <span title="{{ _('Stands for elements not modelled yet') }}" style="font-size:0.75rem;vertical-align:middle;border:1px dashed #b45309;color:#b45309;border-radius:4px;padding:0 .35rem;">{{ _("dummy") }}</span>{% endif %}</h1>
+        <div class="nd-meta">
+            {{ level_label }} · {{ _('Project: %(name)s', name=project.name) }}
+            {% if parent_name %} · {{ _('Parent:') }} <em>{{ parent_name }}</em>{% endif %}
+            {% if history %}
+             · Last modified by <strong>{{ history[0].changed_by }}</strong>
+               on {{ history[0].changed_at.strftime('%Y-%m-%d %H:%M') if history[0].changed_at else '—' }}
+            {% endif %}
+        </div>
+    </div>
+    <div style="margin-left:auto; display:flex; gap:0.5rem;">
+        <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["node",{{ (node.id)|string|tojson }},{{ ((level_label|string) ~ ": " ~ (node.name|string|truncate(60,True,"…")))|tojson }}],0]]'
+                title="{{ _('Annotate') }}" style="font-size:.78rem;">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+            {{ _("Annotate") }}
+            <span class="ann-trigger-count" data-count="0"></span>
+        </button>
+        <a href="/projects/{{ project.id }}/nodes/{{ level }}" class="btn btn-secondary btn-small">{{ _("← Back to list") }}</a>
+    </div>
+</div>
+
+<!-- Tabs -->
+<div class="nd-tabs">
+    <button class="nd-tab {% if active_tab == 'detail' %}active{% endif %}"
+            data-on-click='[["call","ndTab",["detail",{"$":"el"}],0]]'>{{ _("Detail") }}</button>
+    {% if ps_links is defined %}
+    <button class="nd-tab {% if active_tab == 'links' %}active{% endif %}"
+            data-on-click='[["call","ndTab",["links",{"$":"el"}],0]]'>{{ _("Links") }}
+        {% set _rv = (ps_links.up + ps_links.down) | selectattr('stale') | list %}
+        {% if _rv %}<span style="margin-left:.4rem;background:rgba(217,119,6,.18);color:#D97706;border-radius:10px;padding:0 .4rem;font-size:0.75rem;" title="{{ _('Scores to review') }}">{{ _rv | length }}</span>{% endif %}
+    </button>
+    {% endif %}
+    <button class="nd-tab {% if active_tab == 'history' %}active{% endif %}"
+            data-on-click='[["call","ndTab",["history",{"$":"el"}],0]]'>
+        History
+        {% if history %}<span style="margin-left:.4rem;background:var(--surface-2);border-radius:10px;
+        padding:0 .4rem;font-size:0.75rem;color:var(--text-muted);">{{ history|length }}</span>{% endif %}
+    </button>
+</div>
+
+<!-- ═══ DETAIL TAB ═══ -->
+<div id="nd-detail" class="nd-panel {% if active_tab != 'detail' %}hidden{% endif %}">
+    {% if is_writer is not defined or is_writer %}
+
+    <form method="POST" action="/projects/{{ project.id }}/nodes/{{ level }}/{{ node.id }}/update">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="nd-form-grid">
+            <!-- Name -->
+            <div class="nd-field">
+                <label class="nd-label" for="nd-name">{{ _("Name") }}</label>
+                <input class="nd-input" type="text" id="nd-name" name="name"
+                       value="{{ node.name }}" required maxlength="500">
+            </div>
+
+            <!-- Status -->
+            <div class="nd-field">
+                <label class="nd-label" for="nd-status">{{ _("Status") }}</label>
+                <select class="nd-status-sel nd-input" id="nd-status" name="status">
+                    <option value="draft"     {% if (node.status or 'draft') == 'draft'     %}selected{% endif %}>{{ _("Draft") }}</option>
+                    <option value="validated" {% if node.status == 'validated' %}selected{% endif %}>{{ _("Validated") }}</option>
+                    <option value="archived"  {% if node.status == 'archived'  %}selected{% endif %}>{{ _("Archived") }}</option>
+                </select>
+            </div>
+
+            <!-- Parent -->
+            <div class="nd-field">
+                <label class="nd-label" for="nd-parent">{{ _("Parent node") }}</label>
+                <select class="nd-status-sel nd-input" id="nd-parent" name="parent_id">
+                    <option value="">{{ _("— None (root level) —") }}</option>
+                    {% for s in siblings %}
+                    <option value="{{ s.id }}" {% if node.parent_id == s.id %}selected{% endif %}>
+                        {{ s.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Change reason -->
+            <div class="nd-field">
+                <label class="nd-label" for="nd-reason">{{ _("Change reason") }} <span style="font-weight:400;opacity:.6;">{{ _("(optional)") }}</span></label>
+                <input class="nd-input" type="text" id="nd-reason" name="change_reason"
+                       placeholder="{{ _('Brief note explaining this change…') }}" maxlength="500">
+            </div>
+
+            <!-- Version tag -->
+            <div class="nd-field">
+                <label class="nd-label" for="nd-vtag">{{ _("Version tag") }} <span style="font-weight:400;opacity:.6;">{{ _("(optional)") }}</span></label>
+                <input class="nd-input" type="text" id="nd-vtag" name="version_tag"
+                       value="{{ node.version_tag or '' }}"
+                       placeholder="{{ _('v1.0 · Q1-2026 Baseline') }}" maxlength="30">
+            </div>
+
+            {% if node.level in ('business_target', 'critical_capability', 'business_process') %}
+            <input type="hidden" name="assessment_form" value="1">
+            <!-- Carried by: the person who carries this element in the organisation -->
+            {% set _cb = carried_by_candidates if carried_by_candidates is defined else {'stakeholders': [], 'users': []} %}
+            <div class="nd-field">
+                <label class="nd-label" for="nd-carried-by" title="{{ _('The person who carries this element in the organisation') }}">{{ _("Carried by") }}</label>
+                <select class="nd-input" id="nd-carried-by" name="carried_by">
+                    <option value="">{{ _("Not set") }}</option>
+                    {% if _cb.stakeholders %}<optgroup label="{{ _('Stakeholders') }}">
+                    {% for p in _cb.stakeholders %}<option value="stakeholder:{{ p.id }}" {% if carried_by_value == 'stakeholder:' ~ p.id %}selected{% endif %}>{{ p.name }}{% if p.job_title %} — {{ p.job_title }}{% endif %}</option>{% endfor %}
+                    </optgroup>{% endif %}
+                    {% if _cb.users %}<optgroup label="{{ _('Project members') }}">
+                    {% for p in _cb.users %}<option value="user:{{ p.id }}" {% if carried_by_value == 'user:' ~ p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+                    </optgroup>{% endif %}
+                </select>
+            </div>
+            <!-- Assessment: where we stand today, the level wanted for the future, and why -->
+            {% set _nl = [('leading', _('Leading')), ('on_par', _('On Par')), ('basic', _('Basic'))] %}
+            <div class="nd-field full" style="display:grid; grid-template-columns:1fr 1fr; gap:1.5rem;">
+            <div>
+                <label class="nd-label" for="nd-cur-level" title="{{ _('Where the organisation stands today, as assessed by the analyst') }}">{{ _("Current level") }}</label>
+                <select class="nd-input" id="nd-cur-level" name="current_level">
+                    <option value="">{{ _("Not assessed") }}</option>
+                    {% for k, lbl in _nl %}<option value="{{ k }}" {% if node.current_level == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                </select>
+                <textarea class="nd-input nd-textarea" name="current_note" rows="3" style="margin-top:.4rem;"
+                          placeholder="{{ _('Why this assessment?') }}">{{ node.current_note or '' }}</textarea>
+            </div>
+            <div>
+                <label class="nd-label" for="nd-tgt-level" title="{{ _('The level wanted by management for the future') }}">{{ _("Target level") }}</label>
+                <select class="nd-input" id="nd-tgt-level" name="target_level">
+                    <option value="">{{ _("Not set") }}</option>
+                    {% for k, lbl in _nl %}<option value="{{ k }}" {% if node.target_level == k %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                </select>
+                <textarea class="nd-input nd-textarea" name="target_note" rows="3" style="margin-top:.4rem;"
+                          placeholder="{{ _('Why this target?') }}">{{ node.target_note or '' }}</textarea>
+            </div>
+            </div>
+            {% endif %}
+
+            <!-- Description (full width) -->
+            <div class="nd-field full">
+                <label class="nd-label" for="nd-desc">{{ _("Description") }}</label>
+                <textarea class="nd-input nd-textarea" id="nd-desc" name="description"
+                          rows="8">{{ node.description or '' }}</textarea>
+            </div>
+        </div>
+
+        <div class="nd-actions">
+            <button type="submit" class="btn btn-primary">{{ _("💾 Save changes") }}</button>
+            <a href="/projects/{{ project.id }}/nodes/{{ level }}" class="btn btn-secondary">{{ _("Cancel") }}</a>
+            <span style="flex:1;"></span>
+            {% if is_writer is not defined or is_writer %}
+
+            <form method="POST" action="/projects/{{ project.id }}/nodes/{{ level }}/{{ node.id }}/delete"
+                  style="display:inline;" data-on-submit='[["confirm","Delete this node permanently? All history will also be removed."]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-danger btn-small">{{ _("🗑 Delete") }}</button>
+            </form>
+{% endif %}
+        </div>
+    </form>
+
+{% if level in ('re', 'realization') %}
+{# ── RE Stakeholder Actors ─────────────────────────────────────────────── #}
+<div id="re-actors" style="margin-top:1.5rem; border-top:1px solid var(--border); padding-top:1.25rem;">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:.5rem;">
+        <div style="font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--text-muted);">
+            {{ _("RE Stakeholder Actors") }}
+        </div>
+        {% if node.level == 'realization' and role in ('admin', 'analyst') %}
+        <button type="button" class="btn btn-secondary btn-small" id="re-actors-detect">{{ _("Detect from documents") }}</button>
+        {% endif %}
+    </div>
+    <div style="font-size:.78rem; color:var(--text-muted); margin-bottom:.75rem;">
+        {{ _("Pick people from the stakeholder list or the project members, or add a new person. Several people can hold a role; the star marks the primary holder.") }}
+    </div>
+    <div id="re-actors-body"></div>
+    <div id="re-actors-msg" style="font-size:.78rem; margin-top:.5rem; min-height:1em;"></div>
+</div>
+{% if node.level == 'realization' %}
+<style>
+.rea-role { border:1px solid var(--border); border-radius:8px; padding:.6rem .75rem; margin-bottom:.6rem; }
+.rea-role h4 { font-size:.8rem; margin:0 0 .4rem; }
+.rea-chip { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--border); border-radius:999px;
+            padding:.15rem .6rem; font-size:.78rem; margin:0 .35rem .35rem 0; }
+.rea-chip.proposed { border-style:dashed; }
+.rea-chip button { background:none; border:none; cursor:pointer; color:var(--text-muted); font-size:.85rem; padding:0 .1rem; }
+.rea-chip .sub { color:var(--text-muted); font-size:0.75rem; }
+.rea-add { display:flex; gap:.4rem; flex-wrap:wrap; align-items:center; margin-top:.3rem; }
+.rea-add input { font-size:.78rem; padding:.3rem .5rem; }
+</style>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  const API = {{ ("/api/v1/projects/" ~ project.id ~ "/realizations/" ~ node.id) | tojson }};
+  const ROLES = [
+    ['project_manager', {{ _("Project Manager") | tojson }}],
+    ['architect', {{ _("Architect") | tojson }}],
+    ['business_owner', {{ _("Business Owner") | tojson }}],
+    ['sponsor', {{ _("Sponsor") | tojson }}],
+  ];
+  const T = {
+    add: {{ _("Add") | tojson }}, namePh: {{ _("Name or search…") | tojson }}, emailPh: {{ _("Email (optional)") | tojson }},
+    newPerson: {{ _("New person") | tojson }}, none: {{ _("Nobody assigned yet.") | tojson }},
+    primary: {{ _("Primary holder") | tojson }}, makePrimary: {{ _("Make primary") | tojson }},
+    remove: {{ _("Remove") | tojson }}, proposed: {{ _("AI proposal") | tojson }}, accept: {{ _("Accept") | tojson }},
+    reject: {{ _("Reject") | tojson }}, user: {{ _("STRADA user") | tojson }}, detecting: {{ _("Reading the documents…") | tojson }},
+    detected: {{ _("proposal(s) created") | tojson }}, nothing: {{ _("No named person found in the evidence.") | tojson }},
+  };
+  let actors = [], cand = {stakeholders: [], users: []}, proposals = [];
+  const body = document.getElementById('re-actors-body'), msg = document.getElementById('re-actors-msg');
+  function say(t, ok) { msg.textContent = t || ''; msg.style.color = ok ? '#34d399' : '#f87171'; }
+  function el(tag, attrs, kids) {
+    const e = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(function (kv) { if (kv[0] === 'text') e.textContent = kv[1]; else if (kv[0] === 'on') Object.entries(kv[1]).forEach(function (h) { e.addEventListener(h[0], h[1]); }); else e.setAttribute(kv[0], kv[1]); });
+    (kids || []).forEach(function (k) { e.appendChild(k); });
+    return e;
+  }
+  async function call(method, path, payload) {
+    const r = await apiFetch(API + path, {method: method, headers: {'Content-Type': 'application/json'}, body: payload === undefined ? undefined : JSON.stringify(payload)});
+    let d = {}; try { d = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error((d.error && d.error.message) || d.detail || ('HTTP ' + r.status));
+    return d.data;
+  }
+  function label(s) { return s.name + (s.job_title ? ' — ' + s.job_title : '') + (s.department ? ' (' + s.department + ')' : ''); }
+  function options() {
+    const m = {};
+    cand.stakeholders.forEach(function (s) { m[label(s)] = {stakeholder_id: s.id}; });
+    cand.users.forEach(function (u) { m[u.name + ' [' + T.user + ']'] = {user_id: u.id}; });
+    return m;
+  }
+  function render() {
+    body.replaceChildren();
+    const opts = options();
+    ROLES.forEach(function (rl) {
+      const box = el('div', {'class': 'rea-role'}, [el('h4', {text: rl[1]})]);
+      const mine = actors.filter(function (a) { return a.role === rl[0]; });
+      mine.forEach(function (a) {
+        const sub = [a.job_title, a.department].filter(Boolean).join(', ');
+        const chip = el('span', {'class': 'rea-chip'}, [
+          el('span', {text: (a.is_primary ? '★ ' : '') + a.name}),
+          sub ? el('span', {'class': 'sub', text: sub}) : el('span'),
+          a.is_primary ? el('span') : el('button', {type: 'button', title: T.makePrimary, text: '☆', on: {click: function () { act('POST', '/actors/' + a.id + '/primary'); }}}),
+          el('button', {type: 'button', title: T.remove, text: '×', on: {click: function () { act('DELETE', '/actors/' + a.id); }}}),
+        ]);
+        box.appendChild(chip);
+      });
+      proposals.filter(function (p) { return p.payload.role === rl[0]; }).forEach(function (p) {
+        const chip = el('span', {'class': 'rea-chip proposed', title: (p.quote || '') + ' — ' + p.confidence}, [
+          el('span', {text: T.proposed + ': ' + p.payload.full_name + (p.payload.job_title ? ' — ' + p.payload.job_title : '')}),
+          el('button', {type: 'button', title: T.accept, text: '✓', on: {click: function () { decide(p.id, 'accept'); }}}),
+          el('button', {type: 'button', title: T.reject, text: '✗', on: {click: function () { decide(p.id, 'reject'); }}}),
+        ]);
+        box.appendChild(chip);
+      });
+      if (!mine.length && !proposals.some(function (p) { return p.payload.role === rl[0]; })) box.appendChild(el('div', {'class': 'sub', style: 'font-size:.75rem;color:var(--text-muted);', text: T.none}));
+      const listId = 'rea-dl-' + rl[0];
+      const dl = el('datalist', {id: listId}); Object.keys(opts).forEach(function (k) { dl.appendChild(el('option', {value: k})); });
+      const inp = el('input', {type: 'text', list: listId, placeholder: T.namePh, size: '34'});
+      const email = el('input', {type: 'email', placeholder: T.emailPh, size: '24', style: 'display:none'});
+      inp.addEventListener('input', function () { email.style.display = (inp.value.trim() && !opts[inp.value]) ? '' : 'none'; });
+      const btn = el('button', {type: 'button', 'class': 'btn btn-secondary btn-small', text: T.add, on: {click: function () {
+        const v = inp.value.trim(); if (!v) return;
+        const payload = {role: rl[0]};
+        if (opts[v]) Object.assign(payload, opts[v]); else payload.new_person = {full_name: v, email: email.value.trim() || null};
+        act('POST', '/actors', payload);
+      }}});
+      box.appendChild(el('div', {'class': 'rea-add'}, [inp, email, btn, dl]));
+      body.appendChild(box);
+    });
+  }
+  async function act(method, path, payload) {
+    try { await call(method, path, payload); say('', true); await load(); } catch (e) { say(e.message, false); }
+  }
+  async function decide(id, what) {
+    try {
+      const r = await apiFetch('/api/v1/projects/{{ project.id }}/ai-proposals/' + id + '/' + what, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+      if (!r.ok) { const d = await r.json().catch(function () { return {}; }); throw new Error((d.error && d.error.message) || ('HTTP ' + r.status)); }
+      say('', true); await load();
+    } catch (e) { say(e.message, false); }
+  }
+  async function load() {
+    try {
+      const d = await call('GET', '/actors'); actors = d.actors; cand = d.candidates;
+      const r = await apiFetch(API + '/ai/proposals?status=pending'); const pj = r.ok ? await r.json() : {data: []};
+      proposals = (pj.data || []).filter(function (p) { return p.kind === 'actors'; });
+      render();
+    } catch (e) { say(e.message, false); }
+  }
+  const detect = document.getElementById('re-actors-detect');
+  if (detect) detect.addEventListener('click', async function () {
+    say(T.detecting, true); detect.disabled = true;
+    try { const out = await call('POST', '/ai/propose', {kinds: ['actors']}); say(out.created.length ? (out.created.length + ' ' + T.detected) : T.nothing, true); await load(); }
+    catch (e) { say(e.message, false); } finally { detect.disabled = false; }
+  });
+  load();
+})();
+</script>
+{% endif %}
+{% endif %}{# /level in ('re', 'realization') #}
+{% endif %}{# /is_writer #}
+
+{% if node.level == 'realization' and re_ruptures %}
+{# ── V75-3: the DCs this realization relies on — ruptures that expose it, recoveries that restore or enable it #}
+<div id="re-ruptures" style="margin-top:1.5rem;border-top:1px solid var(--border);padding-top:1.25rem;">
+  <div style="font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin-bottom:.5rem;">{{ _("Exposed by / recovered or enabled by") }}</div>
+  <ul style="list-style:none;margin:0;padding:0;font-size:.8rem;">
+  {% for t in re_ruptures %}
+    <li style="padding:.25rem 0;">{% if t.kind == 'rupture_exposure' %}{{ '✔ ' ~ _("Recovered") if t.status == 'resolved' else '⚠ ' ~ _("Exposed") }}{% else %}✔ {{ _("Enabled") }}{% endif %}
+      — {{ t.reason or '' }}{% if t.occurred_on %} <span style="color:var(--text-muted);">({{ t.occurred_on }})</span>{% endif %}
+      <a href="/projects/{{ project.id }}/dc-dashboard/{{ t.dc_anchor_id }}">{{ t.dc_anchor_id }}</a></li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if node.level == 'realization' %}
+{# ── Realization plan and effects ─────────────────────────────────────────── #}
+<div id="re-plan-panel" style="margin-top:1.5rem;border-top:1px solid var(--border);padding-top:1.25rem;">
+  <div style="font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin-bottom:.75rem;">
+    {{ _("Plan") }} <span id="rp-lifecycle" class="cr-pill"></span>
+    <span id="rp-slip" style="font-weight:400;text-transform:none;letter-spacing:0;margin-left:.5rem;"></span>
+  </div>
+  <div id="rp-msg" style="font-size:.8rem;color:#ef4444;margin-bottom:.5rem;"></div>
+  <div class="nd-form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;">
+    <label>{{ _("Grain") }}
+      <select id="rp-grain" {% if not is_writer %}disabled{% endif %}>
+        <option value="">–</option><option value="month">{{ _("Month") }}</option><option value="quarter">{{ _("Quarter") }}</option>
+        <option value="year">{{ _("Year") }}</option><option value="strategic">{{ _("Strategic period") }}</option>
+      </select></label>
+    <label>{{ _("Start") }} <input id="rp-start" placeholder="{{ _("e.g.") }} 2026-Q1" {% if not is_writer %}disabled{% endif %}></label>
+    <label>{{ _("End") }} <input id="rp-end" placeholder="{{ _("e.g.") }} 2026-Q4" {% if not is_writer %}disabled{% endif %}></label>
+    <label>{{ _("Currency") }} <input id="rp-cur" maxlength="3" placeholder="{{ _("e.g.") }} EUR" {% if not is_writer %}disabled{% endif %}></label>
+    <label>{{ _("Build budget") }} <input id="rp-build" type="number" min="0" step="any" {% if not is_writer %}disabled{% endif %}></label>
+    <label>{{ _("Running cost (total)") }} <input id="rp-run" type="number" min="0" step="any" {% if not is_writer %}disabled{% endif %}></label>
+    <label>{{ _("over (years)") }}
+      <select id="rp-years" {% if not is_writer %}disabled{% endif %}><option value="">–</option><option value="3">3</option><option value="5">5</option></select></label>
+    <label>{{ _("Estimate source") }}
+      <select id="rp-src" {% if not is_writer %}disabled{% endif %}><option value="">–</option><option value="charter">{{ _("Project charter") }}</option>
+        <option value="pmo">PMO</option><option value="analyst">{{ _("Analyst") }}</option></select></label>
+    <label>{{ _("Slippage tolerance (days)") }} <input id="rp-tol" type="number" min="0" {% if not is_writer %}disabled{% endif %}></label>
+  </div>
+  {% if is_writer %}
+  <div style="margin-top:.75rem;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;">
+    <button type="button" class="btn btn-primary btn-small" data-on-click='[["call","rpSave",[],0]]'>{{ _("Save plan") }}</button>
+    <span id="rp-transitions"></span>
+  </div>
+  {% endif %}
+  <div id="rp-baseline" style="font-size:.75rem;color:var(--text-muted);margin-top:.5rem;"></div>
+
+  <div style="font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin:1.25rem 0 .5rem;">
+    {{ _("Major milestones") }}
+    <span style="font-weight:400;text-transform:none;letter-spacing:0;">— {{ _("shown on the trajectory and the critical path; the dates are frozen as a baseline at approval") }}</span></div>
+  <table style="width:100%;border-collapse:collapse;font-size:.8rem;">
+    <thead><tr style="text-align:left;color:var(--text-muted);font-size:0.75rem;">
+      <th>{{ _("Milestone") }}</th><th>{{ _("Kind") }}</th><th>{{ _("Date") }}</th><th>{{ _("Baseline") }}</th><th>{{ _("Status") }}</th><th></th></tr></thead>
+    <tbody id="re-ms-body"></tbody>
+  </table>
+  {% if is_writer %}
+  <div class="nd-form-grid" style="grid-template-columns:2fr 1fr 1fr auto;gap:.5rem;margin-top:.6rem;align-items:end;">
+    <label>{{ _("Name") }} <input id="ms-name" maxlength="200" placeholder="{{ _('e.g.') }} {{ _('Go-live of the first wave') }}"></label>
+    <label>{{ _("Kind") }} <select id="ms-kind"><option value="start">{{ _("Start") }}</option><option value="gate">{{ _("Decision gate") }}</option>
+      <option value="delivery">{{ _("Delivery") }}</option><option value="go_live">{{ _("Go-live") }}</option><option value="other" selected>{{ _("Other") }}</option></select></label>
+    <label>{{ _("Date") }} <input id="ms-date" maxlength="10" placeholder="2026-Q4"></label>
+    <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","msAdd",[],0]]'>{{ _("Add milestone") }}</button>
+  </div>
+  {% endif %}
+
+  <div style="font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin:1.25rem 0 .5rem;">
+    {{ _("Effects on capabilities") }}</div>
+  <table style="width:100%;border-collapse:collapse;font-size:.8rem;" id="re-effects-table">
+    <thead><tr style="text-align:left;color:var(--text-muted);font-size:0.75rem;">
+      <th>{{ _("Capability") }}</th><th>PPSD</th><th>{{ _("To level") }}</th><th>{{ _("When") }}</th><th>{{ _("Rev.") }}</th><th></th></tr></thead>
+    <tbody id="re-effects-body"></tbody>
+  </table>
+  {% if is_writer %}
+  <div class="nd-form-grid" style="grid-template-columns:2fr 1fr 1fr 1fr auto;gap:.5rem;margin-top:.6rem;align-items:end;">
+    <label>{{ _("Capability (L1, L2 or L3)") }} <input id="ef-dom" list="ef-dom-list" placeholder="{{ _('id or name') }}"></label>
+    <label>PPSD <select id="ef-dim"><option value="people">{{ _("People") }}</option><option value="process">{{ _("Process") }}</option>
+      <option value="system">{{ _("System") }}</option><option value="data">{{ _("Data") }}</option></select></label>
+    <label title="{{ _('Level this realization brings the capability to') }}">{{ _("To level") }} <select id="ef-lvl"><option value="basic">{{ _("Basic") }}</option><option value="on_par">{{ _("On Par") }}</option>
+      <option value="leading">{{ _("Leading") }}</option><option value="absent">{{ _("Absent") }}</option></select></label>
+    <label>{{ _("When") }} <input id="ef-when" placeholder="2026-Q4"></label>
+    <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","efSave",[],0]]'>{{ _("Add / refine") }}</button>
+  </div>
+  <datalist id="ef-dom-list"></datalist>
+  {% endif %}
+  <div id="rp-followup" style="display:none;margin-top:1.25rem;">
+    <div style="font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin-bottom:.5rem;">
+      {{ _("After delivery") }}</div>
+    <div id="vf-list"></div>
+    <div id="rc-box" style="margin-top:.8rem;font-size:.8rem;"></div>
+    {% if is_writer %}
+    <div style="display:flex;gap:.5rem;align-items:end;margin-top:.4rem;flex-wrap:wrap;">
+      <label>{{ _("Year") }} <input id="rc-year" type="number" style="width:90px;"></label>
+      <label>{{ _("Actual running cost") }} <input id="rc-amount" type="number" min="0" step="any" style="width:140px;"></label>
+      <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","rcSave",[],0]]'>{{ _("Record actual") }}</button>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if is_writer %}
+  <div style="font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin:1.25rem 0 .5rem;">
+    {{ _("AI proposals") }}
+    <span style="font-weight:400;text-transform:none;letter-spacing:0;">— {{ _("the AI suggests, you decide; nothing is applied until you accept") }}</span></div>
+  <textarea id="ai-evidence" rows="2" style="width:100%;" placeholder="{{ _('Optional: paste a recent status text or a passage the AI may read (needed for a slippage signal)') }}"></textarea>
+  <div style="margin:.4rem 0;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+    <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","aiPropose",[false],0]]'>{{ _("Propose links, effects, dates") }}</button>
+    <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","aiPropose",[true],0]]'>{{ _("Read a status text for slippage") }}</button>
+    <span id="ai-status" style="font-size:.75rem;color:var(--text-muted);"></span>
+  </div>
+  <div id="ai-list"></div>
+  {% endif %}
+</div>
+<style>.cr-pill{display:inline-block;padding:0 .5rem;border-radius:10px;background:var(--surface-2);font-size:0.75rem;margin-left:.4rem;text-transform:none;letter-spacing:0;}</style>
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Pick a capability from the taxonomy (id or exact name).": _("Pick a capability from the taxonomy (id or exact name)."), "Asking the model\u2026": _("Asking the model\u2026"), "Dates (": _("Dates (")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+(function () {
+  const PID = {{ project.id | tojson }}, RID = {{ node.id | tojson }};
+  const TRANS = {{ (re_plan_transitions | default({})) | tojson }};
+  const DOMS = {{ (re_dom_options | default([])) | tojson }};
+  const base = '/api/v1/projects/' + PID + '/realizations/' + RID;
+  const $ = id => document.getElementById(id);
+  const msg = t => { $('rp-msg').textContent = t || ''; };
+  const call = (url, method, body) => apiFetch(url, {method, headers: {'Content-Type': 'application/json'},
+        body: body ? JSON.stringify(body) : undefined}).then(r => r.json());
+  const dl = $('ef-dom-list');
+  if (dl) DOMS.forEach(d => { const o = document.createElement('option'); o.value = d.id; o.label = d.label; dl.appendChild(o); });
+  const label = id => { const d = DOMS.find(x => x.id === id); return d ? d.label : id; };
+
+  function render(plan) {
+    const lc = plan ? plan.lifecycle : 'no plan';
+    $('rp-lifecycle').textContent = lc.replace('_', ' ');
+    if (plan) {
+      $('rp-grain').value = plan.grain || ''; $('rp-start').value = plan.forecast.start || ''; $('rp-end').value = plan.forecast.end || '';
+      $('rp-cur').value = plan.currency || ''; $('rp-build').value = plan.build_budget ?? ''; $('rp-run').value = plan.running_cost ?? '';
+      $('rp-years').value = plan.running_cost_years || ''; $('rp-src').value = plan.running_cost_source || '';
+      $('rp-tol').value = plan.slippage_tolerance_days ?? '';
+      const s = plan.slippage;
+      $('rp-slip').textContent = s.days === null ? '' : (s.days <= 0 ? 'on track' : s.days + ' days late (' + s.status.replace(/_/g, ' ') + ')');
+      $('rp-baseline').textContent = plan.approved_at ? 'Baseline: ' + (plan.baseline.start || '?') + ' → ' + (plan.baseline.end || '?') + ' (frozen at approval; dates now move the forecast)' : '';
+    }
+    const box = $('rp-transitions'); if (box) {
+      box.textContent = '';
+      (plan ? (TRANS[plan.lifecycle] || []) : []).forEach(to => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-secondary btn-small';
+        b.textContent = '→ ' + to.replace('_', ' '); b.onclick = () => rpMove(to); box.appendChild(b); box.appendChild(document.createTextNode(' '));
+      });
+    }
+  }
+  function renderEffects(rows) {
+    const tb = $('re-effects-body'); tb.textContent = '';
+    rows.forEach(e => {
+      const tr = document.createElement('tr');
+      const cells = [label(e.dom_node_id) + (e.covers ? ' (covers ' + e.covers + ' below)' : ''), e.dimension, e.to_level,
+                     e.when || '–', 'r' + e.revision];
+      cells.forEach(c => { const td = document.createElement('td'); td.textContent = c; td.style.padding = '.3rem .4rem'; tr.appendChild(td); });
+      const td = document.createElement('td');
+      if ($('ef-dom')) { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn btn-secondary btn-small'; x.textContent = '×';
+        x.title = 'Retire'; x.onclick = () => call(base + '/effects/' + e.id, 'DELETE').then(load); td.appendChild(x); }
+      tr.appendChild(td); tb.appendChild(tr);
+    });
+  }
+  function loadFollowUp(plan) {
+    const box = $('rp-followup'); if (!box) return;
+    const delivered = plan && (plan.lifecycle === 'delivered' || plan.lifecycle === 'effect_verified');
+    box.style.display = delivered ? '' : 'none';
+    if (!delivered) return;
+    call(base + '/verification', 'GET').then(j => {
+      const list = $('vf-list'); list.textContent = '';
+      (j.data.effects || []).forEach(e => {
+        const row = document.createElement('div'); row.style.cssText = 'font-size:.8rem;padding:.25rem 0;border-bottom:1px solid var(--border);';
+        const obs = Object.entries(e.observed).map(([k, v]) => label(k) + ': ' + v).join(', ') || 'no state recorded';
+        row.textContent = label(e.dom_node_id) + ' · ' + e.dimension + ' → expected ' + e.expected.replace('_', ' ') + ' · current level of the capability: ' + obs.replace(/_/g, ' ') + ' (' + e.system_view.replace('_', ' ') + ')';
+        if (e.verified) { row.appendChild(document.createTextNode(' — verified: ' + e.verified.level + ' (' + e.verified.outcome.replace('_', ' ') + ')')); }
+        else if ($('ef-dom')) {
+          const sel = document.createElement('select');
+          ['', 'absent', 'basic', 'on_par', 'leading'].forEach(l => { const o = document.createElement('option'); o.value = l; o.textContent = l ? l.replace('_', ' ') : 'level read in state'; sel.appendChild(o); });
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-secondary btn-small'; b.textContent = 'Verify';
+          b.onclick = () => call('/api/v1/projects/' + PID + '/effects/' + e.effect_id + '/verify', 'POST', {verified_level: sel.value || null})
+              .then(r => { if (r.error) msg(r.error.message); else { msg(''); load(); } });
+          row.appendChild(document.createTextNode(' ')); row.appendChild(sel); row.appendChild(document.createTextNode(' ')); row.appendChild(b);
+        }
+        list.appendChild(row);
+      });
+    });
+    call('/api/v1/projects/' + PID + '/running-cost-follow-up', 'GET').then(j => {
+      const it = (j.data || []).find(x => x.re_node_id === RID); const rc = $('rc-box');
+      rc.textContent = it ? 'Running cost: expected to date ' + it.expected_to_date + ' ' + (it.currency || '') + ', actual ' + it.actual_to_date +
+        (it.drift_pct !== null ? ' (' + it.drift_pct + '%)' : '') + ' — ' + it.status.replace(/_/g, ' ') : '';
+    });
+  }
+  window.rcSave = function () {
+    call(base + '/running-cost-actual', 'PUT', {year: Number($('rc-year').value), amount: Number($('rc-amount').value)})
+      .then(j => { if (j.error) msg(j.error.message); else { msg(''); load(); } });
+  };
+  const MS_KIND = {{ {'start': _('Start'), 'gate': _('Decision gate'), 'delivery': _('Delivery'), 'go_live': _('Go-live'), 'other': _('Other')} | tojson }};
+  const MS_STATUS = {{ {'planned': _('planned'), 'achieved': _('achieved'), 'missed': _('missed'), 'cancelled': _('cancelled'), 'overdue': _('overdue')} | tojson }};
+  const msBase = '/api/v1/projects/' + PID;
+  function renderMilestones(rows) {
+    const tb = $('re-ms-body'); if (!tb) return; tb.textContent = '';
+    rows.forEach(m => {
+      const tr = document.createElement('tr');
+      const st = m.overdue ? MS_STATUS.overdue : (MS_STATUS[m.status] || m.status);
+      const when = (m.date_label || '–') + (m.actual ? ' (' + m.actual + ')' : '');
+      const base_ = m.baseline ? m.baseline + (m.slip_days ? ' (' + (m.slip_days > 0 ? '+' : '') + m.slip_days + ' d)' : '') : '–';
+      [m.name, MS_KIND[m.kind] || m.kind, when, base_, st].forEach(c => {
+        const td = document.createElement('td'); td.textContent = c; td.style.padding = '.3rem .4rem'; tr.appendChild(td); });
+      const td = document.createElement('td');
+      if ($('ms-name')) {
+        if (m.status === 'planned') {
+          const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn btn-secondary btn-small';
+          ok.textContent = '✓'; ok.title = MS_STATUS.achieved;
+          ok.onclick = () => call(msBase + '/milestones/' + m.id, 'PUT', {status: 'achieved'}).then(loadMilestones);
+          td.appendChild(ok); td.appendChild(document.createTextNode(' '));
+        }
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'btn btn-secondary btn-small';
+        x.textContent = '×'; x.onclick = () => call(msBase + '/milestones/' + m.id, 'DELETE').then(loadMilestones);
+        td.appendChild(x);
+      }
+      tr.appendChild(td); tb.appendChild(tr);
+    });
+  }
+  function loadMilestones() { call(base + '/milestones', 'GET').then(j => renderMilestones(j.data || [])); }
+  window.msAdd = function () {
+    call(base + '/milestones', 'POST', {name: $('ms-name').value, kind: $('ms-kind').value, date_label: $('ms-date').value || null})
+      .then(j => { if (j.error) msg(j.error.message); else { msg(''); $('ms-name').value = ''; $('ms-date').value = ''; loadMilestones(); } });
+  };
+  function load() {
+    call(base + '/plan', 'GET').then(j => { render(j.data); loadFollowUp(j.data); });
+    loadMilestones();
+    call(base + '/effects', 'GET').then(j => renderEffects(j.data || []));
+  }
+  window.rpSave = function () {
+    const n = v => v === '' ? null : Number(v);
+    const body = {grain: $('rp-grain').value || null,
+      currency: $('rp-cur').value || null, build_budget: n($('rp-build').value), running_cost: n($('rp-run').value),
+      running_cost_years: n($('rp-years').value), running_cost_source: $('rp-src').value || null,
+      slippage_tolerance_days: n($('rp-tol').value)};
+    if ($('rp-start').value) body.start = $('rp-start').value;
+    if ($('rp-end').value) body.end = $('rp-end').value;
+    call(base + '/plan', 'PUT', body).then(j => { if (j.error) msg(j.error.message); else { msg(''); load(); } });
+  };
+  window.rpMove = function (to) {
+    call(base + '/plan/transition', 'POST', {to}).then(j => { if (j.error) msg(j.error.message); else { msg(''); load(); } });
+  };
+  window.efSave = function () {
+    const raw = $('ef-dom').value.trim();
+    const hit = DOMS.find(d => d.id === raw) || DOMS.find(d => d.label.toLowerCase() === raw.toLowerCase());
+    if (!hit) { msg(_t('Pick a capability from the taxonomy (id or exact name).')); return; }
+    call(base + '/effects', 'PUT', {dom_node_id: hit.id, dimension: $('ef-dim').value, to_level: $('ef-lvl').value,
+      when: $('ef-when').value || null}).then(j => { if (j.error) msg(j.error.message); else { msg(''); load(); } });
+  };
+  window.aiPropose = function (slippage) {
+    const ev = $('ai-evidence').value;
+    $('ai-status').textContent = _t('Asking the model…');
+    call(base + '/ai/propose', 'POST', {kinds: slippage ? ['slippage'] : ['links', 'effects', 'dates'], evidence_text: ev})
+      .then(j => {
+        if (j.error) { $('ai-status').textContent = ''; msg(j.error.message); return; }
+        const d = j.data.dropped;
+        $('ai-status').textContent = j.data.created.length + ' proposal(s); evidence: ' + j.data.evidence_tier.replace('_', ' ') +
+          (d.unverifiable_quote + d.invalid ? ' (' + (d.unverifiable_quote + d.invalid) + ' dropped: not supported by the text)' : '');
+        msg(''); loadAi();
+      });
+  };
+  function describe(p) {
+    const x = p.payload;
+    if (p.kind === 'links') return 'Link ' + label(x.dc_node_id) + ': ' + ['reliance', 'criticality', 'dc_action', 'ownership'].filter(k => x[k]).map(k => k.replace('dc_action', 'action') + ' ' + x[k]).join(', ');
+    if (p.kind === 'effects') return 'Effect on ' + label(x.dom_node_id) + ': ' + x.dimension + ' → ' + x.to_level + (x.when ? ' by ' + x.when : '');
+    if (p.kind === 'dates') return _t('Dates (') + x.grain + '): ' + x.start + ' → ' + x.end;
+    return 'Forecast end ' + (x.current_forecast_end || '?') + ' → ' + x.new_end_date;
+  }
+  function decide(id, verb) {
+    call('/api/v1/projects/' + PID + '/ai-proposals/' + id + '/' + verb, 'POST', {})
+      .then(j => { if (j.error) msg(j.error.message); else { msg(''); load(); loadAi(); } });
+  }
+  function loadAi() {
+    const box = $('ai-list'); if (!box) return;
+    call(base + '/ai/proposals?status=pending', 'GET').then(j => {
+      box.textContent = '';
+      (j.data || []).forEach(p => {
+        const row = document.createElement('div');
+        row.style.cssText = 'border:1px solid var(--border);border-radius:6px;padding:.5rem .7rem;margin-bottom:.4rem;font-size:.8rem;';
+        const h = document.createElement('div'); h.textContent = describe(p) + '  [' + p.confidence + ']'; h.style.fontWeight = '600'; row.appendChild(h);
+        const q = document.createElement('div'); q.style.cssText = 'color:var(--text-muted);font-size:.75rem;';
+        q.textContent = '“' + p.quote + '” — ' + (p.rationale || ''); row.appendChild(q);
+        const b = document.createElement('div'); b.style.marginTop = '.3rem';
+        [['accept', 'Accept'], ['reject', 'Reject']].forEach(([verb, text]) => {
+          const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn btn-secondary btn-small';
+          bt.textContent = text; bt.onclick = () => decide(p.id, verb); b.appendChild(bt); b.appendChild(document.createTextNode(' '));
+        });
+        row.appendChild(b); box.appendChild(row);
+      });
+    });
+  }
+  load(); loadAi();
+})();
+</script>
+{% endif %}
+</div>
+
+<!-- ═══ HISTORY TAB ═══ -->
+{% if ps_links is defined %}
+{% from "structure/_macros.html" import styles as ps_styles, link_row %}
+{{ ps_styles() }}
+{% set ps_back = '/projects/' ~ project.id ~ '/nodes/' ~ level ~ '/' ~ node.id ~ '?tab=links' %}
+{% set ps_write = is_writer is not defined or is_writer %}
+<div id="nd-links" class="nd-panel {% if active_tab != 'links' %}hidden{% endif %}">
+    {% if request.query_params.get('error') %}<div class="ps-banner ps-err" role="alert">{{ request.query_params.get('error') }}</div>{% endif %}
+    {% if request.query_params.get('notice') %}<div class="ps-banner ps-ok" role="status">{{ request.query_params.get('notice') }}</div>{% endif %}
+    {% if node.is_dummy %}
+    <div class="ps-card">
+        <span class="ps-badge ps-dummy">{{ _("dummy") }}</span>
+        {{ _("This element stands for capabilities or processes not modelled yet. Its name can be edited on the Detail tab; once it describes a real element, promote it.") }}
+        {% if ps_write %}
+        <div class="ps-form" style="margin-top:0.4rem;">
+            <form method="POST" action="/projects/{{ project.id }}/structure/dummies/{{ node.id }}/promote">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ ps_back }}">
+                <button type="submit" class="btn btn-tiny btn-secondary">{{ _("Promote to a real element") }}</button></form>
+            {% if not ps_links.down %}
+            <form method="POST" action="/projects/{{ project.id }}/structure/dummies/{{ node.id }}/dissolve">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ ps_back }}">
+                <button type="submit" class="btn btn-tiny btn-danger">{{ _("Dissolve (empty)") }}</button></form>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% if level != 'business_target' %}
+    <div class="ps-card">
+        <h2>{{ _("Attached to") }}</h2>
+        {% for it in ps_links.up %}{{ link_row(it, project.id, csrf_token, 'source', ps_up_candidates | rejectattr('id', 'equalto', it.other_id | int) | list, ps_back, ps_write) }}
+        {% else %}<p class="ps-muted">{{ _("Not attached to any higher element yet.") }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    <div class="ps-card">
+        <h2>{{ _("Linked below") }}</h2>
+        <p class="ps-muted" style="margin-top:0;">{{ _("Moving a link here re-attaches the element below to another element of this level.") }}</p>
+        {% for it in ps_links.down %}{{ link_row(it, project.id, csrf_token, 'source', ps_down_candidates, ps_back, ps_write) }}
+        {% else %}<p class="ps-muted">{{ _("Nothing linked below yet.") }}</p>{% endfor %}
+        {% if ps_write and level in ('business_target', 'critical_capability') and not node.is_dummy %}
+        <p style="margin-top:0.5rem;"><a class="btn btn-tiny btn-secondary" href="/projects/{{ project.id }}/structure?parent={{ node.id }}">{{ _("Attach a data capability without a business process") }}</a></p>
+        {% endif %}
+    </div>
+    {% if ps_moves %}
+    <div class="ps-card"><h2>{{ _("Recent moves") }}</h2>
+        {% for m in ps_moves %}<div class="ps-link ps-muted">{{ m.moved_at.strftime('%Y-%m-%d') }} · {{ m.mode }} · {{ m.matrix_type }} — <em>{{ m.why }}</em></div>{% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+<div id="nd-history" class="nd-panel {% if active_tab != 'history' %}hidden{% endif %}">
+    {% if not history %}
+    <div style="color:var(--text-muted); padding:2rem; text-align:center;">
+        {{ _("No history recorded yet for this node.") }}
+    </div>
+    {% else %}
+    <div style="margin-bottom:1rem; font-size:0.82rem; color:var(--text-muted);">
+        {{ _("%(history)s version(s) · Showing newest first · Click", history=history|length) }} <strong>{{ _("Restore") }}</strong> {{ _("to roll back to any version.") }}
+    </div>
+    <div class="nd-timeline">
+        {% for h in history %}
+        <div class="nd-version">
+            <!-- Version number -->
+            <div class="nd-ver-num">v{{ h.version }}</div>
+
+            <!-- Body -->
+            <div class="nd-ver-body">
+                <div class="nd-ver-name">
+                    <span class="nd-ver-type type-{{ h.change_type }}">{{ h.change_type }}</span>
+                    &nbsp;{{ h.name }}
+                </div>
+                {% if h.change_reason %}
+                <div class="nd-ver-meta" style="margin-bottom:.3rem;">
+                    <em>{{ h.change_reason }}</em>
+                </div>
+                {% endif %}
+                <div class="nd-ver-meta">
+                    <span>🕐 {{ h.changed_at.strftime('%Y-%m-%d %H:%M') if h.changed_at else '—' }}</span>
+                    <span>👤 {{ h.changed_by or '—' }}</span>
+                    {% if h.status %}<span>📌 {{ h.status }}</span>{% endif %}
+                </div>
+
+                {# Diff display (m076) #}
+                {% if h.diff_json %}
+                {% set diff = h.diff_json | from_json %}
+                <div style="margin-top:.4rem;">
+                    <span class="nd-diff-toggle" data-on-click='[["call","toggleDiff",[{{ (h.id)|tojson }}],0]]'>
+                        ▶ {{ diff | length }} field{{ 's' if diff | length > 1 else '' }} changed
+                    </span>
+                    <div id="diff-{{ h.id }}" class="nd-diff-block" style="display:none;">
+                        {% for field, values in diff.items() %}
+                        <div style="margin-bottom:.4rem;">
+                            <div style="font-size:0.75rem;text-transform:uppercase;
+                                        letter-spacing:.05em;color:var(--text-muted);
+                                        margin-bottom:.15rem;">{{ field }}</div>
+                            <div style="display:flex;gap:.5rem;align-items:flex-start;
+                                        flex-wrap:wrap;">
+                                <div style="flex:1;min-width:120px;padding:.3rem .5rem;
+                                            background:rgba(239,68,68,.08);
+                                            border-left:2px solid #ef4444;
+                                            border-radius:0 4px 4px 0;
+                                            font-size:.75rem;color:var(--text-muted);
+                                            text-decoration:line-through;
+                                            word-break:break-word;">
+                                    {{ values[0] or '—' }}
+                                </div>
+                                <div style="color:var(--text-muted);padding-top:.3rem;">→</div>
+                                <div style="flex:1;min-width:120px;padding:.3rem .5rem;
+                                            background:rgba(34,197,94,.08);
+                                            border-left:2px solid #22c55e;
+                                            border-radius:0 4px 4px 0;
+                                            font-size:.75rem;color:var(--text);
+                                            word-break:break-word;">
+                                    {{ values[1] or '—' }}
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% elif h.description %}
+                <span class="nd-diff-toggle" data-on-click='[["call","toggleDiff",[{{ (h.id)|tojson }}],0]]'>{{ _("▶ Show description") }}</span>
+                <div id="diff-{{ h.id }}" class="nd-diff-block">{{ h.description }}</div>
+                {% endif %}
+            </div>
+
+            <!-- Rollback action -->
+            <div>
+                {% if not loop.first %}
+                {% if is_writer is not defined or is_writer %}
+
+                <form method="POST"
+                      action="/projects/{{ project.id }}/nodes/{{ level }}/{{ node.id }}/rollback/{{ h.version }}"
+                      data-on-submit='[["confirm",{{ ("Restore node to v" ~ ((h.version)|string) ~ "?\n\nName: " ~ ((h.name)|string) ~ "\nBy: " ~ ((h.changed_by)|string) ~ "\n\nA new history entry will be created.")|tojson }}]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-secondary btn-small nd-rollback-btn"
+                            title="{{ _('Restore this version') }}">
+                        {{ _("↩ Restore v%(version)s", version=h.version) }}
+                    </button>
+                </form>
+{% endif %}
+                {% else %}
+                <span style="font-size:0.75rem; color:var(--text-faint);">{{ _("Current") }}</span>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+function ndTab(name, btn) {
+    document.querySelectorAll('.nd-panel').forEach(p => p.classList.add('hidden'));
+    document.querySelectorAll('.nd-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('nd-' + name).classList.remove('hidden');
+    btn.classList.add('active');
+}
+
+function toggleDiff(id) {
+    const el = document.getElementById('diff-' + id);
+    const toggle = el.previousElementSibling;
+    if (el.style.display === 'block') {
+        el.style.display = 'none';
+        toggle.textContent = toggle.textContent.replace('▼', '▶');
+    } else {
+        el.style.display = 'block';
+        toggle.textContent = toggle.textContent.replace('▶', '▼');
+    }
+}
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "node" %}
+{% set ann_object_id        = node.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

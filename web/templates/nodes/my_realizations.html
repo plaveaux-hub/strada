@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}My Realizations — {{ project.name }}{% endblock %}
+
+{% block content %}
+<div style="max-width:900px;">
+
+    <div class="page-header" style="margin-bottom:1.5rem;">
+        <h1 style="font-size:1.3rem;font-weight:700;margin:0;">{{ _("My Realizations") }}</h1>
+        <p style="color:var(--text-muted);font-size:.85rem;margin:.25rem 0 0;">
+            {{ _("RE where you are assigned as Project Manager, Architect, Business Owner or Sponsor.") }}
+        </p>
+    </div>
+
+    {# Unread notifications #}
+    {% if notifs %}
+    <div style="background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.3);
+                border-radius:var(--radius-md);padding:.75rem 1rem;margin-bottom:1.25rem;">
+        <div style="font-size:.75rem;font-weight:700;color:#f59e0b;margin-bottom:.5rem;">
+            ⚠ {{ notifs|length }} unread notification{{ 's' if notifs|length > 1 else '' }}
+        </div>
+        {% for n in notifs[:5] %}
+        <div style="font-size:.78rem;color:var(--text-muted);
+                    padding:.3rem 0;border-bottom:1px solid var(--border);">
+            {{ n.message|truncate(120) }}
+        </div>
+        {% endfor %}
+        {% if notifs|length > 5 %}
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:.3rem;">
+            {{ _("… and %(notifs)s more", notifs=notifs|length - 5) }}
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {# RE grid #}
+    {% if re_nodes %}
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+                gap:1rem;">
+        {% for item in re_nodes %}
+        {% set n = item.node %}
+        <a href="/projects/{{ project.id }}/nodes/realization/{{ n.id }}"
+           style="text-decoration:none;">
+        <div style="background:var(--surface);border:1px solid var(--border);
+                    border-radius:var(--radius-md);padding:1rem 1.25rem;
+                    transition:border-color .15s;cursor:pointer;"
+             data-on-mouseenter='[["style",null,"borderColor","var(--strada-accent)"]]'
+             data-on-mouseleave='[["style",null,"borderColor","var(--border)"]]'>
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;
+                        margin-bottom:.5rem;">
+                <div style="font-weight:600;font-size:.88rem;color:var(--text);">
+                    {{ n.name|truncate(50) }}
+                </div>
+                {% if n.roadmap_status %}
+                <span style="font-size:0.75rem;padding:.1rem .4rem;border-radius:3px;
+                             background:rgba(79,140,255,.1);color:#4f8cff;
+                             font-family:DM Mono,monospace;flex-shrink:0;margin-left:.5rem;">
+                    {{ n.roadmap_status }}
+                </span>
+                {% endif %}
+            </div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:.5rem;">
+                {{ item.role }}
+            </div>
+            {% if n.description %}
+            <div style="font-size:.78rem;color:var(--text-muted);
+                        border-top:1px solid var(--border);padding-top:.5rem;">
+                {{ n.description|truncate(100) }}
+            </div>
+            {% endif %}
+            {% if n.roadmap_start or n.roadmap_end %}
+            <div style="font-size:0.75rem;color:var(--text-muted);
+                        margin-top:.4rem;font-family:DM Mono,monospace;">
+                {% if n.roadmap_start %}{{ n.roadmap_start }}{% endif %}
+                {% if n.roadmap_start and n.roadmap_end %} → {% endif %}
+                {% if n.roadmap_end %}{{ n.roadmap_end }}{% endif %}
+            </div>
+            {% endif %}
+        </div>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="text-align:center;padding:3rem;color:var(--text-muted);">
+        <div style="font-size:2rem;margin-bottom:.75rem;">⬡</div>
+        <div style="font-size:.9rem;">
+            {{ _("You are not assigned as a stakeholder on any Realization in this project.") }}
+        </div>
+        <div style="font-size:.8rem;margin-top:.5rem;">
+            {{ _("Ask a project administrator to assign you in a RE node's Actors section.") }}
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}

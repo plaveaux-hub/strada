@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Notifications — Business Glossary{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/glossary/">{{ _("Business Glossary") }}</a> / <strong>{{ _("Notifications") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="notif-page">
+    <div class="page-header flex-between">
+        <h1>{{ _("Notifications") }}</h1>
+        <form method="POST" action="/glossary/notifications/mark-all-read">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-secondary">{{ _("✓ Mark all read") }}</button>
+        </form>
+    </div>
+    
+    {% if notifications %}
+    <div class="notif-list">
+        {% for n in notifications %}
+        <div class="notif-item {% if not n.read %}notif-unread{% endif %}" data-on-click='[["nav",{{ ("/glossary/term/" ~ ((n.term_id)|string))|tojson }}]]'>
+            <div class="notif-icon">
+                {% if n.notification_type == 'validation_requested' %}🔔{% elif n.notification_type == 'validation_complete' %}✅{% elif n.notification_type == 'comment_added' %}💬{% else %}📌{% endif %}
+            </div>
+            <div class="notif-content">
+                <div class="notif-title">{{ n.title }}</div>
+                {% if n.message %}
+                <div class="notif-message">{{ n.message[:100] }}{% if n.message|length > 100 %}…{% endif %}</div>
+                {% endif %}
+                <div class="notif-time">{{ n.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+            </div>
+            {% if not n.read %}
+            <form method="POST" action="/glossary/notifications/{{ n.id }}/read" data-on-click='[["stop"]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-sm btn-secondary">{{ _("Mark read") }}</button>
+            </form>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="empty-icon">🔔</div>
+        <h3>{{ _("No notifications") }}</h3>
+        <p>{{ _("You're all caught up!") }}</p>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+.notif-page { max-width:700px; }
+.notif-list { margin-top:1rem; }
+.notif-item { display:flex; align-items:flex-start; gap:1rem; padding:1rem; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); margin-bottom:0.75rem; cursor:pointer; transition:background 0.15s; }
+.notif-item:hover { background:var(--surface-2); }
+.notif-unread { border-left:3px solid var(--primary-light); }
+.notif-icon { font-size:1.5rem; }
+.notif-content { flex:1; }
+.notif-title { font-weight:500; margin-bottom:0.25rem; }
+.notif-message { font-size:0.85rem; color:var(--text-muted); margin-bottom:0.25rem; }
+.notif-time { font-size:0.75rem; color:var(--text-faint); }
+</style>
+{% endblock %}

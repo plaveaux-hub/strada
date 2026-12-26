@@ -1,0 +1,702 @@
+{% extends "base.html" %}
+{% block title %}Signal Intelligence — {{ project.name }} — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <span>{{ _("Signal Intelligence") }}</span>
+</div>
+{% endblock %}
+
+{% block extra_css %}<style>
+.sid-header { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:1.5rem; flex-wrap:wrap; gap:0.75rem; }
+.sid-controls { display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; }
+.sid-control-label { font-size:0.75rem; color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+
+/* BT cards */
+.bt-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(560px,1fr)); gap:1rem; }
+.bt-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); overflow:hidden; }
+.bt-card-header { padding:0.75rem 1rem; border-bottom:1px solid var(--border); background:var(--surface-2);
+    display:flex; justify-content:space-between; align-items:center; }
+.bt-card-title { font-size:0.88rem; font-weight:700; color:var(--text); }
+.bt-card-meta { font-size:0.75rem; color:var(--text-muted); }
+.bt-card-body { padding:0.85rem 1rem; }
+
+/* PPSD direction badges */
+.dir-badge { display:inline-flex; align-items:center; gap:0.2rem; font-size:0.75rem; font-weight:700;
+    padding:0.12rem 0.4rem; border-radius:3px; white-space:nowrap; }
+.dir-up    { background:rgba(34,197,94,0.12); color:var(--success,#22c55e); }
+.dir-down  { background:rgba(232,85,66,0.12); color:var(--c-re,#E85542); }
+.dir-flat  { background:var(--surface-3); color:var(--text-muted); }
+
+/* PPSD dimension rows */
+.dim-strip { display:flex; gap:0.5rem; margin-bottom:0.75rem; flex-wrap:wrap; }
+.dim-pill { display:flex; align-items:center; gap:0.3rem; font-size:0.75rem; padding:0.2rem 0.5rem;
+    border-radius:4px; border:1px solid var(--border); background:var(--surface-2); }
+.dim-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.dim-people  { background:var(--c-bt,#3B6FE8); }
+.dim-process { background:var(--c-cc,#0F9B7E); }
+.dim-system  { background:var(--c-bp,#5B4FD3); }
+.dim-data    { background:var(--c-dc,#C47B0C); }
+
+/* Canvas chart */
+.sid-canvas-wrap { position:relative; height:130px; }
+canvas.sid-chart { width:100%!important; height:130px!important; }
+
+/* Empty state */
+.sid-empty { text-align:center; padding:3rem 1rem; color:var(--text-muted); }
+.sid-empty svg { opacity:.3; margin-bottom:0.75rem; }
+.sid-empty-title { font-size:0.95rem; font-weight:600; margin-bottom:0.4rem; }
+.sid-empty-sub { font-size:0.82rem; }
+
+/* Summary bar */
+.sid-summary { display:flex; gap:0.75rem; margin-bottom:1.25rem; flex-wrap:wrap; }
+.sid-kpi { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md);
+    padding:0.6rem 1rem; min-width:120px; }
+.sid-kpi-val { font-size:1.4rem; font-weight:800; color:var(--text); line-height:1; }
+.sid-kpi-label { font-size:0.75rem; color:var(--text-muted); margin-top:0.1rem; }
+
+
+/* Case-Ready Signals panel */
+.case-ready-panel { background:var(--surface); border:1px solid var(--border); border-left:3px solid #7c3aed;
+    border-radius:var(--radius-md); padding:0.9rem 1rem; margin-bottom:1.5rem; }
+.case-ready-row { border-bottom:1px solid var(--border); }
+.case-ready-row:last-child { border-bottom:none; }
+.case-ready-btn { display:inline-flex; align-items:center; gap:0.2rem; padding:0.2rem 0.55rem;
+    border-radius:4px; font-size:0.75rem; font-weight:600; cursor:pointer; text-decoration:none;
+    white-space:nowrap; }
+.case-ready-open   { background:rgba(124,58,237,0.1); color:#7c3aed; border:1px solid rgba(124,58,237,0.3); }
+.case-ready-open:hover { background:rgba(124,58,237,0.18); }
+.case-ready-create { background:rgba(124,58,237,0.08); color:#7c3aed; border:1px solid rgba(124,58,237,0.25); }
+.case-ready-create:hover { background:rgba(124,58,237,0.15); }
+.case-ready-create:disabled { opacity:0.5; cursor:default; }
+
+/* Loading */
+.sid-loading { display:flex; align-items:center; justify-content:center; padding:4rem;
+    color:var(--text-muted); font-size:0.85rem; gap:0.5rem; }
+</style>{% endblock %}
+
+{% block content %}
+<div id="sid-root">
+
+    <!-- ── Header ── -->
+    <div class="sid-header">
+        <div>
+            <h1 style="font-size:1.4rem;font-weight:700;margin:0;">{{ _("Signal Intelligence Dashboard") }}</h1>
+            <p style="color:var(--text-muted);font-size:0.85rem;margin:0.25rem 0 0;">
+                {{ _("%(name)s · Per-BT PPSD signal curves", name=project.name) }}
+            </p>
+        </div>
+        <div class="sid-controls">
+            <span class="sid-control-label">{{ _("Window") }}</span>
+            <select id="ctrl-months" class="map-select" style="min-width:110px;" data-on-change='[["call","reload",[],0]]'>
+                <option value="6">{{ _("6 months") }}</option>
+                <option value="12" selected>{{ _("12 months") }}</option>
+                <option value="18">{{ _("18 months") }}</option>
+                <option value="24">{{ _("24 months") }}</option>
+            </select>
+            <span class="sid-control-label" style="margin-left:0.5rem;">{{ _("IMP ≥") }}</span>
+            <select id="ctrl-imp" class="map-select" style="min-width:80px;" data-on-change='[["call","reload",[],0]]'>
+                <option value="3">3</option>
+                <option value="4" selected>{{ _("4 (Critical)") }}</option>
+                <option value="5">{{ _("5 (Max)") }}</option>
+            </select>
+            <span class="sid-control-label" style="margin-left:0.5rem;">{{ _("Min signals/DC") }}</span>
+            <select id="ctrl-min-signals" class="map-select" style="min-width:60px;" data-on-change='[["call","reload",[],0]]'>
+                <option value="0" selected>{{ _("All") }}</option>
+                <option value="2">≥ 2</option>
+                <option value="5">≥ 5</option>
+                <option value="10">≥ 10</option>
+            </select>
+            <button class="btn btn-secondary btn-small" data-on-click='[["call","reload",[],0]]'>{{ _("↻ Refresh") }}</button>
+        </div>
+    </div>
+
+    <!-- ── Summary KPIs ── -->
+    <div class="sid-summary" id="sid-summary" style="display:none;"></div>
+
+    <!-- ── Signal Swimlane Timeline (DataViz Vague 2 — D3) ── -->
+    <div id="sid-swimlane-wrap" style="display:none; margin-bottom:1.5rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center;
+                    margin-bottom:.6rem;">
+            <div style="font-size:.78rem; font-weight:700; text-transform:uppercase;
+                        letter-spacing:.05em; color:var(--text-muted);">
+                {{ _("📡 Signal timeline — by DC") }}
+            </div>
+            <div style="display:flex; gap:.5rem; align-items:center;">
+                <span style="font-size:0.75rem; color:var(--text-muted);">
+                    {{ _("● signal &nbsp; ▲ tension &nbsp;") }}
+                    <span style="color:#f59e0b;">{{ _("┆ drift") }}</span>
+                </span>
+                <button class="btn btn-ghost btn-small"
+                        data-on-click='[["style","sid-swimlane-wrap","display","none"]]' aria-label="{{ _('Close') }}">
+                    ✕
+                </button>
+            </div>
+        </div>
+        <div style="background:var(--surface-2); border-radius:10px;
+                    border:1px solid var(--border); overflow:hidden;">
+            <svg id="sid-swimlane-svg" width="100%" style="display:block;"></svg>
+        </div>
+    </div>
+
+    <!-- ── Case-Ready Signals ── -->
+    <div class="case-ready-panel" id="case-ready-panel" style="display:none;"></div>
+
+    <!-- ── BT grid ── -->
+    <div id="sid-content">
+        <div class="sid-loading">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                 style="animation:spin 1s linear infinite;">
+                <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+            </svg>
+            {{ _("Loading signal data…") }}
+        </div>
+    </div>
+
+</div>
+
+<style>
+@keyframes spin { to { transform:rotate(360deg); } }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Loading\u2026": _("Loading\u2026"), "Business Targets": _("Business Targets"), "Validated signals": _("Validated signals"), "Degrading dims": _("Degrading dims"), "Reinforcing dims": _("Reinforcing dims"), "Validate signals with DC anchors to populate the dashboard.": _("Validate signals with DC anchors to populate the dashboard."), "+ Case": _("+ Case"), "All cases \u2192": _("All cases \u2192")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Creating\u2026": _("Creating\u2026"), "Decision Case #": _("Decision Case #")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID = {{ project.id }};
+const PPSD = ["people","process","system","data"];
+const PPSD_LABELS = {people:"People",process:"Process",system:"System",data:"Data"};
+const PPSD_COLORS = {
+    people:  "var(--c-bt,#3B6FE8)",
+    process: "var(--c-cc,#0F9B7E)",
+    system:  "var(--c-bp,#5B4FD3)",
+    data:    "var(--c-dc,#C47B0C)",
+};
+const PPSD_HEX = {
+    people:  "#3B6FE8",
+    process: "#0F9B7E",
+    system:  "#5B4FD3",
+    data:    "#C47B0C",
+};
+
+async function reload() {
+    const months = document.getElementById('ctrl-months').value;
+    const imp    = document.getElementById('ctrl-imp').value;
+
+    document.getElementById('sid-content').innerHTML = `
+        <div class="sid-loading">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                 style="animation:spin 1s linear infinite;">
+                <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+            </svg>
+            ${_t('Loading…')}
+        </div>`;
+    document.getElementById('sid-summary').style.display = 'none';
+
+    try {
+        const r = await apiFetch(
+            `/api/v1/projects/${PROJECT_ID}/documents/signal-dashboard?months=${months}&imp_threshold=${imp}`
+        );
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const json = await r.json();
+        renderDashboard(json);
+    } catch(e) {
+        document.getElementById('sid-content').innerHTML = `
+            <div class="sid-empty">
+                <div style="font-size:0.85rem;color:var(--danger);">Failed to load: ${escHtml(e.message)}</div>
+            </div>`;
+    }
+}
+
+function renderDashboard(json) {
+    const minSignals = parseInt(document.getElementById('ctrl-min-signals')?.value || 0);
+    let data = json.data || [];
+    const meta = json.meta || {};
+
+    // ANA-04: filter BTs/DCs by minimum signal frequency
+    if (minSignals > 0) {
+        data = data.filter(bt => (bt.signal_count ?? bt.dc_eligible_count ?? 0) >= minSignals);
+    }
+
+    // Summary KPIs
+    const summaryEl = document.getElementById('sid-summary');
+    summaryEl.style.display = 'flex';
+    const totalSignals = meta.signal_count ?? 0;
+    const btCount = data.length;
+    const allDirs = data.flatMap(bt => Object.values(bt.directions || {}));
+    const downCount = allDirs.filter(d => d === 'down').length;
+    const upCount   = allDirs.filter(d => d === 'up').length;
+
+    summaryEl.innerHTML = `
+        <div class="sid-kpi">
+            <div class="sid-kpi-val">${btCount}</div>
+            <div class="sid-kpi-label">${_t('Business Targets')}</div>
+        </div>
+        <div class="sid-kpi">
+            <div class="sid-kpi-val">${totalSignals}</div>
+            <div class="sid-kpi-label">${_t('Validated signals')}</div>
+        </div>
+        <div class="sid-kpi">
+            <div class="sid-kpi-val" style="color:var(--c-re,#E85542)">${downCount}</div>
+            <div class="sid-kpi-label">${_t('Degrading dims')}</div>
+        </div>
+        <div class="sid-kpi">
+            <div class="sid-kpi-val" style="color:var(--success,#22c55e)">${upCount}</div>
+            <div class="sid-kpi-label">${_t('Reinforcing dims')}</div>
+        </div>
+        <div class="sid-kpi">
+            <div class="sid-kpi-val" style="font-size:1rem;">${meta.months ?? 12}m</div>
+            <div class="sid-kpi-label">Window · IMP≥${meta.imp_threshold ?? 4}</div>
+        </div>`;
+
+    if (!data.length) {
+        document.getElementById('sid-content').innerHTML = `
+            <div class="sid-empty">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                </svg>
+                <div class="sid-empty-title">No signal data yet</div>
+                <div class="sid-empty-sub">
+                    ${_t('Validate signals with DC anchors to populate the dashboard.')}<br>
+                    Ensure Business Targets → Data Capabilities chains have IMP ≥ ${meta.imp_threshold ?? 4}.
+                </div>
+            </div>`;
+        return;
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'bt-grid';
+
+    data.forEach(bt => {
+        const card = buildBTCard(bt);
+        grid.appendChild(card);
+    });
+
+    document.getElementById('sid-content').innerHTML = '';
+    document.getElementById('sid-content').appendChild(grid);
+
+    // Draw charts after DOM insertion
+    data.forEach(bt => {
+        const canvas = document.getElementById(`chart-${bt.bt_id}`);
+        if (canvas) drawChart(canvas, bt.series || []);
+    });
+}
+
+function buildBTCard(bt) {
+    const dirs = bt.directions || {};
+    const card = document.createElement('div');
+    card.className = 'bt-card';
+
+    const dirBadges = PPSD.map(dim => {
+        const d = dirs[dim] || 'flat';
+        const arrow = d === 'up' ? '↑' : d === 'down' ? '↓' : '→';
+        return `<span class="dir-badge dir-${d}">${arrow} ${PPSD_LABELS[dim]}</span>`;
+    }).join('');
+
+    card.innerHTML = `
+        <div class="bt-card-header">
+            <div>
+                <div class="bt-card-title">${escHtml(bt.bt_label)}</div>
+                <div class="bt-card-meta">
+                    ${bt.cc_count} CC · ${bt.bp_count} BP · ${bt.dc_eligible_count} DC
+                </div>
+            </div>
+            <div style="display:flex;gap:0.3rem;flex-wrap:wrap;justify-content:flex-end;max-width:220px;">
+                ${dirBadges}
+            </div>
+        </div>
+        <div class="bt-card-body">
+            <div class="sid-canvas-wrap">
+                <canvas id="chart-${bt.bt_id}" class="sid-chart"></canvas>
+            </div>
+            <div class="dim-strip" style="margin-top:0.5rem;margin-bottom:0;">
+                ${PPSD.map(dim => `
+                    <div class="dim-pill">
+                        <span class="dim-dot dim-${dim}"></span>
+                        <span style="color:var(--text-muted);">${PPSD_LABELS[dim]}</span>
+                    </div>`).join('')}
+            </div>
+        </div>`;
+
+    return card;
+}
+
+function drawChart(canvas, series) {
+    if (!series.length) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.offsetWidth || 500;
+    const H = 130;
+    canvas.width  = W * window.devicePixelRatio;
+    canvas.height = H * window.devicePixelRatio;
+    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+    const padL = 28, padR = 12, padT = 10, padB = 28;
+    const chartW = W - padL - padR;
+    const chartH = H - padT - padB;
+    const n = series.length;
+
+    // Grid lines
+    ctx.strokeStyle = getComputedStyle(document.documentElement)
+        .getPropertyValue('--border') || 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 0.5;
+    [0, 25, 50, 75, 100].forEach(v => {
+        const y = padT + chartH - (v / 100) * chartH;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + chartW, y);
+        ctx.stroke();
+        if (v === 0 || v === 50 || v === 100) {
+            ctx.fillStyle = getComputedStyle(document.documentElement)
+                .getPropertyValue('--text-muted') || '#9498ae';
+            ctx.font = '9px -apple-system,sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText(v, padL - 4, y + 3);
+        }
+    });
+
+    // Month labels (show every N)
+    const step = Math.max(1, Math.floor(n / 6));
+    ctx.fillStyle = '#9498ae';
+    ctx.font = '9px -apple-system,sans-serif';
+    ctx.textAlign = 'center';
+    series.forEach((row, i) => {
+        if (i % step === 0 || i === n - 1) {
+            const x = padL + (n > 1 ? (i / (n - 1)) : 0.5) * chartW;
+            ctx.fillText(row.month ? row.month.slice(0, 7) : '', x, H - 8);
+        }
+    });
+
+    // Draw each PPSD dimension line
+    PPSD.forEach(dim => {
+        const hex = PPSD_HEX[dim];
+
+        // Fill under
+        ctx.beginPath();
+        series.forEach((row, i) => {
+            const x = padL + (n > 1 ? (i / (n - 1)) : 0.5) * chartW;
+            const y = padT + chartH - ((row[dim] || 0) / 100) * chartH;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        // Close fill
+        const lastX = padL + chartW;
+        const firstX = padL;
+        const baseY = padT + chartH;
+        ctx.lineTo(lastX, baseY);
+        ctx.lineTo(firstX, baseY);
+        ctx.closePath();
+        ctx.fillStyle = hex + '18';
+        ctx.fill();
+
+        // Stroke line
+        ctx.beginPath();
+        series.forEach((row, i) => {
+            const x = padL + (n > 1 ? (i / (n - 1)) : 0.5) * chartW;
+            const y = padT + chartH - ((row[dim] || 0) / 100) * chartH;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = hex;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+    });
+}
+
+function escHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => (
+        {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]
+    ));
+}
+
+// Auto-load on page ready
+document.addEventListener('DOMContentLoaded', () => {
+    reload();
+    loadCaseReadySignals();
+});
+
+// ── WP4: Case-Ready Signals panel ─────────────────────────────────────────
+const _SIG_PROJECT_ID = {{ project.id }};
+
+async function loadCaseReadySignals() {
+    try {
+        const r = await apiFetch(`/api/v1/projects/${_SIG_PROJECT_ID}/signals/case-ready`);
+        if (!r.ok) return;
+        const d = await r.json();
+        renderCaseReadyPanel(d);
+    } catch(e) { /* silent */ }
+}
+
+function renderCaseReadyPanel(data) {
+    const items = data.items || [];
+    const panel = document.getElementById('case-ready-panel');
+    if (!panel) return;
+    if (!items.length) { panel.style.display = 'none'; return; }
+
+    panel.style.display = 'block';
+
+    const alertItems   = items.filter(i => i.level === 'alert');
+    const suggestItems = items.filter(i => i.level === 'suggest');
+
+    const rows = items.map(sig => {
+        const levelColor = sig.level === 'alert' ? 'var(--c-re,#E85542)' : 'var(--c-dc,#C47B0C)';
+        const levelLabel = sig.level === 'alert' ? '🔴 Alert' : '🟡 Suggest';
+        const caseBtn    = sig.has_active_case
+            ? `<a href="/projects/${_SIG_PROJECT_ID}/decisions/${sig.active_case_id}" class="case-ready-btn case-ready-open" title="Open Case #${sig.active_case_id}">↗ Case #${sig.active_case_id}</a>`
+            : `<button class="case-ready-btn case-ready-create" data-on-click="${dataOn([["call","createCaseFromSignal",[((sig.signal_id)),{"$":"el"}],0]])}" data-signal-id="${sig.signal_id}">${_t('+ Case')}</button>`;
+        const dcLabel = sig.dc_anchor_id
+            ? `<span style="font-size:0.75rem;color:var(--text-muted);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(sig.dc_anchor_id)}</span>`
+            : '';
+        return `
+        <tr class="case-ready-row" id="cr-row-${sig.signal_id}">
+            <td style="padding:0.35rem 0.5rem;">
+                <div style="display:flex;align-items:center;gap:0.4rem;">
+                    <span style="font-size:0.75rem;font-weight:700;color:${levelColor};">${levelLabel}</span>
+                    <span style="font-size:0.78rem;font-weight:600;color:var(--text);flex:1;min-width:0;">${escHtml(sig.signal_snippet || '#' + sig.signal_id)}</span>
+                </div>
+                ${dcLabel}
+            </td>
+            <td style="padding:0.35rem 0.5rem;text-align:center;white-space:nowrap;">
+                <div style="font-size:0.9rem;font-weight:700;">${sig.score}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">/100</div>
+            </td>
+            <td style="padding:0.35rem 0.5rem;text-align:center;white-space:nowrap;">
+                <span style="font-size:0.75rem;color:var(--text-muted);">${escHtml(sig.intensity || '—')}</span>
+            </td>
+            <td style="padding:0.35rem 0.5rem;text-align:right;">${caseBtn}</td>
+        </tr>`;
+    }).join('');
+
+    const badgeParts = [];
+    if (alertItems.length)   badgeParts.push(`<span style="color:var(--c-re,#E85542);font-weight:700;">${alertItems.length} alert${alertItems.length>1?'s':''}</span>`);
+    if (suggestItems.length) badgeParts.push(`<span style="color:var(--c-dc,#C47B0C);font-weight:700;">${suggestItems.length} suggest${suggestItems.length>1?'s':''}</span>`);
+
+    panel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.65rem;flex-wrap:wrap;gap:0.4rem;">
+        <div>
+            <span style="font-size:0.85rem;font-weight:700;">{{ _("Case-Ready Signals") }}
+            <span style="font-size:0.75rem;color:var(--text-muted);margin-left:0.5rem;">· ${badgeParts.join(' · ')}</span>
+        </div>
+        <a href="/projects/${_SIG_PROJECT_ID}/decisions" style="font-size:0.75rem;color:var(--primary-light);text-decoration:none;">${_t('All cases →')}</a>
+    </div>
+    <table style="width:100%;border-collapse:collapse;">
+        <thead>
+            <tr style="border-bottom:1.5px solid var(--border);">
+                <th style="text-align:left;padding:0.25rem 0.5rem;font-size:0.75rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;">{{ _("Signal") }}</th>
+                <th style="text-align:center;padding:0.25rem 0.5rem;font-size:0.75rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;">{{ _("Score") }}</th>
+                <th style="text-align:center;padding:0.25rem 0.5rem;font-size:0.75rem;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;">{{ _("Intensity") }}</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+    </table>`;
+}
+
+async function createCaseFromSignal(sigId, btn) {
+    btn.disabled = true;
+    btn.textContent = _t('Creating…');
+    try {
+        const r = await apiFetch(
+            `/projects/${_SIG_PROJECT_ID}/documents/signals/${sigId}/create-decision-case`,
+            { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }
+        );
+        const d = await r.json();
+        if (r.status === 409 && d.case_id) { window.location.href = `/projects/${_SIG_PROJECT_ID}/decisions/${d.case_id}`; return; }
+        if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+        showToast(_t('Decision Case #') + d.case_id + ' created', 'success');
+        setTimeout(() => { window.location.href = d.redirect; }, 600);
+    } catch(e) {
+        showToast('Failed: ' + e.message, 'error');
+        btn.disabled = false;
+        btn.textContent = '+ Case';
+    }
+}
+
+// ── Signal Swimlane Timeline (D3) ────────────────────────────────────────────
+const _SWIMLANE_API = `/api/v1/projects/${PROJECT_ID}/documents/signals`;
+const _swimlaneSignals = d => (d.data || []).filter(s => ['proposed', 'validated'].includes(s.status)).slice(-200);
+
+async function renderSwimlane(signals) {
+    if (!signals || signals.length === 0) return;
+
+    // Group by dc_anchor_id
+    const byDC = {};
+    signals.forEach(s => {
+        const dc = s.dc_anchor_id || 'unknown';
+        if (!byDC[dc]) byDC[dc] = [];
+        byDC[dc].push(s);
+    });
+    const dcKeys = Object.keys(byDC).slice(0, 8); // cap at 8 lanes
+    if (!dcKeys.length) return;
+
+    // Show container
+    document.getElementById('sid-swimlane-wrap').style.display = 'block';
+
+    // Dimensions
+    const LABEL_W   = 90;
+    const LANE_H    = 32;
+    const PAD_TOP   = 24;
+    const PAD_BOT   = 24;
+    const svgEl     = document.getElementById('sid-swimlane-svg');
+    const totalW    = svgEl.parentElement.clientWidth || 800;
+    const CHART_W   = totalW - LABEL_W - 16;
+    const totalH    = PAD_TOP + dcKeys.length * LANE_H + PAD_BOT;
+    svgEl.setAttribute('height', totalH);
+
+    // Time domain: last N months
+    const months = parseInt(document.getElementById('ctrl-months')?.value || 6);
+    const now    = new Date();
+    const start  = new Date(now); start.setMonth(start.getMonth() - months);
+    const tScale = t => {
+        const ms = new Date(t).getTime();
+        return LABEL_W + ((ms - start.getTime()) / (now - start)) * CHART_W;
+    };
+
+    // Colour by PPSD
+    const DIM_COLOR = { people:'#22c55e', process:'#f59e0b',
+                        system:'#4f8cff', data:'#7c5cfc', unknown:'#64748b' };
+    const confR = { high:7, medium:5, low:3 };
+
+    // Clear + build SVG
+    const NS = 'http://www.w3.org/2000/svg';
+    const mk = (tag, attrs) => {
+        const el = document.createElementNS(NS, tag);
+        Object.entries(attrs).forEach(([k,v]) => el.setAttribute(k, v));
+        return el;
+    };
+    svgEl.innerHTML = '';
+
+    const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+    const mutedC  = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)';
+    const textC   = isDark ? 'rgba(255,255,255,0.55)' : '#64748b';
+    const axisC   = isDark ? 'rgba(255,255,255,0.1)'  : 'rgba(0,0,0,0.08)';
+
+    // Horizontal axis line
+    const axisY = PAD_TOP + dcKeys.length * LANE_H;
+    svgEl.appendChild(mk('line', {
+        x1: LABEL_W, y1: axisY, x2: totalW - 8, y2: axisY,
+        stroke: axisC, 'stroke-width': 1,
+    }));
+
+    // Month tick marks
+    for (let m = 0; m <= months; m++) {
+        const d = new Date(start); d.setMonth(d.getMonth() + m);
+        const x = tScale(d);
+        if (x < LABEL_W || x > totalW - 8) continue;
+        svgEl.appendChild(mk('line', { x1:x, y1:PAD_TOP-4, x2:x, y2:axisY,
+            stroke:axisC, 'stroke-width':1, 'stroke-dasharray':'2,3' }));
+        const lbl = mk('text', { x, y:axisY+14, 'text-anchor':'middle',
+            fill:textC, 'font-size':'9', 'font-family':'DM Mono,monospace' });
+        lbl.textContent = d.toLocaleDateString('en', {month:'short'});
+        svgEl.appendChild(lbl);
+    }
+
+    // Catalogue drift events — vertical markers
+    const driftSigs = signals.filter(s => s.signal_class === 'catalogue_drift');
+    driftSigs.forEach(s => {
+        const x = tScale(s.created_at);
+        if (x < LABEL_W) return;
+        svgEl.appendChild(mk('line', { x1:x, y1:PAD_TOP-4, x2:x, y2:axisY,
+            stroke:'#f59e0b', 'stroke-width':1.5, 'stroke-dasharray':'4,3', opacity:'0.7' }));
+        const lbl = mk('text', { x: x+3, y: PAD_TOP+4, fill:'#f59e0b',
+            'font-size':'7', 'font-family':'DM Mono,monospace' });
+        lbl.textContent = '⚠';
+        svgEl.appendChild(lbl);
+    });
+
+    // Swimlanes
+    dcKeys.forEach((dc, i) => {
+        const laneY  = PAD_TOP + i * LANE_H;
+        const midY   = laneY + LANE_H / 2;
+
+        // Lane separator
+        svgEl.appendChild(mk('line', { x1:0, y1:laneY + LANE_H, x2:totalW,
+            y2:laneY + LANE_H, stroke:axisC, 'stroke-width':1 }));
+
+        // Lane background (alternating)
+        if (i % 2 === 0) {
+            const bg = mk('rect', { x:0, y:laneY, width:totalW, height:LANE_H,
+                fill: isDark?'rgba(255,255,255,.02)':'rgba(0,0,0,.01)' });
+            svgEl.insertBefore(bg, svgEl.firstChild);
+        }
+
+        // DC label
+        const lbl = mk('text', { x: LABEL_W - 6, y: midY + 4,
+            'text-anchor':'end', fill:textC,
+            'font-size':'9', 'font-family':'DM Mono,monospace' });
+        lbl.textContent = dc.length > 10 ? dc.slice(0, 10) + '…' : dc;
+        svgEl.appendChild(lbl);
+
+        // Lane baseline
+        svgEl.appendChild(mk('line', { x1:LABEL_W, y1:midY, x2:totalW-8, y2:midY,
+            stroke:mutedC, 'stroke-width':1 }));
+
+        // Signals as circles / triangles
+        byDC[dc].forEach(s => {
+            const x  = tScale(s.created_at);
+            if (x < LABEL_W || x > totalW - 8) return;
+            const col = DIM_COLOR[s.ppsd_dimension] || DIM_COLOR.unknown;
+            const r   = confR[s.ai_confidence] || 5;
+
+            if (s.signal_class === 'decision_conflict') {
+                // Diamond shape
+                const pts = `${x},${midY-r} ${x+r},${midY} ${x},${midY+r} ${x-r},${midY}`;
+                const el  = mk('polygon', { points:pts, fill:col, opacity:'0.85' });
+                el.innerHTML = `<title>${escHtml(s.description || s.signal_class || "")}</title>`;
+                svgEl.appendChild(el);
+            } else if (s.direction === 'degradation') {
+                // Triangle pointing down
+                const pts = `${x-r},${midY-r} ${x+r},${midY-r} ${x},${midY+r}`;
+                const el  = mk('polygon', { points:pts, fill:col, opacity:'0.8' });
+                el.innerHTML = `<title>${escHtml(s.description || s.signal_class || "")}</title>`;
+                svgEl.appendChild(el);
+            } else {
+                // Circle
+                const el = mk('circle', { cx:x, cy:midY, r, fill:col, opacity:'0.8',
+                    style:'cursor:pointer;' });
+                el.innerHTML = `<title>${escHtml(s.description || s.signal_class || "")}</title>`;
+                svgEl.appendChild(el);
+            }
+        });
+    });
+}
+
+// Hook into reload to also render swimlane
+const _origReload = typeof reload === 'function' ? reload : null;
+async function reloadWithSwimlane() {
+    if (_origReload) await _origReload();
+    try {
+        const r = await apiFetch(_SWIMLANE_API);
+        const d = await r.json();
+        if (d.data) renderSwimlane(_swimlaneSignals(d));
+    } catch(_) {}
+}
+// Replace global reload if it exists after DOMContentLoaded
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+        if (typeof reload === 'function' && !window._swimlaneHooked) {
+            window._swimlaneHooked = true;
+            apiFetch(_SWIMLANE_API)
+                .then(r => r.json())
+                .then(d => { if (d.data) renderSwimlane(_swimlaneSignals(d)); })
+                .catch(() => {});
+        }
+    }, 1500);
+});
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "signal" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

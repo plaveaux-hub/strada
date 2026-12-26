@@ -1,0 +1,39 @@
+{#
+    ui-kit/_dom-info-modal.html — DOM Capability Info Modal (15 sections)
+
+    No required context. Populated dynamically via JS.
+    Call window.STRADA.domInfo.open(nodeId, event) from JS.
+
+    CSS classes: .dom-modal-overlay, .dom-modal, .dom-section, etc.
+#}
+<div id="dom-info-modal" class="dom-modal-overlay hidden">
+    <div class="dom-modal">
+        <div class="dom-modal-header">
+            <div>
+                <span id="dmi-macro" style="font-size:0.75rem;color:var(--text-muted)"></span>
+                <span style="color:var(--text-faint);font-size:0.75rem"> › </span>
+                <span id="dmi-parent" style="font-size:0.75rem;color:var(--text-muted)"></span>
+            </div>
+            <button data-on-click='[["call","window.STRADA.domInfo.close",[],0]]' class="dom-modal-close" aria-label="{{ _('Close') }}">{{ _("&times;") }}</button>
+        </div>
+        <div style="padding:0.5rem 1.25rem;border-bottom:1px solid var(--border);">
+            <span id="dmi-id" style="font-family:Consolas,monospace;font-size:0.75rem;color:var(--text-faint)"></span>
+            <h2 id="dmi-label" style="font-size:1.1rem;font-weight:700;color:var(--text);margin-top:0.15rem;"></h2>
+        </div>
+        <div id="dmi-meta" style="padding:0.5rem 1.25rem;font-size:0.82rem;color:var(--text-muted);background:var(--surface-2);">
+            <div id="dmi-def"></div>
+            <div id="dmi-focus" style="margin-top:0.3rem;"></div>
+            <div id="dmi-chapter" style="margin-top:0.3rem;"></div>
+        </div>
+        <div class="dom-modal-body">
+            <div id="dmi-sections"></div>
+        </div>
+        <div style="padding:0.6rem 1.25rem;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <span id="dmi-stats" style="font-size:0.75rem;color:var(--text-faint)"></span>
+            <div class="btn-group">
+                <button data-on-click='[["call","window.STRADA.domInfo.print",[],0]]' class="btn btn-ghost btn-small">{{ _("🖨 Print") }}</button>
+                <button data-on-click='[["call","window.STRADA.domInfo.close",[],0]]' class="btn btn-secondary btn-small">{{ _("Close") }}</button>
+            </div>
+        </div>
+    </div>
+</div>

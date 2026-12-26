@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+{% block title %}Decisions — {{ project.name }} — STRADA{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Decision Case List ── */
+.dc-list-filters{display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-bottom:1.25rem;}
+.dc-list-filters select,.dc-list-filters input[type=search]{width:auto;font-size:0.8rem;padding:0.3rem 0.55rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);}
+.dc-list-filters label{font-size:0.78rem;color:var(--text-muted);}
+.case-table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+.case-table th{background:var(--nav-bg);color:#fff;font-size:0.75rem;font-weight:600;padding:0.5rem 0.75rem;text-align:left;white-space:nowrap;}
+.case-table td{padding:0.45rem 0.75rem;border-bottom:1px solid var(--border);font-size:0.82rem;vertical-align:middle;}
+.case-table tbody tr:last-child td{border-bottom:none;}
+.case-table tbody tr:hover td{background:var(--surface-2);}
+.case-table a.row-link{display:block;color:var(--text);text-decoration:none;font-weight:500;}
+.case-table a.row-link:hover{color:var(--primary-light);}
+/* status badges */
+.badge-status{display:inline-block;padding:0.18rem 0.55rem;border-radius:20px;font-size:0.75rem;font-weight:600;white-space:nowrap;}
+.badge-draft{background:var(--surface-2);color:var(--text-muted);}
+.badge-qualified{background:#dbeafe;color:#1e40af;}
+.badge-options_ready{background:#ede9fe;color:#5b21b6;}
+.badge-validated{background:#d1fae5;color:#065f46;}
+.badge-executing{background:#fef3c7;color:#92400e;}
+.badge-monitoring{background:#e0f2fe;color:#075985;}
+.badge-closed{background:#f0fdf4;color:#14532d;}
+.badge-abandoned{background:#fef2f2;color:#7f1d1d;}
+/* severity */
+.badge-sev{display:inline-block;padding:0.14rem 0.45rem;border-radius:20px;font-size:0.75rem;font-weight:600;}
+.sev-low{background:#f0fdf4;color:#166534;}
+.sev-medium{background:#fef3c7;color:#78350f;}
+.sev-high{background:#ffedd5;color:#9a3412;}
+.sev-critical{background:#fef2f2;color:#7f1d1d;}
+/* authority */
+.badge-auth{display:inline-block;padding:0.14rem 0.45rem;border-radius:4px;font-size:0.75rem;font-weight:600;border:1px solid currentColor;}
+.auth-level_1{color:#2563eb;border-color:#93c5fd;}
+.auth-level_2{color:#d97706;border-color:#fcd34d;}
+.auth-level_3{color:#dc2626;border-color:#fca5a5;}
+.empty-state{text-align:center;padding:3rem 1rem;color:var(--text-muted);}
+.empty-state svg{margin-bottom:1rem;opacity:0.35;}
+.kpi-row{display:flex;gap:0.75rem;margin-bottom:1.5rem;flex-wrap:wrap;}
+.kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:0.75rem 1rem;min-width:110px;text-align:center;}
+.kpi-val{font-size:1.5rem;font-weight:700;line-height:1;}
+.kpi-lbl{font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem;}
+.no-option-flag{display:inline-block;background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;border-radius:4px;font-size:0.75rem;font-weight:700;padding:0.1rem 0.4rem;margin-left:4px;vertical-align:middle;}
+</style>
+{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <span>{{ _("Decisions") }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1.25rem;">
+    <div>
+        <h1 class="page-title">{{ _("Decision Cases") }}</h1>
+        <p class="page-subtitle">{{ ngettext('DOM-DL governed decision loop — %(num)s case', 'DOM-DL governed decision loop — %(num)s cases', cases | length) }}</p>
+    </div>
+    {% if is_writer %}
+    <div style="display:flex;gap:0.5rem;">
+        <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/decisions/action-library">{{ _("Action library") }}</a>
+        <button class="btn btn-primary btn-sm" data-on-click='[["call","openCreateModal",[],0]]'>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 1v10M1 6h10"/></svg>
+            {{ _("New Case") }}
+        </button>
+    </div>
+    {% endif %}
+</div>
+
+<!-- KPI bar -->
+<div class="kpi-row">
+    <div class="kpi-card" style="border-top:3px solid var(--text-muted);">
+        <div class="kpi-val">{{ kpis.draft }}</div>
+        <div class="kpi-lbl">{{ _("Draft") }}</div>
+    </div>
+    <div class="kpi-card" style="border-top:3px solid #3b82f6;">
+        <div class="kpi-val">{{ kpis.qualified }}</div>
+        <div class="kpi-lbl">{{ _("Qualified") }}</div>
+    </div>
+    <div class="kpi-card" style="border-top:3px solid #8b5cf6;">
+        <div class="kpi-val">{{ kpis.options_ready }}</div>
+        <div class="kpi-lbl">{{ _("Options ready") }}</div>
+    </div>
+    <div class="kpi-card" style="border-top:3px solid #10b981;">
+        <div class="kpi-val">{{ kpis.validated }}</div>
+        <div class="kpi-lbl">{{ _("Validated") }}</div>
+    </div>
+    <div class="kpi-card" style="border-top:3px solid #f59e0b;">
+        <div class="kpi-val">{{ kpis.executing }}</div>
+        <div class="kpi-lbl">{{ _("Executing") }}</div>
+    </div>
+    <div class="kpi-card" style="border-top:3px solid #0ea5e9;">
+        <div class="kpi-val">{{ kpis.monitoring }}</div>
+        <div class="kpi-lbl">{{ _("Monitoring") }}</div>
+    </div>
+    {% if kpis.no_option > 0 %}
+    <div class="kpi-card" style="border-top:3px solid #ef4444;">
+        <div class="kpi-val" style="color:#dc2626;">{{ kpis.no_option }}</div>
+        <div class="kpi-lbl">{{ _("No-option ⚠") }}</div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Filters -->
+<div class="dc-list-filters">
+    <label style="display:inline-flex;gap:0.35rem;align-items:center;font-weight:600;color:var(--text);"><input type="checkbox" id="f-mine" data-on-change='[["call","applyFilters",[],0]]'> {{ _("My turn") }} · {{ cases | selectattr('mine') | list | length }}</label>
+    <label>{{ _("Status") }}</label>
+    <select id="f-status" data-on-change='[["call","applyFilters",[],0]]'>
+        <option value="">{{ _("All") }}</option>
+        <option value="draft">{{ _("Draft") }}</option>
+        <option value="qualified">{{ _("Qualified") }}</option>
+        <option value="options_ready">{{ _("Options ready") }}</option>
+        <option value="validated">{{ _("Validated") }}</option>
+        <option value="executing">{{ _("Executing") }}</option>
+        <option value="monitoring">{{ _("Monitoring") }}</option>
+        <option value="closed">{{ _("Closed") }}</option>
+        <option value="abandoned">{{ _("Abandoned") }}</option>
+    </select>
+    <label>{{ _("Severity") }}</label>
+    <select id="f-severity" data-on-change='[["call","applyFilters",[],0]]'>
+        <option value="">{{ _("All") }}</option>
+        <option value="critical">{{ _("Critical") }}</option>
+        <option value="high">{{ _("High") }}</option>
+        <option value="medium">{{ _("Medium") }}</option>
+        <option value="low">{{ _("Low") }}</option>
+    </select>
+    <label>{{ _("Trigger") }}</label>
+    <select id="f-trigger" data-on-change='[["call","applyFilters",[],0]]'>
+        <option value="">{{ _("All") }}</option>
+        <option value="continuous">{{ _("Continuous") }}</option>
+        <option value="cadenced">{{ _("Cadenced") }}</option>
+        <option value="manual">{{ _("Manual") }}</option>
+    </select>
+    <input type="search" id="f-search" placeholder="{{ _('Search title…') }}" data-on-input='[["call","applyFilters",[],0]]' style="min-width:180px;">
+    <button class="btn btn-ghost btn-sm" data-on-click='[["call","clearFilters",[],0]]'>{{ _("Clear") }}</button>
+</div>
+
+<!-- Case table -->
+{% from "decisions/_step_names.html" import step_name with context %}
+{% if cases %}
+<div style="overflow-x:auto;">
+<table class="case-table" id="case-table">
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>{{ _("Title") }}</th>
+            <th>{{ _("Status") }}</th>
+            <th>{{ _("Severity") }}</th>
+            <th>{{ _("Authority") }}</th>
+            <th>{{ _("Next step") }}</th>
+            <th>{{ _("Owner") }}</th>
+            <th>{{ _("Signal") }}</th>
+            <th>{{ _("Updated") }}</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for c in cases %}
+    <tr class="case-row"
+        data-status="{{ c.status }}"
+        data-severity="{{ c.severity or '' }}"
+        data-trigger="{{ c.trigger_type }}" data-mine="{{ '1' if c.mine else '' }}"
+        data-title="{{ c.title | lower }}">
+        <td style="color:var(--text-muted);font-size:0.75rem;">{{ c.id }}</td>
+        <td>
+            <a class="row-link" href="/projects/{{ project.id }}/decisions/{{ c.id }}">
+                {{ c.title }}
+                {% if c.no_option_detected %}<span class="no-option-flag">{{ _("NO-OPT") }}</span>{% endif %}
+            </a>
+            {% if c.impact_scope %}
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">{{ c.impact_scope[:80] }}{% if c.impact_scope|length > 80 %}…{% endif %}</div>
+            {% endif %}
+        </td>
+        <td><span class="badge-status badge-{{ c.status }}">{{ c.status | replace('_',' ') | title }}</span></td>
+        <td>
+            {% if c.severity %}
+            <span class="badge-sev sev-{{ c.severity }}">{{ c.severity | title }}</span>
+            {% else %}<span style="color:var(--text-muted);">—</span>{% endif %}
+        </td>
+        <td>
+            {% if c.authority_level %}
+            <span class="badge-auth auth-{{ c.authority_level }}">{{ c.authority_level | replace('_',' ') | upper }}</span>
+            {% else %}<span style="color:var(--text-muted);font-size:0.75rem;">—</span>{% endif %}
+        </td>
+        <td style="font-size:0.8rem;">{% if c.mine %}<strong style="color:var(--strada-accent);">● {{ step_name(c.step) }}</strong>{% else %}{{ step_name(c.step) }}{% if c.waiting_for %}<div style="color:var(--text-muted);">{{ c.waiting_for | join(', ') }}</div>{% endif %}{% endif %}</td>
+        <td style="font-size:0.78rem;">{{ c.owner_name or '—' }}</td>
+        <td>
+            {% if c.signal_id %}
+            <a href="/projects/{{ project.id }}/documents?signal={{ c.signal_id }}"
+               style="font-size:0.75rem;color:var(--primary-light);" title="{{ _('Source signal') }}">
+                #{{ c.signal_id }}
+            </a>
+            {% elif c.tension_id %}
+            <a href="/projects/{{ project.id }}/documents/tensions#tension-{{ c.tension_id }}"
+               style="font-size:0.75rem;color:var(--primary-light);" title="{{ _('Source tension') }}">
+                T#{{ c.tension_id }}
+            </a>
+            {% else %}<span style="color:var(--text-muted);">—</span>{% endif %}
+        </td>
+        <td style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;">
+            {{ c.updated_at | format_date }}
+        </td>
+        <td style="text-align:right;">
+            <a href="/projects/{{ project.id }}/decisions/{{ c.id }}"
+               class="btn btn-ghost btn-sm" style="font-size:0.75rem;padding:0.2rem 0.5rem;">{{ _("Open →") }}</a>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state">
+    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+        <rect x="8" y="6" width="32" height="36" rx="4"/><path d="M16 16h16M16 22h16M16 28h10"/>
+        <circle cx="36" cy="36" r="7" fill="var(--surface)" stroke="currentColor"/>
+        <path d="M34 36h4M36 34v4"/>
+    </svg>
+    <p style="font-size:0.9rem;margin:0;">{{ _("No decision cases yet.") }}</p>
+    {% if is_writer %}
+    <button class="btn btn-primary btn-sm" style="margin-top:0.75rem;" data-on-click='[["call","openCreateModal",[],0]]'>{{ _("Create first case") }}</button>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- ── Create Case Modal ── -->
+{% if is_writer %}
+<div id="create-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.5rem;width:min(520px,92vw);max-height:90vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+            <h2 style="font-size:1rem;font-weight:700;margin:0;">{{ _("New Decision Case") }}</h2>
+            <button data-on-click='[["call","closeCreateModal",[],0]]' style="background:none;border:none;font-size:1.2rem;cursor:pointer;color:var(--text-muted);" aria-label="{{ _('Close') }}">✕</button>
+        </div>
+        <form id="create-form" data-on-submit='[["call","submitCreate",[{"$":"event"}],0]]'>
+            <div style="margin-bottom:0.85rem;">
+                <label style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:0.3rem;">{{ _("Title") }} <span style="color:var(--danger)">*</span></label>
+                <input id="c-title" type="text" required placeholder="{{ _('Brief descriptive title for this decision') }}" style="width:100%;padding:0.4rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:0.85rem;">
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.85rem;">
+                <div>
+                    <label style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:0.3rem;">{{ _("Trigger type") }}</label>
+                    <select id="c-trigger" style="width:100%;padding:0.4rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:0.82rem;">
+                        <option value="continuous">{{ _("Continuous") }}</option>
+                        <option value="cadenced">{{ _("Cadenced") }}</option>
+                        <option value="manual">{{ _("Manual") }}</option>
+                    </select>
+                </div>
+                <div>
+                    <label style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:0.3rem;">{{ _("Severity") }}</label>
+                    <select id="c-severity" style="width:100%;padding:0.4rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:0.82rem;">
+                        <option value="">{{ _("— unset —") }}</option>
+                        <option value="low">{{ _("Low") }}</option>
+                        <option value="medium">{{ _("Medium") }}</option>
+                        <option value="high">{{ _("High") }}</option>
+                        <option value="critical">{{ _("Critical") }}</option>
+                    </select>
+                </div>
+            </div>
+            <div style="margin-bottom:0.85rem;">
+                <label style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:0.3rem;">{{ _("Impact scope") }}</label>
+                <input id="c-scope" type="text" placeholder="{{ _('Which capabilities / domains are affected?') }}" style="width:100%;padding:0.4rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:0.85rem;">
+            </div>
+            <div style="margin-bottom:1rem;">
+                <label style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:0.3rem;">{{ _("Description") }}</label>
+                <textarea id="c-desc" rows="3" placeholder="{{ _('Context and background…') }}" style="width:100%;padding:0.4rem 0.6rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font-size:0.82rem;resize:vertical;"></textarea>
+            </div>
+            <div id="create-error" style="display:none;color:var(--danger);font-size:0.8rem;margin-bottom:0.75rem;"></div>
+            <div style="display:flex;gap:0.5rem;justify-content:flex-end;">
+                <button type="button" class="btn btn-ghost btn-sm" data-on-click='[["call","closeCreateModal",[],0]]'>{{ _("Cancel") }}</button>
+                <button type="submit" class="btn btn-primary btn-sm" id="create-submit-btn">{{ _("Create case") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Creating\u2026": _("Creating\u2026"), "Create case": _("Create case")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID = {{ project.id }};
+const API_BASE = `/api/v1/projects/${PROJECT_ID}`;
+
+/* ── Client-side filter ── */
+function applyFilters() {
+    const status   = document.getElementById('f-status').value;
+    const severity = document.getElementById('f-severity').value;
+    const trigger  = document.getElementById('f-trigger').value;
+    const search   = (document.getElementById('f-search').value || '').toLowerCase().trim();
+    document.querySelectorAll('#case-table tbody tr.case-row').forEach(tr => {
+        const ok =
+            (!status   || tr.dataset.status   === status)   &&
+            (!severity || tr.dataset.severity  === severity) &&
+            (!trigger  || tr.dataset.trigger   === trigger)  &&
+            (!document.getElementById('f-mine').checked || tr.dataset.mine) &&
+            (!search   || tr.dataset.title.includes(search));
+        tr.style.display = ok ? '' : 'none';
+    });
+}
+
+function clearFilters() {
+    ['f-status','f-severity','f-trigger'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('f-search').value = '';
+    document.getElementById('f-mine').checked = false;
+    applyFilters();
+}
+
+/* ── Create modal ── */
+function openCreateModal() {
+    const m = document.getElementById('create-modal');
+    if (m) { m.style.display = 'flex'; document.getElementById('c-title').focus(); }
+}
+function closeCreateModal() {
+    const m = document.getElementById('create-modal');
+    if (m) m.style.display = 'none';
+}
+
+async function submitCreate(e) {
+    e.preventDefault();
+    const btn = document.getElementById('create-submit-btn');
+    const err = document.getElementById('create-error');
+    btn.disabled = true; btn.textContent = _t('Creating…');
+    err.style.display = 'none';
+
+    const body = {
+        title:        document.getElementById('c-title').value.trim(),
+        trigger_type: document.getElementById('c-trigger').value,
+        severity:     document.getElementById('c-severity').value || null,
+        impact_scope: document.getElementById('c-scope').value.trim() || null,
+        description:  document.getElementById('c-desc').value.trim() || null,
+    };
+
+    try {
+        const r = await apiFetch(`${API_BASE}/decisions`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body),
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+        window.location.href = `/projects/${PROJECT_ID}/decisions/${data.id}`;
+    } catch(ex) {
+        err.textContent = ex.message;
+        err.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = _t('Create case');
+    }
+}
+
+/* Close modal on backdrop click */
+document.getElementById('create-modal')?.addEventListener('click', function(e) {
+    if (e.target === this) closeCreateModal();
+});
+</script>
+{% endblock %}

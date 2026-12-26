@@ -1,0 +1,793 @@
+{% extends "base.html" %}
+{% block title %}Signal Tensions — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/documents">{{ _("Documents") }}</a> /
+    <strong>{{ _("Signal Tensions") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h1 class="page-title">{{ _("Signal Tensions") }}</h1>
+        <p class="page-subtitle">{{ _("Structural contradictions detected across validated signals — same DC anchor, opposing directions") }}</p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/projects/{{ project.id }}/documents" class="btn btn-ghost">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M8.5 2.5L4 7l4.5 4.5"/>
+            </svg>
+            {{ _("Documents") }}
+        </a>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["tension",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+    </div>
+</div>
+
+<!-- KPI bar -->
+<div class="kpi-row" style="margin-bottom:1.5rem;">
+    <div class="kpi-card {% if summary.total_active > 0 %}kpi-warning{% endif %}">
+        <div class="kpi-val">{{ summary.total_active }}</div>
+        <div class="kpi-lbl">{{ _("Active tensions") }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-val">{{ tensions_resolved | length }}</div>
+        <div class="kpi-lbl">{{ _("Resolved") }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-val">{{ summary.by_anchor | length }}</div>
+        <div class="kpi-lbl">{{ _("DCs affected") }}</div>
+    </div>
+    {% if summary.most_tensioned_dc %}
+    <div class="kpi-card">
+        <div class="kpi-val" style="font-size:0.85rem;letter-spacing:0">{{ summary.most_tensioned_dc }}</div>
+        <div class="kpi-lbl">{{ _("Most tensioned DC") }}</div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Tabs -->
+<div class="tab-bar" style="margin-bottom:1.25rem;">
+    <button class="tab-btn active" data-on-click='[["call","switchTab",["active",{"$":"el"}],0]]'>
+        Active
+        {% if summary.total_active > 0 %}
+        <span class="badge badge-warning" style="margin-left:6px;">{{ summary.total_active }}</span>
+        {% endif %}
+    </button>
+    <button class="tab-btn" data-on-click='[["call","switchTab",["resolved",{"$":"el"}],0]]'>
+        {{ _("Resolved") }}
+        <span class="badge" style="margin-left:6px;">{{ tensions_resolved | length }}</span>
+    </button>
+    <button class="tab-btn" data-on-click='[["call","switchTab",["graph",{"$":"el"}],0]]'>
+        🕸 Graph
+        {% if summary.total_active > 0 %}
+        <span class="badge" style="margin-left:6px;">{{ summary.by_anchor | length }} DC</span>
+        {% endif %}
+    </button>
+</div>
+
+<!-- ── Active tensions ───────────────────────────────────────────────── -->
+<div id="tab-active">
+{% if tensions_active %}
+<div class="tensions-list">
+{% for t in tensions_active %}
+<div class="tension-card" id="tension-{{ t.tension_id }}">
+    <div class="tension-header">
+        <div class="tension-dc">
+            <span class="badge badge-dc">{{ t.dc_anchor_id }}</span>
+            {% if t.reason and t.reason.startswith('[ANA-08') %}
+            <span title="{{ _('Cross-period reversal: direction changed between analytical cycles') }}"
+                  style="font-size:0.75rem;font-weight:700;padding:0.1rem 0.4rem;border-radius:4px;
+                         background:rgba(239,68,68,0.12);color:#ef4444;border:1px solid rgba(239,68,68,0.3);
+                         white-space:nowrap;margin-left:0.25rem;">
+                {{ _("⚡ Inter-period reversal") }}
+            </span>
+            {% endif %}
+        </div>
+        {% if t.kind in ('rupture', 'rupture_exposure') %}
+        <div class="tension-directions">
+            <span class="direction-badge direction-degradation"
+                  title="{{ _('A component of the DC changed state: the DC level, or a commitment, is no longer reached') }}">
+                ⬇ {{ _("Rupture") if t.kind == 'rupture' else _("Realization exposed") }}
+            </span>
+        </div>
+        {% elif t.kind == 'expired_promise' %}
+        <div class="tension-directions">
+            <span class="direction-badge" style="background:rgba(251,191,36,0.15);color:#b45309;"
+                  title="{{ _('A promise whose period is over, on a realization that relies on this DC: announced vs. observed') }}">
+                ⌛ {{ _("Expired promise") }}
+            </span>
+        </div>
+        {% else %}
+        <div class="tension-directions">
+            <span class="direction-badge direction-degradation">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M5 2v6M2 5l3 3 3-3"/>
+                </svg>
+                {{ _("Degradation") }}
+            </span>
+            <span style="color:var(--text3);font-size:0.75rem;padding:0 4px;">{{ _("vs") }}</span>
+            <span class="direction-badge direction-reinforcement">
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M5 8V2M2 5l3-3 3 3"/>
+                </svg>
+                {{ _("Reinforcement") }}
+            </span>
+        </div>
+        {% endif %}
+        <div class="tension-meta">
+            <span class="tension-date">{{ t.detected_at | format_date }}</span>
+        </div>
+    </div>
+    <div class="tension-body">
+        <div class="tension-signals">
+            <div class="tension-signal signal-a">
+                <div class="signal-label">{{ _("Signal #%(signal_a_id)s", signal_a_id=t.signal_a_id) }}</div>
+                <div class="signal-attrs">
+                    <span class="attr-pill">{{ t.direction_a or '?' }}</span>
+                    {% if t.dimension_a %}<span class="attr-pill attr-dim">{{ t.dimension_a }}</span>{% endif %}
+                    {% if t.class_a %}<span class="attr-pill attr-class">{{ t.class_a }}</span>{% endif %}
+                </div>
+                <a href="/projects/{{ project.id }}/documents?signal={{ t.signal_a_id }}" class="signal-link">{{ _("View signal →") }}</a>
+            </div>
+            <div class="tension-vs">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="var(--text3)" stroke-width="1.2">
+                    <path d="M4 10h12M10 4l6 6-6 6"/>
+                </svg>
+            </div>
+            {% if t.kind == 'rupture' %}
+            <div class="tension-signal signal-b">
+                <div class="signal-label">{{ t.dimension_a or '' }}: {{ t.level_before or '—' }} → {{ t.level_after or '—' }}</div>
+                <div class="signal-attrs"><span class="attr-pill">{{ _("DC level") }} {{ t.effective_before or '—' }} → {{ t.effective_after or '—' }}</span>
+                    {% if t.occurred_on %}<span class="attr-pill">{{ t.occurred_on }}</span>{% endif %}
+                    {% if t.expected_recovery_on %}<span class="attr-pill">{{ _("recovery expected by") }} {{ t.expected_recovery_on }}</span>{% endif %}</div>
+            </div>
+            {% elif t.kind in ('expired_promise', 'rupture_exposure') %}
+            <div class="tension-signal signal-b">
+                <div class="signal-label">{{ _("Realization") }} #{{ t.re_node_id }}</div>
+                <div class="signal-attrs"><span class="attr-pill">{{ t.re_node_name or '—' }}</span></div>
+                <a href="/projects/{{ project.id }}/nodes/realization/{{ t.re_node_id }}" class="signal-link">{{ _("View realization →") }}</a>
+            </div>
+            {% else %}
+            <div class="tension-signal signal-b">
+                <div class="signal-label">{{ _("Signal #%(signal_b_id)s", signal_b_id=t.signal_b_id) }}</div>
+                <div class="signal-attrs">
+                    <span class="attr-pill">{{ t.direction_b or '?' }}</span>
+                    {% if t.dimension_b %}<span class="attr-pill attr-dim">{{ t.dimension_b }}</span>{% endif %}
+                    {% if t.class_b %}<span class="attr-pill attr-class">{{ t.class_b }}</span>{% endif %}
+                </div>
+                <a href="/projects/{{ project.id }}/documents?signal={{ t.signal_b_id }}" class="signal-link">{{ _("View signal →") }}</a>
+            </div>
+            {% endif %}
+        </div>
+        {% if t.reason %}
+        <div class="tension-reason">{{ t.reason }}</div>
+        {% endif %}
+    </div>
+    <div class="tension-footer">
+        <button class="btn btn-ghost btn-sm" data-on-click='[["call","openResolveModal",[{{ (t.tension_id)|tojson }}],0]]'>
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M2 7l3 3 6-6"/>
+            </svg>
+            {{ _("Resolve") }}
+        </button>
+        <button class="btn btn-ghost btn-sm" data-on-click='[["call","refreshAnchor",[{{ (((t.dc_anchor_id)|string))|tojson }}],0]]'>
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M11 2.5A5 5 0 1 0 11.5 7"/>
+                <path d="M11 2.5V5.5h-3"/>
+            </svg>
+            {{ _("Refresh anchor") }}
+        </button>
+        {# ── WP4: Decision Case button ── #}
+        <span id="tension-case-wrap-{{ t.tension_id }}" style="display:inline-flex;align-items:center;">
+            <button class="btn btn-ghost btn-sm"
+                    id="tension-case-btn-{{ t.tension_id }}"
+                    style="font-size:0.75rem;color:#7c3aed;border-color:rgba(167,139,250,0.4);display:none;"
+                    data-on-click='[["call","createOrOpenTensionCase",[{{ (t.tension_id)|tojson }},{"$":"el"}],0]]'>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" style="flex-shrink:0;">
+                    <circle cx="6" cy="3" r="1.2"/><path d="M6 4.2V6.5"/><path d="M6 6.5L3.5 9.5"/><path d="M6 6.5L8.5 9.5"/><circle cx="3.5" cy="10.3" r="0.9"/><circle cx="8.5" cy="10.3" r="0.9"/>
+                </svg>
+                <span id="tension-case-label-{{ t.tension_id }}">{{ _("Decision Case") }}</span>
+            </button>
+            <span id="tension-case-badge-{{ t.tension_id }}" style="font-size:0.75rem;margin-left:4px;"></span>
+        </span>
+        <button class="ann-trigger-btn" style="font-size:0.75rem;padding:.25rem .5rem;"
+                data-on-click='[["call","openAnnotationDrawer",["tension",{{ (((t.tension_id)|string))|tojson }},{{ ("Tension: " ~ ((t.dc_anchor_id)|string))|tojson }}],0]]'
+                title="{{ _('Annotate this tension') }}">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        </button>
+    </div>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="var(--text3)" stroke-width="1.2" stroke-linecap="round">
+        <circle cx="24" cy="24" r="20"/>
+        <path d="M24 14v12M24 32v2"/>
+    </svg>
+    <p class="empty-title">{{ _("No active tensions") }}</p>
+    <p class="empty-body">{{ _("Tensions are detected automatically when a signal is validated with a direction that contradicts another validated signal on the same DC anchor.") }}</p>
+</div>
+{% endif %}
+</div>
+
+<!-- ── Resolved tensions ─────────────────────────────────────────────── -->
+<div id="tab-resolved" style="display:none;">
+{% if tensions_resolved %}
+<div class="tensions-list">
+{% for t in tensions_resolved %}
+<div class="tension-card tension-resolved">
+    <div class="tension-header">
+        <div class="tension-dc">
+            <span class="badge badge-dc">{{ t.dc_anchor_id }}</span>
+        </div>
+        <span class="badge badge-success">{{ _("Resolved") }}</span>
+        <div class="tension-meta">
+            <span class="tension-date">{{ t.resolved_at | format_date }}</span>
+            {% if t.resolved_by %}<span class="tension-date">by {{ t.resolved_by }}</span>{% endif %}
+        </div>
+    </div>
+    {% if t.resolution_note %}
+    <div class="tension-resolution-note">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M2 7l3 3 5-5"/>
+        </svg>
+        {{ t.resolution_note }}
+    </div>
+    {% endif %}
+    <div class="tension-signals tension-signals-compact">
+        <span class="signal-ref">{{ _("Signal #%(signal_a_id)s (%(direction_a)s)", signal_a_id=t.signal_a_id, direction_a=t.direction_a) }}</span>
+        <span style="color:var(--text3)">{{ _("vs") }}</span>
+        {% if t.kind == 'rupture' %}
+        <span class="signal-ref">{{ t.dimension_a or '' }}: {{ t.level_before or '—' }} → {{ t.level_after or '—' }}</span>
+        {% elif t.kind in ('expired_promise', 'rupture_exposure') %}
+        <span class="signal-ref">{{ _("Realization") }} #{{ t.re_node_id }} {{ t.re_node_name or '' }}</span>
+        {% else %}
+        <span class="signal-ref">{{ _("Signal #%(signal_b_id)s (%(direction_b)s)", signal_b_id=t.signal_b_id, direction_b=t.direction_b) }}</span>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <p class="empty-title">{{ _("No resolved tensions yet") }}</p>
+</div>
+{% endif %}
+</div>
+
+<!-- ── ANA-06: Force-directed DC tension graph ──────────────────────── -->
+<div id="tab-graph" style="display:none;">
+
+{# Build graph data from active tensions #}
+{% set graph_nodes = {} %}
+{% set graph_edges = [] %}
+{% for t in tensions_active %}
+    {% if t.dc_anchor_id not in graph_nodes %}
+        {% set _ = graph_nodes.update({t.dc_anchor_id: {'id': t.dc_anchor_id, 'count': 0}}) %}
+    {% endif %}
+    {% set _ = graph_nodes[t.dc_anchor_id].update({'count': graph_nodes[t.dc_anchor_id]['count'] + 1}) %}
+{% endfor %}
+
+<div style="display:flex; align-items:center; gap:1rem; margin-bottom:1rem; flex-wrap:wrap;">
+    <h3 style="margin:0; font-size:0.95rem; color:var(--text);">{{ _("DC Tension Graph") }}</h3>
+    <span style="font-size:0.78rem; color:var(--text-muted);">
+        {{ _("%(graph_nodes)s DCs · %(tensions_active)s tensions", graph_nodes=graph_nodes | length, tensions_active=tensions_active | length) }}
+    </span>
+    <div style="margin-left:auto; display:flex; gap:0.75rem; font-size:0.75rem; color:var(--text-muted); align-items:center;">
+        <span><span style="display:inline-block;width:10px;height:2px;background:#ef4444;vertical-align:middle;"></span> {{ _("Degradation vs Reinforcement") }}</span>
+        <span><span style="display:inline-block;width:10px;height:2px;background:#f59e42;vertical-align:middle;"></span> {{ _("Other") }}</span>
+        <span title="{{ _('Drag nodes to rearrange') }}">{{ _("⟳ Drag to rearrange") }}</span>
+    </div>
+</div>
+
+{% if tensions_active %}
+<div style="border:1px solid var(--border); border-radius:12px; background:var(--surface); overflow:hidden;">
+    <svg id="tension-graph-svg" style="width:100%; height:480px; display:block;"></svg>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+(function() {
+// ── Graph data from server ──────────────────────────────────────────
+const TENSIONS = {{ tensions_active | tojson }};
+
+// Build unique node set and edge list
+const nodeMap = {};
+const edges   = [];
+
+TENSIONS.forEach(t => {
+    if (!nodeMap[t.dc_anchor_id]) {
+        nodeMap[t.dc_anchor_id] = { id: t.dc_anchor_id, count: 0 };
+    }
+    nodeMap[t.dc_anchor_id].count++;
+
+    edges.push({
+        source:     t.dc_anchor_id,
+        target:     t.dc_anchor_id,   // self-loop placeholder until multi-DC tensions exist
+        tension_id: t.tension_id,
+        direction_a: t.direction_a,
+        direction_b: t.direction_b,
+        severity:   t.severity || 'medium',
+        sig_a:      t.signal_a_id,
+        sig_b:      t.signal_b_id,
+    });
+});
+
+// For now tensions are intra-DC (same anchor) — add a synthetic node per signal pair
+// so the graph has meaningful edges: node = DC, edge connects to itself OR
+// we create phantom nodes for each distinct signal within the same DC.
+// Better approach: group tensions per DC as node weight, show multi-DC links if any.
+
+const nodes = Object.values(nodeMap);
+
+// Build intra-DC signal-pair edges (within same DC)
+// Each tension becomes an edge between two "signal nodes" sharing the DC
+const sigNodes = {};
+const sigEdges = [];
+TENSIONS.forEach(t => {
+    const idA = `s${t.signal_a_id}`;
+    // An expired promise opposes a signal and a realization (no second signal)
+    const idB = t.kind === 'expired_promise' ? `re${t.re_node_id}` : `s${t.signal_b_id}`;
+    if (!sigNodes[idA]) sigNodes[idA] = { id: idA, dc: t.dc_anchor_id, sig_id: t.signal_a_id, direction: t.direction_a };
+    if (!sigNodes[idB]) sigNodes[idB] = t.kind === 'expired_promise'
+        ? { id: idB, dc: t.dc_anchor_id, sig_id: null, re_id: t.re_node_id, direction: 'realization' }
+        : { id: idB, dc: t.dc_anchor_id, sig_id: t.signal_b_id, direction: t.direction_b };
+    sigEdges.push({
+        source: idA, target: idB,
+        tension_id: t.tension_id,
+        severity: t.severity || 'medium',
+        is_degradation_vs_reinforcement: (
+            (t.direction_a === 'degradation'  && t.direction_b === 'reinforcement') ||
+            (t.direction_a === 'reinforcement' && t.direction_b === 'degradation')
+        ),
+    });
+});
+
+const allNodes = [
+    ...nodes.map(n => ({ ...n, type: 'dc' })),
+    ...Object.values(sigNodes).map(n => ({ ...n, type: 'signal' })),
+];
+// Add DC→signal edges
+const dcSigEdges = Object.values(sigNodes).map(n => ({
+    source: n.dc, target: n.id, type: 'membership', tension_id: null,
+}));
+const allEdges = [...dcSigEdges, ...sigEdges];
+
+// ── D3 force simulation ────────────────────────────────────────────
+const svg  = document.getElementById('tension-graph-svg');
+const W    = svg.clientWidth  || 800;
+const H    = svg.clientHeight || 480;
+
+// Minimal D3-like implementation using requestAnimationFrame
+// (avoids external CDN dependency)
+const SEV_COLORS = { high: '#ef4444', medium: '#f59e42', low: '#a78bfa' };
+const DIR_COLORS = { degradation: '#ef4444', reinforcement: '#34d399', uncertain: '#94a3b8' };
+
+// ── Initialise positions ───────────────────────────────────────────
+const nodeById = {};
+allNodes.forEach((n, i) => {
+    const angle = (i / allNodes.length) * 2 * Math.PI;
+    const r     = n.type === 'dc' ? H * 0.32 : H * 0.18;
+    n.x  = W/2 + r * Math.cos(angle);
+    n.y  = H/2 + r * Math.sin(angle);
+    n.vx = 0; n.vy = 0;
+    nodeById[n.id] = n;
+});
+
+// resolve edge source/target to node objects
+allEdges.forEach(e => {
+    e.src = nodeById[e.source];
+    e.tgt = nodeById[e.target];
+});
+
+// ── Build SVG elements ─────────────────────────────────────────────
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs={}) {
+    const e = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([k,v]) => e.setAttribute(k, v));
+    return e;
+}
+
+const gEdges = el('g'); svg.appendChild(gEdges);
+const gNodes = el('g'); svg.appendChild(gNodes);
+const gLabels= el('g'); svg.appendChild(gLabels);
+
+// Draw arrow marker
+const defs = el('defs'); svg.insertBefore(defs, gEdges);
+['#ef4444','#f59e42','#a78bfa','#64748b'].forEach((c,i) => {
+    const m = el('marker', {id:`arr${i}`,markerWidth:'8',markerHeight:'8',refX:'7',refY:'3',orient:'auto'});
+    const p = el('path', {d:'M0,0 L0,6 L8,3 z', fill: c});
+    m.appendChild(p); defs.appendChild(m);
+});
+
+const edgeEls = allEdges.map(e => {
+    const isMain = e.type !== 'membership';
+    const color  = e.is_degradation_vs_reinforcement ? '#ef4444'
+                 : isMain ? SEV_COLORS[e.severity] || '#94a3b8'
+                 : '#334155';
+    const line = el('line', {
+        stroke: color,
+        'stroke-width': isMain ? (e.severity === 'high' ? 2.5 : 1.8) : 0.8,
+        'stroke-opacity': isMain ? 0.85 : 0.25,
+        'stroke-dasharray': isMain ? '' : '3 3',
+        style: 'cursor:' + (isMain ? 'pointer' : 'default'),
+    });
+    if (isMain) {
+        line.addEventListener('click', () => {
+            // Scroll to tension card in list tab
+            const btn = document.querySelector('.tab-btn');
+            if (btn) btn.click();
+            setTimeout(() => {
+                const card = document.getElementById('tension-' + e.tension_id);
+                if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 100);
+        });
+        const title = document.createElementNS(NS, 'title');
+        title.textContent = `Tension #${e.tension_id} (${e.severity})`;
+        line.appendChild(title);
+    }
+    gEdges.appendChild(line);
+    return { el: line, data: e };
+});
+
+const nodeEls = allNodes.map(n => {
+    const isDC     = n.type === 'dc';
+    const r        = isDC ? Math.min(10 + (n.count || 1) * 3, 28) : 7;
+    const fill     = isDC ? 'rgba(91,79,211,0.2)' : (DIR_COLORS[n.direction] || '#64748b') + '33';
+    const stroke   = isDC ? '#5B4FD3' : (DIR_COLORS[n.direction] || '#64748b');
+    const circle   = el('circle', { r, fill, stroke, 'stroke-width': isDC ? 2 : 1.5, style: 'cursor:grab;' });
+
+    if (isDC) {
+        const title = document.createElementNS(NS, 'title');
+        title.textContent = `${n.id} — ${n.count} tension${n.count > 1 ? 's' : ''}`;
+        circle.appendChild(title);
+    } else {
+        circle.addEventListener('click', () => {
+            window.open(n.re_id ? `/projects/{{ project.id }}/nodes/realization/${n.re_id}`
+                                : `/projects/{{ project.id }}/documents?signal=${n.sig_id}`, '_blank');
+        });
+        const title = document.createElementNS(NS, 'title');
+        title.textContent = n.re_id ? `Realization #${n.re_id}` : `Signal #${n.sig_id} (${n.direction || '?'})`;
+        circle.appendChild(title);
+    }
+    // Drag
+    let dragging = false, dx = 0, dy = 0;
+    circle.addEventListener('mousedown', ev => {
+        dragging = true; n.fx = n.x; n.fy = n.y;
+        dx = ev.clientX - n.x; dy = ev.clientY - n.y;
+        ev.preventDefault();
+    });
+    svg.addEventListener('mousemove', ev => {
+        if (!dragging) return;
+        n.fx = ev.clientX - dx; n.fy = ev.clientY - dy;
+    });
+    window.addEventListener('mouseup', () => { if (dragging) { dragging = false; delete n.fx; delete n.fy; } });
+
+    gNodes.appendChild(circle);
+    return { el: circle, node: n };
+});
+
+// DC labels
+const labelEls = allNodes.filter(n => n.type === 'dc').map(n => {
+    const short = n.id.split('_').slice(-2).join(' ');
+    const text  = el('text', {
+        'text-anchor': 'middle', 'font-size': '9', fill: 'var(--text-muted)',
+        'pointer-events': 'none',
+    });
+    text.textContent = short;
+    gLabels.appendChild(text);
+    return { el: text, node: n };
+});
+
+// ── Force simulation (simple Euler integration) ────────────────────
+const K_REPEL  = 3500;
+const K_SPRING = 0.04;
+const K_DC_PULL = 0.06;
+const DAMPING  = 0.82;
+const REST_DC  = 80;
+const REST_SIG = 50;
+
+function tick() {
+    // Repulsion between all node pairs
+    for (let i = 0; i < allNodes.length; i++) {
+        for (let j = i+1; j < allNodes.length; j++) {
+            const a = allNodes[i], b = allNodes[j];
+            const ddx = a.x - b.x, ddy = a.y - b.y;
+            const dist2 = ddx*ddx + ddy*ddy + 1;
+            const f = K_REPEL / dist2;
+            a.vx += f * ddx; a.vy += f * ddy;
+            b.vx -= f * ddx; b.vy -= f * ddy;
+        }
+    }
+    // Spring attraction along edges
+    allEdges.forEach(e => {
+        if (!e.src || !e.tgt || e.src === e.tgt) return;
+        const ddx = e.tgt.x - e.src.x, ddy = e.tgt.y - e.src.y;
+        const dist = Math.sqrt(ddx*ddx + ddy*ddy) || 1;
+        const rest = e.type === 'membership' ? REST_SIG : REST_DC;
+        const f    = (dist - rest) * (e.type === 'membership' ? K_DC_PULL : K_SPRING);
+        const fx   = (f * ddx) / dist, fy = (f * ddy) / dist;
+        e.src.vx += fx; e.src.vy += fy;
+        e.tgt.vx -= fx; e.tgt.vy -= fy;
+    });
+    // Centre gravity
+    allNodes.forEach(n => {
+        n.vx += (W/2 - n.x) * 0.003;
+        n.vy += (H/2 - n.y) * 0.003;
+    });
+    // Integrate + boundary
+    allNodes.forEach(n => {
+        if (n.fx !== undefined) { n.x = n.fx; n.y = n.fy; n.vx = 0; n.vy = 0; return; }
+        n.vx *= DAMPING; n.vy *= DAMPING;
+        n.x = Math.max(20, Math.min(W-20, n.x + n.vx));
+        n.y = Math.max(20, Math.min(H-20, n.y + n.vy));
+    });
+    // Update DOM
+    edgeEls.forEach(({el: line, data: e}) => {
+        if (!e.src || !e.tgt) return;
+        line.setAttribute('x1', e.src.x); line.setAttribute('y1', e.src.y);
+        line.setAttribute('x2', e.tgt.x); line.setAttribute('y2', e.tgt.y);
+    });
+    nodeEls.forEach(({el: circle, node: n}) => {
+        circle.setAttribute('cx', n.x); circle.setAttribute('cy', n.y);
+    });
+    labelEls.forEach(({el: text, node: n}) => {
+        text.setAttribute('x', n.x); text.setAttribute('y', n.y + 22);
+    });
+    requestAnimationFrame(tick);
+}
+
+// Only run when tab is visible
+document.getElementById('tab-graph').addEventListener('tab-shown', () => tick());
+})();
+</script>
+
+<div style="margin-top:0.75rem; display:flex; gap:1rem; flex-wrap:wrap; font-size:0.75rem; color:var(--text-muted);">
+    <span>{{ _("🟣 DC node (size = tension count)") }}</span>
+    <span style="color:#34d399;">{{ _("● Reinforcement signal") }}</span>
+    <span style="color:#ef4444;">{{ _("● Degradation signal") }}</span>
+    <span>{{ _("— Click an edge to jump to the tension card") }}</span>
+    <span>{{ _("— Click a signal node to view it") }}</span>
+</div>
+
+{% else %}
+<div class="empty-state" style="padding:3rem; text-align:center; color:var(--text-muted);">
+    <p>{{ _("No active tensions to display.") }}</p>
+</div>
+{% endif %}
+</div>
+
+<!-- ── Resolve modal ─────────────────────────────────────────────────── -->
+<div class="dialog-overlay" id="resolve-overlay" style="display:none;" data-on-click='[["when_self",[["call","closeResolveModal",[],0]]]]'>
+    <div class="dialog" style="max-width:520px;">
+        <div class="dialog-header">
+            <div class="dialog-icon" style="background:rgba(var(--strada-accent-rgb),.1);">
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="var(--strada-accent)" stroke-width="1.5" stroke-linecap="round">
+                    <path d="M4 11l4 4 8-8"/>
+                </svg>
+            </div>
+            <div>
+                <h2 class="dialog-title">{{ _("Resolve tension") }}</h2>
+                <p class="dialog-subtitle">{{ _("Document why this contradiction is acceptable") }}</p>
+            </div>
+            <button class="dialog-close" data-on-click='[["call","closeResolveModal",[],0]]'>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                    <path d="M3 3l10 10M13 3L3 13"/>
+                </svg>
+            </button>
+        </div>
+        <div class="dialog-body">
+            <input type="hidden" id="resolve-tension-id" value="">
+            <div class="form-group">
+                <label class="form-label">{{ _("Your name / identifier") }}</label>
+                <input type="text" id="resolve-by" class="form-control"
+                       placeholder="{{ _('analyst@company.com') }}">
+            </div>
+            <div class="form-group" style="margin-top:1rem;">
+                <label class="form-label">{{ _("Resolution rationale") }}</label>
+                <textarea id="resolve-note" class="form-control" rows="4"
+                          placeholder="{{ _('e.g. Signal A reflects the planned state (2025 roadmap), Signal B reflects current operational reality — both are accurate at different temporal layers.') }}"></textarea>
+            </div>
+        </div>
+        <div class="dialog-footer">
+            <button class="btn btn-ghost" data-on-click='[["call","closeResolveModal",[],0]]'>{{ _("Cancel") }}</button>
+            <button class="btn btn-primary" data-on-click='[["call","submitResolve",[],0]]'>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                    <path d="M2 8l3.5 3.5 6.5-7"/>
+                </svg>
+                {{ _("Resolve tension") }}
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+.kpi-row { display:flex; gap:1rem; flex-wrap:wrap; }
+.kpi-card { flex:1; min-width:120px; background:var(--glass); border:0.5px solid var(--glass-border); border-radius:var(--radius-lg); padding:1rem 1.25rem; }
+.kpi-warning { border-color:rgba(232,85,66,.35); background:rgba(232,85,66,.05); }
+.kpi-val { font-size:1.75rem; font-weight:700; color:var(--text1); line-height:1; margin-bottom:.25rem; }
+.kpi-lbl { font-size:.75rem; color:var(--text3); text-transform:uppercase; letter-spacing:.04em; }
+
+.tab-bar { display:flex; gap:.25rem; border-bottom:1px solid var(--border); padding-bottom:0; }
+.tab-btn { background:none; border:none; border-bottom:2px solid transparent; padding:.5rem 1rem; font-size:.875rem; color:var(--text2); cursor:pointer; margin-bottom:-1px; }
+.tab-btn.active { color:var(--strada-accent); border-bottom-color:var(--strada-accent); font-weight:500; }
+
+.tensions-list { display:flex; flex-direction:column; gap:1rem; }
+.tension-card { background:var(--surface); border:0.5px solid var(--border); border-radius:var(--radius-lg); overflow:hidden; }
+.tension-resolved { opacity:.75; }
+.tension-header { display:flex; align-items:center; gap:.75rem; padding:.875rem 1.25rem; border-bottom:0.5px solid var(--border); background:var(--glass); }
+.tension-directions { display:flex; align-items:center; gap:.25rem; margin-left:auto; }
+.tension-meta { display:flex; gap:.5rem; align-items:center; }
+.tension-date { font-size:.75rem; color:var(--text3); }
+.tension-body { padding:1.25rem; }
+.tension-footer { padding:.75rem 1.25rem; border-top:0.5px solid var(--border); display:flex; gap:.5rem; background:var(--bg); }
+
+.badge-dc { background:rgba(196,123,12,.12); color:#C47B0C; font-size:0.75rem; font-weight:600; letter-spacing:.02em; padding:2px 8px; border-radius:4px; }
+.direction-badge { display:inline-flex; align-items:center; gap:4px; font-size:0.75rem; font-weight:600; padding:2px 8px; border-radius:4px; }
+.direction-degradation { background:rgba(232,85,66,.12); color:#E85542; }
+.direction-reinforcement { background:rgba(15,155,126,.12); color:#0F9B7E; }
+
+.tension-signals { display:grid; grid-template-columns:1fr auto 1fr; gap:1rem; align-items:start; }
+.tension-signals-compact { display:flex; gap:.75rem; align-items:center; font-size:.8rem; color:var(--text2); }
+.tension-vs { display:flex; justify-content:center; align-items:center; padding-top:.5rem; }
+.tension-signal { }
+.signal-label { font-size:.8rem; font-weight:600; color:var(--text2); margin-bottom:.4rem; }
+.signal-attrs { display:flex; flex-wrap:wrap; gap:.3rem; margin-bottom:.5rem; }
+.attr-pill { font-size:0.75rem; padding:1px 7px; border-radius:3px; background:var(--glass); border:0.5px solid var(--border); color:var(--text2); }
+.attr-dim { background:rgba(91,79,211,.08); border-color:rgba(91,79,211,.2); color:var(--bp); }
+.attr-class { background:rgba(59,111,232,.08); border-color:rgba(59,111,232,.2); color:var(--bt); }
+.signal-link { font-size:.75rem; color:var(--strada-accent); text-decoration:none; }
+.signal-link:hover { text-decoration:underline; }
+.signal-ref { font-size:.8rem; color:var(--text2); }
+
+.tension-reason { margin-top:.75rem; padding:.75rem; background:var(--glass); border-radius:var(--radius-md); font-size:.8rem; color:var(--text2); border-left:3px solid var(--border); }
+.tension-resolution-note { padding:.75rem 1.25rem; font-size:.8rem; color:var(--text2); display:flex; gap:.5rem; align-items:flex-start; border-bottom:0.5px solid var(--border); background:rgba(15,155,126,.04); }
+
+.badge-success { background:rgba(15,155,126,.12); color:#0F9B7E; font-size:0.75rem; font-weight:600; padding:2px 8px; border-radius:4px; }
+
+.empty-state { text-align:center; padding:4rem 2rem; }
+.empty-title { font-size:1rem; font-weight:500; color:var(--text2); margin:.75rem 0 .4rem; }
+.empty-body { font-size:.85rem; color:var(--text3); max-width:480px; margin:0 auto; }
+
+.form-group { }
+.form-label { display:block; font-size:.8rem; font-weight:500; color:var(--text2); margin-bottom:.4rem; }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Please fill in both fields": _("Please fill in both fields"), "Tension resolved": _("Tension resolved"), "No new tensions": _("No new tensions"), "Refresh failed": _("Refresh failed"), "Creating\u2026": _("Creating\u2026"), "Decision Case #": _("Decision Case #")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+function switchTab(tab, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-active').style.display   = tab === 'active'   ? '' : 'none';
+    document.getElementById('tab-resolved').style.display = tab === 'resolved' ? '' : 'none';
+    const graphTab = document.getElementById('tab-graph');
+    if (graphTab) {
+        graphTab.style.display = tab === 'graph' ? '' : 'none';
+        if (tab === 'graph') {
+            graphTab.dispatchEvent(new CustomEvent('tab-shown'));
+        }
+    }
+}
+
+function openResolveModal(tensionId) {
+    document.getElementById('resolve-tension-id').value = tensionId;
+    document.getElementById('resolve-by').value = '';
+    document.getElementById('resolve-note').value = '';
+    document.getElementById('resolve-overlay').style.display = 'flex';
+}
+function closeResolveModal() {
+    document.getElementById('resolve-overlay').style.display = 'none';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeResolveModal(); });
+
+async function submitResolve() {
+    const tid  = document.getElementById('resolve-tension-id').value;
+    const by   = document.getElementById('resolve-by').value.trim();
+    const note = document.getElementById('resolve-note').value.trim();
+    if (!by || !note) {
+        showToast(_t('Please fill in both fields'), 'warning');
+        return;
+    }
+    try {
+        const pid = {{ project.id }};
+        const resp = await apiFetch(`/api/v1/projects/${pid}/tensions/${tid}/resolve`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({resolved_by: by, resolution_note: note}),
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        closeResolveModal();
+        showToast(_t('Tension resolved'), 'success');
+        setTimeout(() => location.reload(), 800);
+    } catch(e) {
+        showToast('Error: ' + e.message, 'error');
+    }
+}
+
+async function refreshAnchor(dcAnchorId) {
+    const pid = {{ project.id }};
+    try {
+        const resp = await apiFetch(
+            `/api/v1/projects/${pid}/tensions/detect/${encodeURIComponent(dcAnchorId)}`,
+            {method: 'POST'}
+        );
+        const data = await resp.json();
+        const n = data.meta?.new_tensions ?? 0;
+        showToast(n > 0 ? `${n} new tension(s) detected` : _t('No new tensions'), n > 0 ? 'warning' : 'info');
+        if (n > 0) setTimeout(() => location.reload(), 900);
+    } catch(e) {
+        showToast(_t('Refresh failed'), 'error');
+    }
+}
+
+// ── WP4: Decision Case integration (tensions) ────────────────────────────────
+const _PROJECT_ID_T = {{ project.id }};
+
+const _TENSION_CASES = {{ tension_cases | tojson }};      // {tension id: its open case}, sent with the page
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('[id^="tension-case-btn-"]').forEach(btn => showTensionCase(btn.id.replace('tension-case-btn-', '')));
+});
+
+function showTensionCase(tensionId) {
+    const btn = document.getElementById('tension-case-btn-' + tensionId), data = _TENSION_CASES[tensionId];
+    const label = document.getElementById('tension-case-label-' + tensionId), badge = document.getElementById('tension-case-badge-' + tensionId);
+    btn.style.display = 'inline-flex';
+    btn.style.alignItems = 'center';
+    btn.setAttribute('data-case-exists', data ? 'true' : 'false');
+    if (!data) { label.textContent = '+ Decision Case'; return; }
+    btn.setAttribute('data-case-id', data.case_id);
+    btn.title = data.title;
+    label.textContent = '↗ Case #' + data.case_id;
+    if (badge) {
+        const a = document.createElement('a');
+        a.href = data.url; a.style.color = '#7c3aed'; a.textContent = data.status.replace('_', ' ');
+        badge.replaceChildren(a);
+    }
+}
+
+async function createOrOpenTensionCase(tensionId, btn) {
+    if (btn.getAttribute('data-case-exists') === 'true') {
+        window.location.href = `/projects/${_PROJECT_ID_T}/decisions/${btn.getAttribute('data-case-id')}`;
+        return;
+    }
+    btn.disabled = true;
+    const labelEl = document.getElementById('tension-case-label-' + tensionId);
+    const orig = labelEl.textContent;
+    labelEl.textContent = _t('Creating…');
+    try {
+        const r = await apiFetch(
+            `/projects/${_PROJECT_ID_T}/documents/tensions/${tensionId}/create-decision-case`,
+            { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({}) }
+        );
+        const data = await r.json();
+        if (r.status === 409 && data.case_id) { window.location.href = `/projects/${_PROJECT_ID_T}/decisions/${data.case_id}`; return; }
+        if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+        showToast(_t('Decision Case #') + data.case_id + ' created', 'success');
+        setTimeout(() => { window.location.href = data.redirect; }, 600);
+    } catch(e) {
+        showToast('Failed: ' + e.message, 'error');
+        btn.disabled = false;
+        labelEl.textContent = orig;
+    }
+}
+
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "tension" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

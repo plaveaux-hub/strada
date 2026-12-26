@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% from "readiness/_macros.html" import styles, lv, status %}
+{% block title %}{{ r.label }} — {{ _("Readiness") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/readiness">{{ _("Readiness") }}</a> / <strong>{{ r.label }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{% set natures = {'regulatory': _('Regulatory'), 'financial': _('Financial'), 'operational': _('Operational'), 'reputational': _('Reputational'), 'other': _('Other')} %}
+{% set srcname = {'project': _('project'), 'taxonomy': _('taxonomy'), 'generic': _('generic')} %}
+<div class="page-header"><div>
+  <h1>{{ r.label }} <span style="font-size:0.9rem;">{{ status(r.status) }}</span></h1>
+  <p class="rd-muted" style="margin:0.2rem 0 0;">{% if r.native %}{{ _("Native on") }} {% for a in r.anchors %}<a href="/projects/{{ project.id }}/readiness/dc/{{ a }}" style="color:inherit;">{{ labels.get(a, a) }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ r.dc }}{% endif %} ·
+    <a href="/projects/{{ project.id }}/dc-dashboard/{{ r.anchor }}" style="color:inherit;">{{ _("DC Dashboard") }}</a> ·
+    <a href="/projects/{{ project.id }}/structure/dc-bp?q={{ r.anchor | urlencode }}" style="color:inherit;">{{ _("Business processes relying on it") }}</a></p>
+</div></div>
+{% if error %}<div class="rd-banner rd-err" role="alert">{{ error }}</div>{% endif %}
+{% if notice %}<div class="rd-banner rd-ok" role="status">{{ notice }}</div>{% endif %}
+
+<section class="rd-card" aria-labelledby="rd-sum">
+  <h2 id="rd-sum">{{ _("Expected and attained") }}</h2>
+  <p style="margin:0 0 0.4rem;">{{ _("Expected") }}: {% if r.required %}{{ lv(r.required) }}{% else %}<span class="rd-muted">{{ _("no critical capability expects anything from it yet") }}</span>{% endif %}
+     · {{ _("Ready at") }}: {{ lv(r.attained) }}</p>
+  {% if r.sources %}
+  <div class="rd-muted">{{ _("Expected by") }}:</div>
+  <ul style="margin:0.2rem 0 0.4rem 1.2rem; font-size:0.8rem;">
+    {% for s in r.sources %}<li>{% set names = s.ccs | map(attribute='name') | list %}<span{% if names | length > 4 %} title="{{ names | join(', ') }}"{% endif %}>{{ names[:3 if names | length > 4 else 4] | join(', ') }}{% if names | length > 4 %} {{ _("and %(n)s others", n=names | length - 3) }}{% endif %}</span> → <a href="/projects/{{ project.id }}/nodes/business_process/{{ s.bp.id }}?tab=links">{{ s.bp.name }}</a>{% if s.bp.is_dummy %} <span class="rd-muted">({{ _("dummy: coarse attachment") }})</span>{% endif %} : {{ lv(s.level) }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% for h in r.held_by %}<div class="rd-banner rd-warn">⛓ {{ _("Held below") }} {{ lv(h.for_level) }}: {{ _("this capability depends on") }}
+    <a href="/projects/{{ project.id }}/readiness/dc/{{ h.by }}">{{ labels.get(h.by, h.by) }}</a>, {{ _("which must be ready at least at") }} {{ lv(h.min) }}.</div>{% endfor %}
+  {% for o in r.overdemand %}<div class="rd-banner rd-warn">⚠ {{ o.bp.name }}: {{ _("asks") }} {{ lv(o.level) }} {{ _("of this capability while its critical capabilities ask") }} {{ lv(o.cc_level) }} {{ _("of the process (over-demand).") }}</div>{% endfor %}
+</section>
+
+<section class="rd-card" aria-labelledby="rd-prof">
+  <h2 id="rd-prof">{{ _("Profiles") }}</h2>
+  <table class="data-table" style="font-size:0.8rem;">
+    <thead><tr><th>{{ _("Level") }}</th>{% for d in PPSD %}<th>{{ d | capitalize }}</th>{% endfor %}<th>{{ _("From") }}</th><th>{{ _("Held") }}</th></tr></thead>
+    <tbody>
+      <tr><td><em>{{ _("Today") }}</em>{% if r.levels_from %}<br><span class="rd-muted" title="{{ _('This sub-capability has no levels of its own: those of its parent are read') }}">{{ _("levels of") }} {{ r.levels_from }}</span>{% endif %}</td>{% for d in PPSD %}<td>{{ lv(r.current.get(d)) }}{% if r.declared.get(d) %}<br><span class="rd-muted">{{ _("target") }} {{ lv(r.declared[d]) }}{% if r.declared_vs.get(d) == 'over' %} ↑{% elif r.declared_vs.get(d) == 'under' %} ↓{% endif %}</span>{% endif %}</td>{% endfor %}<td></td><td></td></tr>
+      {% for p in profiles %}
+      <tr {% if p.level == r.required %}style="outline:2px solid #5B4FD3; outline-offset:-2px;"{% endif %}>
+        <td>{{ lv(p.level) }}{% if p.level == r.required %} <span class="rd-muted">({{ _("expected") }})</span>{% endif %}</td>
+        {% for d in PPSD %}{% set m = p.mins[d] %}<td>{% if m %}≥ {{ lv(m) }}{% if p.level == r.required and d in r.gap %} <span style="color:#DC2626;" aria-label="{{ _('not held') }}">✗</span>{% endif %}{% else %}<span class="rd-muted">—</span>{% endif %}</td>{% endfor %}
+        <td><span class="rd-muted" title="{{ p.why }}">{{ srcname.get(p.source, p.source) }}</span></td>
+        <td>{{ '✓' if p.held else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="rd-muted" style="margin-top:0.4rem;">↑ / ↓ : {{ _("declared target above / below what the expected level needs.") }}
+    {% if can_write %}<a href="/projects/{{ project.id }}/readiness/profiles?dc={{ r.anchor | urlencode }}">{{ _("Refine the profiles of this capability") }}</a>{% endif %}</p>
+</section>
+
+{% if natives %}
+<section class="rd-card" aria-labelledby="rd-nat">
+  <h2 id="rd-nat">{{ _("The organisation's own capabilities") }}</h2>
+  <p class="rd-muted" style="margin-top:0;">{{ _("This anchor has no level of its own: each native mapped to it is assessed on its own levels against the readiness the anchor is expected to hold, and is analysed as its own capability. A native without own levels is not assessed.") }}</p>
+  <table class="table" style="width:100%;">
+    <thead><tr><th>{{ _("Native") }}</th><th>{{ _("Coverage") }}</th><th>{{ _("Attained") }}</th><th>{{ _("Missing on") }}</th><th>{{ _("State") }}</th></tr></thead>
+    <tbody>
+    {% for x in natives %}
+      <tr><td><a href="/projects/{{ project.id }}/readiness/dc/{{ x.key }}">{{ x.native.name }}</a></td>
+        <td>{{ {'full': _('full'), 'partial': _('partial')}.get(x.coverage, x.coverage) }}</td>
+        <td>{% if x.assessed %}{{ lv(x.attained) }}{% if x.ready %} ✓{% endif %}{% else %}<span class="rd-muted">{{ _("not assessed") }}</span>{% endif %}</td>
+        <td>{% if x.gap %}{{ x.gap.keys() | list | join(', ') }}{% else %}—{% endif %}</td>
+        <td>{% if x.status %}{{ status(x.status) }}{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="rd-card" aria-labelledby="rd-exp">
+  <h2 id="rd-exp">{{ _("Exposure") }}</h2>
+  <div style="font-size:0.8rem; display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:0.6rem;">
+    <div><div class="rd-muted">{{ _("Business targets") }}</div>{% for n in r.exposure.bt %}{{ n.name }}{% if n.is_dummy %} ◌{% endif %}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</div>
+    <div><div class="rd-muted">{{ _("Critical capabilities") }}</div>{% for n in r.exposure.cc %}{{ n.name }}{% if n.is_dummy %} ◌{% endif %}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</div>
+    <div><div class="rd-muted">{{ _("Business processes") }}</div>{% for n in r.exposure.bp %}{{ n.name }}{% if n.is_dummy %} ◌{% endif %}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</div>
+    <div><div class="rd-muted">{{ _("Capabilities downstream (would inherit the risk)") }}</div>{% for d in r.downstream %}<a href="/projects/{{ project.id }}/readiness/dc/{{ d }}">{{ labels.get(d, d) }}</a>{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</div>
+  </div>
+  {% if r.inherited %}
+  <p style="margin:0.6rem 0 0; font-size:0.8rem;">⇣ {{ _("Inherits the risk of") }}:
+    {% for d in r.inherited %}<a href="/projects/{{ project.id }}/readiness/dc/{{ d }}">{{ labels.get(d, d) }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+    — {% if r.valid | selectattr('covers_inherited') | list %}{{ _("covered by an acceptance") }}{% else %}<strong style="color:#DC2626;">{{ _("not covered") }}</strong>{% endif %}</p>
+  {% endif %}
+</section>
+
+{% if collections and collections | length > 0 %}
+<section class="rd-card" aria-labelledby="rd-col">
+  <h2 id="rd-col">{{ _("Across collections") }}</h2>
+  <p class="rd-muted" style="margin-top:0;">{{ _("One row per collection, baseline first: the signals of the corpus on this capability, the new ones, what became of its promises, and the PPSD levels at the end of the collection.") }}</p>
+  <div style="overflow:auto;">
+  <table class="table" style="width:100%;font-size:.82rem;text-align:left;">
+    <thead><tr><th>{{ _("Collection") }}</th><th>{{ _("Signals") }}</th><th>{{ _("New") }}</th><th>▲ / ▼</th><th>{{ _("Promises") }}</th><th>{{ _("Levels at the end") }}</th></tr></thead>
+    <tbody>
+    {% for c in collections %}
+      <tr><td><strong>{{ c.label }}</strong>{% if c.baseline %} <span class="dg-tag" style="font-size:0.75rem;">{{ _("baseline") }}</span>{% endif %}<br><span class="rd-muted">{{ c.period or '' }} · {{ c.status }}</span></td>
+        <td>{{ c.signals }}</td><td>{{ c.new }}</td><td>{{ c.reinforcement }} / {{ c.degradation }}</td>
+        <td>{% if c.planned %}{{ c.promises.kept }} {{ _("kept") }} · {{ c.promises.expired_tension + c.promises.expired_no_effect }} {{ _("expired") }} · {{ c.promises.open }} {{ _("open") }}{% else %}—{% endif %}</td>
+        <td>{% for d in ['people', 'process', 'system', 'data'] %}{% if c.levels.get(d) %}<span style="white-space:nowrap;">{{ d[:1] | upper }} {{ lv(c.levels[d]) }}{% if c.moved.get(d) %} {{ '▲' if c.moved[d].up else '▼' }}{% endif %}</span> {% endif %}{% endfor %}{% if not c.levels %}—{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+<section class="rd-card" aria-labelledby="rd-acc">
+  <h2 id="rd-acc">{{ _("Risk acceptances") }}</h2>
+  {% for v in acc_view %}{% set a = v.a %}
+  <div style="border-top:1px solid var(--border); padding:0.5rem 0; font-size:0.8rem;">
+    {% if a.status == 'withdrawn' %}<span class="rd-st rd-st-no_requirement">{{ _("withdrawn") }}</span>
+    {% elif v.valid %}<span class="rd-st rd-st-accepted">{{ _("valid") }}</span>
+    {% elif a.valid_until < res.today %}<span class="rd-st rd-st-uncovered">{{ _("expired") }}</span>
+    {% else %}<span class="rd-st rd-st-no_requirement">{{ _("not yet valid") }}</span>{% endif %}
+    <strong>{{ natures.get(a.nature, a.nature) }}</strong> · {{ a.accepted_on }} → {{ a.valid_until }}
+    · {{ _("accepted by") }} {{ names.get(a.accepted_by_stakeholder_id, '#' ~ a.accepted_by_stakeholder_id) }}
+    {% if a.owner_stakeholder_id %}· {{ _("owner") }} {{ names.get(a.owner_stakeholder_id) }}{% endif %}
+    {% if a.covers_inherited %}· {{ _("covers inherited risks") }}{% endif %}
+    {% if a.decision_case_id %}· <a href="/projects/{{ project.id }}/decisions/{{ a.decision_case_id }}">{{ _("decision case") }} #{{ a.decision_case_id }}</a>{% endif %}
+    <div>{{ a.statement }}</div>
+    {% if a.compensating_measures %}<div class="rd-muted">{{ _("Compensating measures") }}: {{ a.compensating_measures }}</div>{% endif %}
+    <div class="rd-muted">{{ _("At acceptance") }}: {{ _("expected") }} {{ a.required_level }}, {{ _("ready at") }} {{ a.attained_level }}{% if v.gap %}; {{ _("gap") }}: {% for d, g in v.gap.items() %}{{ d }} {{ g[0] }} &lt; {{ g[1] }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</div>
+    {% if v.unrelated %}<div class="rd-muted" style="color:#B45309;">⚠ {{ _("The acceptor's unit carries none of the exposed elements: someone else bears this risk.") }}</div>{% endif %}
+    {% if a.status == 'withdrawn' %}<div class="rd-muted">{{ _("Withdrawn") }}: {{ a.withdraw_reason }}</div>{% endif %}
+    {% if can_write and a.status == 'active' %}
+    <form method="POST" action="/projects/{{ project.id }}/readiness/acceptances/{{ a.id }}/withdraw" class="rd-form" style="margin-top:0.3rem;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="dc_id" value="{{ r.dc }}">
+      <label>{{ _("Why withdraw") }}<input type="text" name="reason" required style="min-width:220px;"></label>
+      <button type="submit" class="btn btn-tiny btn-secondary">{{ _("Withdraw") }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% else %}<p class="rd-muted">{{ _("No acceptance recorded.") }}</p>{% endfor %}
+</section>
+
+{% if can_write and can_accept %}
+<section class="rd-card" aria-labelledby="rd-new" style="border-color:#D97706;">
+  <h2 id="rd-new">{{ _("Accept the risk") }}</h2>
+  <div class="rd-banner rd-warn">
+    {{ _("You are about to record that this capability is used below what is expected of it.") }}
+    {% if r.gap %}<br>{{ _("Gap") }}: {% for d, g in r.gap.items() %}<strong>{{ d }}</strong> {{ g[0] }} &lt; {{ g[1] }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+    {% if r.exposure.bt %}<br>{{ _("Business targets exposed") }}: {{ r.exposure.bt | map(attribute='name') | join(', ') }}{% endif %}
+    {% if r.exposure.cc %}<br>{{ _("Critical capabilities exposed") }}: {{ r.exposure.cc | map(attribute='name') | join(', ') }}{% endif %}
+    {% if r.downstream %}<br>{{ _("These capabilities will inherit the risk") }}: {% for d in r.downstream %}{{ labels.get(d, d) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+    {% if r.inherited %}<br>{{ _("Risk inherited from") }}: {% for d in r.inherited %}{{ labels.get(d, d) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+  </div>
+  <form method="POST" action="/projects/{{ project.id }}/readiness/acceptances" class="rd-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="dc_id" value="{{ r.dc }}">
+    <label style="flex-basis:100%;">{{ _("The risk, in words") }} *<textarea name="statement" rows="2" required></textarea></label>
+    <label>{{ _("Nature") }}<select name="nature">{% for n in RISK_NATURES %}<option value="{{ n }}" {{ 'selected' if n == 'operational' }}>{{ natures[n] }}</option>{% endfor %}</select></label>
+    <label>{{ _("Accepted by") }} *<select name="accepted_by" required><option value=""></option>{% for s in stakeholders %}<option value="{{ s.id }}">{{ s.full_name }}{% if s.job_title %} — {{ s.job_title }}{% endif %}</option>{% endfor %}</select></label>
+    <label>{{ _("Risk owner") }}<select name="owner"><option value=""></option>{% for s in stakeholders %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select></label>
+    <label>{{ _("Accepted on") }}<input type="date" name="accepted_on" value="{{ res.today }}"></label>
+    <label>{{ _("Valid until") }} *<input type="date" name="valid_until" required></label>
+    <label>{{ _("Evidence (document)") }}<select name="evidence_document_id" style="max-width:260px;"><option value=""></option>{% for d in docs %}<option value="{{ d.id }}">{{ d.filename }}</option>{% endfor %}</select></label>
+    <label>{{ _("Decision case") }}<select name="decision_case_id" style="max-width:260px;"><option value=""></option>{% for c in cases %}<option value="{{ c.id }}">#{{ c.id }} {{ c.title }}</option>{% endfor %}</select></label>
+    <label style="flex-basis:100%;">{{ _("Compensating measures") }}<input type="text" name="compensating_measures"></label>
+    {% if r.inherited %}<label style="flex-direction:row; align-items:center; gap:0.3rem;"><input type="checkbox" name="covers_inherited" value="1"> {{ _("This acceptance also covers the inherited risks") }}</label>{% endif %}
+    <label style="flex-basis:100%; flex-direction:row; align-items:center; gap:0.3rem; color:var(--text);"><input type="checkbox" name="acknowledged" value="1" required> {{ _("I have read what this acceptance exposes and who bears it.") }}</label>
+    <button type="submit" class="btn btn-primary">{{ _("Record the acceptance") }}</button>
+  </form>
+  {% if not stakeholders %}<p class="rd-muted">{{ _("No stakeholder in this project yet: the acceptor must be a stakeholder (Data Citizenship).") }}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

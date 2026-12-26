@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Restore from re-parse archive") }} — {{ project.name if project else "" }}{% endblock %}
+{% block extra_css %}<style>
+.rs-wrap  { max-width:1100px; margin:1.5rem auto; padding:0 1rem; }
+.rs-table { width:100%; border-collapse:collapse; font-size:.78rem; }
+.rs-table th { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--border); color:var(--text-muted); font-weight:600; white-space:nowrap; }
+.rs-table td { padding:.4rem .5rem; border-bottom:1px solid var(--border); vertical-align:top; }
+.rs-table tr.rs-human td:first-child { border-left:3px solid var(--warning,#f59e0b); }
+.rs-badge { display:inline-block; font-size:0.75rem; padding:.05rem .4rem; border-radius:999px; border:1px solid var(--border); margin:0 .2rem .2rem 0; white-space:nowrap; }
+.rs-ok    { border-color:rgba(34,197,94,.6); background:rgba(34,197,94,.12); }
+.rs-warn  { border-color:rgba(245,158,11,.6); background:rgba(245,158,11,.14); }
+.rs-muted { color:var(--text-muted); }
+.rs-quote { color:var(--text-muted); font-style:italic; margin-top:.15rem; }
+.rs-scroll{ max-height:520px; overflow:auto; border:1px solid var(--border); border-radius:8px; }
+</style>{% endblock %}
+{% block content %}
+{% set rows = plan.signals %}
+<div class="rs-wrap">
+    <h1 style="font-size:1.15rem;margin-bottom:.4rem;">↩ {{ _("Restore signals from a re-parse archive") }}</h1>
+    <p style="font-size:.85rem;margin-bottom:.3rem;"><strong>{{ doc.title or doc.filename }}</strong> — <span class="rs-muted">{{ name }}</span></p>
+    <p class="rs-muted" style="font-size:.78rem;margin-bottom:1rem;">
+        {{ _("The re-parse created new passages. Each archived signal is re-attached to the new passage that holds the same text, with its analyst work, revision history and annotations. Nothing is restored unless you tick it.") }}
+    </p>
+
+    {% if msg == "none" %}<div class="toast-inline toast-warning" style="margin-bottom:.8rem;">{{ _("Select at least one signal.") }}</div>{% endif %}
+    {% if msg == "error" %}<div class="toast-inline toast-warning" style="margin-bottom:.8rem;">{{ _("The restoration failed and nothing was changed. See the server log.") }}</div>{% endif %}
+    {% if msg.startswith("done:") %}{% set parts = msg.split(":") %}
+    <div class="toast-inline toast-success" style="margin-bottom:.8rem;">{{ _("Signals restored") }}: {{ parts[1] }} — {{ _("skipped") }}: {{ parts[2] }}</div>
+    {% endif %}
+
+    {% if not rows %}
+    <p class="rs-muted">{{ _("This archive holds no signals.") }}</p>
+    {% else %}
+    <form method="post" action="/projects/{{ project.id }}/documents/{{ doc.id }}/reparse-archive/{{ name }}/restore">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-bottom:.5rem;font-size:.78rem;">
+            <label><input type="checkbox" id="rsAll" data-on-change='[["set_all",".rs-pick:not(:disabled)","checked",0]]'> {{ _("Select all restorable") }}</label>
+            <label><input type="checkbox" data-on-change='[["set_all",".rs-human .rs-pick:not(:disabled)","checked",0]]'> {{ _("Only those with analyst work") }}</label>
+            <label title="{{ _('Restore signals for which no matching passage exists in the new parse; they will have no source passage.') }}"><input type="checkbox" name="allow_unmatched" value="1" data-on-change='[["set_all",".rs-nomatch","disabled",1]]'> {{ _("Also restore signals without a matching passage") }}</label>
+        </div>
+        <div class="rs-scroll">
+        <table class="rs-table">
+            <thead><tr><th></th><th>{{ _("Signal") }}</th><th>{{ _("Analyst work") }}</th><th>{{ _("New passage") }}</th></tr></thead>
+            <tbody>
+            {% for s in rows %}
+            {% set blocked = s.already_present or not s.run_exists %}
+            <tr class="{% if s.human_work %}rs-human{% endif %}">
+                <td><input type="checkbox" class="rs-pick {% if not s.passage_id %}rs-nomatch{% endif %}" name="signal_id" value="{{ s.old_id }}"
+                           {% if blocked or not s.passage_id %}disabled{% endif %}></td>
+                <td>{{ s.description }}
+                    <div class="rs-muted">#{{ s.old_id }}{% if s.signal_class %} · {{ s.signal_class }}{% endif %}{% if s.dc_anchor_id %} · {{ s.dc_anchor_id }}{% endif %}</div>
+                    <div class="rs-quote">{{ _("Was on") }}{% if s.old_page %} p.{{ s.old_page }}{% endif %}: “{{ s.old_passage_text[:160] }}{% if s.old_passage_text|length > 160 %}…{% endif %}”</div></td>
+                <td>
+                    {% if s.status and s.status != "proposed" %}<span class="rs-badge rs-warn">{{ s.status }}</span>{% endif %}
+                    {% if s.intensity %}<span class="rs-badge rs-warn">{{ s.intensity }}</span>{% endif %}
+                    {% if s.revisions %}<span class="rs-badge">{{ s.revisions }} {{ _("revisions") }}</span>{% endif %}
+                    {% if s.annotations %}<span class="rs-badge">{{ s.annotations }} {{ _("annotations") }}</span>{% endif %}
+                    {% if s.reviewed_by %}<div class="rs-muted">{{ s.reviewed_by }}</div>{% endif %}
+                    {% if s.analyst_note %}<div class="rs-quote">“{{ s.analyst_note[:140] }}”</div>{% endif %}
+                    {% if not s.human_work %}<span class="rs-muted">{{ _("none (AI proposal only)") }}</span>{% endif %}</td>
+                <td>
+                    {% if s.already_present %}<span class="rs-badge rs-ok">{{ _("already present") }} #{{ s.already_present }}</span>
+                    {% elif not s.run_exists %}<span class="rs-badge rs-warn">{{ _("analysis run gone") }}</span>
+                    {% elif s.passage_id %}<span class="rs-badge rs-ok">#{{ s.passage_id }} · {{ _(s.match) }}{% if s.score < 1 %} ({{ (s.score * 100)|round|int }}%){% endif %}</span>
+                    {% else %}<span class="rs-badge rs-warn">{{ _("no matching passage") }}</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        <div style="margin-top:.8rem;display:flex;gap:.6rem;">
+            <button type="submit" class="btn btn-primary">{{ _("Restore selected signals") }}</button>
+            <a class="btn" href="/projects/{{ project.id }}/documents">{{ _("Back to the library") }}</a>
+        </div>
+    </form>
+    {% endif %}
+    <p class="rs-muted" style="font-size:0.75rem;margin-top:1rem;">
+        {{ _("Other deleted elements (decision cases, evidence tags, proposals) stay available in data.json inside the archive.") }}
+    </p>
+</div>
+{% endblock %}

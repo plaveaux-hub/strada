@@ -1,0 +1,61 @@
+{# Where the case stands, what comes next, and whose turn it is (case_journey_service).
+   Expects `journey`, `project`, `case`, and `journey_here`: case | evaluation | commitment | brief. #}
+{% from "decisions/_workbench.html" import blocker with context %}
+{% set J = journey %}
+{% set names = {'frame': _('Frame'), 'compare': _('Compare the options'), 'prepare': _('Prepare the signature'), 'sign': _('Sign'), 'execute': _('Execute'), 'follow': _('Follow the effects')} %}
+{% set say = {
+  'qualify': _('Check that the problem is well stated, then qualify the case: STRADA prepares the causes, the options and the brief.'),
+  'compare': _('Read the options and complete the criteria STRADA could not assess.'),
+  'choose': _('Compare the options, then propose one.'),
+  'no_option': _('No option is sufficient. Write another one, or ask for the inaction to be validated.'),
+  'complete': _('An option is proposed. Before the signature:'),
+  'record': _('The Executive Committee decides on this case. Record its decision, then sign.'),
+  'sign': _('Everything is ready. Read the brief, then sign or send the case back.'),
+  'start': _('The decision is signed. Create its tasks, then start the execution.'),
+  'follow': _('The tasks are running. Once the option is in place, start following its effects.'),
+  'observe': _('A check is due: record what is observed.'),
+  'close': _('The horizon is reached: compare with what was expected, then close the case.'),
+  'wait': _('Nothing to do before the next check.'),
+  'closed': _('This case is closed.'), 'abandoned': _('This case was abandoned.')} %}
+{% set does = {'qualify': _('Qualify the case'), 'compare': _('Open the options'), 'choose': _('Compare and propose'), 'no_option': _('Write another option'), 'complete': _('Complete'), 'record': _('Record and sign'), 'sign': _('Sign or send back'), 'start': _('Start the execution'), 'follow': _('Start the follow-up'), 'observe': _('Record what is observed'), 'close': _('Close the case')} %}
+{% set moves = {'qualify': 'qualified', 'start': 'executing', 'follow': 'monitoring', 'close': 'closed'} %}
+{% set base = '/projects/' ~ project.id ~ '/decisions/' ~ case.id %}
+<style>
+.ns { border:1px solid var(--border); border-left:4px solid var(--strada-accent); border-radius:8px; background:var(--surface); padding:0.75rem 1rem; margin:0.75rem 0 1.25rem; }
+.ns-steps { display:flex; flex-wrap:wrap; gap:0.25rem 1.1rem; list-style:none; margin:0 0 0.6rem; padding:0; font-size:0.78rem; color:var(--text-muted); }
+.ns-steps li.on { color:var(--text); font-weight:700; }
+.ns-steps li.ok { color:var(--success); }
+.ns-row { display:flex; flex-wrap:wrap; gap:0.6rem 1rem; align-items:center; justify-content:space-between; }
+.ns-say { flex:1 1 22rem; font-size:0.9rem; line-height:1.5; }
+.ns-who { font-size:0.8rem; color:var(--text-muted); }
+.ns-back { margin-bottom:0.6rem; padding:0.5rem 0.75rem; border-radius:6px; background:rgba(217,119,6,0.13); font-size:0.85rem; }
+.ns ul.ns-miss { margin:0.25rem 0 0; padding-left:1.2rem; font-size:0.84rem; }
+</style>
+<section class="ns" aria-label="{{ _('Next step') }}" data-step="{{ J.code }}">
+  {% if J.phase or case.status == 'closed' %}
+  <ol class="ns-steps">
+    {% for p in J.phases %}<li class="{{ 'ok' if loop.index0 < J.done else 'on' if loop.index0 == J.done else '' }}" {% if loop.index0 == J.done %}aria-current="step"{% endif %}>{{ '✓' if loop.index0 < J.done else loop.index }} {{ names[p] }}</li>{% endfor %}
+  </ol>
+  {% endif %}
+  {% if J.sent_back %}
+  <div class="ns-back" role="status"><strong>{{ _("Sent back by %(who)s", who=J.sent_back.by) }}</strong> · {{ J.sent_back.on | format_date }}<br>{{ J.sent_back.reason }}</div>
+  {% endif %}
+  <div class="ns-row">
+    <div class="ns-say">{{ say[J.code] }}{% if J.due %} {{ _("Next check on %(d)s.", d=J.due.strftime('%Y-%m-%d')) }}{% endif %}
+      {% if J.blockers %}<ul class="ns-miss">{% for b in J.blockers %}<li>{{ blocker(b) }}</li>{% endfor %}</ul>{% endif %}
+      {% if J.actor and not J.mine %}<div class="ns-who">{% if J.people %}{{ _("Waiting for %(who)s", who=J.people | join(', ')) }}{% elif J.actor == 'analyst' %}{{ _("Waiting for an analyst: the case has no owner") }}{% else %}{{ _("Waiting for the CDO: nobody is designated in the project settings") }}{% endif %}</div>{% endif %}
+    </div>
+    {% if J.mine %}
+      {% if J.phase == 'execute' and journey_here == 'case' %}<button class="btn btn-secondary" type="button" data-on-click='[["call","switchTab",["execution",{"$":"el"}],0]]'>{{ _("Open the tasks") }}</button>{% endif %}
+      {% if J.phase == 'sign' and journey_here == 'case' %}
+      <button class="btn btn-primary" type="button" data-on-click='[["call","openValidationModal",[],0]]'>{{ does[J.code] }}</button>
+      {% elif J.phase == 'sign' %}
+      <a class="btn btn-primary" href="{{ base }}?sign=1">{{ does[J.code] }}</a>
+      {% elif J.code in moves and journey_here == 'case' %}
+      <button class="btn btn-primary" type="button" data-on-click='[["call","advanceCase",[{{ moves[J.code] | tojson }},{"$":"el"}],0]]'>{{ does[J.code] }}</button>
+      {% elif J.page != journey_here %}
+      <a class="btn btn-primary" href="{{ base }}{{ '' if J.page == 'case' else '/' ~ J.page }}{{ '?option=' ~ J.option_id if J.page == 'evaluation' and J.option_id }}">{{ does[J.code] }}</a>
+      {% endif %}
+    {% endif %}
+  </div>
+</section>

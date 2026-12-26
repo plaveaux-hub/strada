@@ -1,0 +1,967 @@
+{% extends "base.html" %}
+{% block title %}Document Store — {{ project.name }}{% endblock %}
+
+{% block extra_css %}<style>
+.doc-status-badge { display:inline-block;margin-left:0.4rem;padding:0.1rem 0.45rem;border-radius:4px;font-size:0.75rem;font-weight:700;letter-spacing:0.03em;vertical-align:middle; }
+.doc-stats { display:flex; gap:0.75rem; flex-wrap:wrap; }
+.doc-stat  { display:flex; align-items:baseline; gap:0.4rem; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:0.6rem 0.9rem; }
+.ds-num    { font-size:1.3rem; font-weight:800; color:var(--strada-accent,#5B4FD3); line-height:1; }
+.ds-label  { font-size:0.78rem; color:var(--text-muted); }
+.status-inforce { background:color-mix(in srgb,var(--success) 15%,transparent);color:var(--success);border:1px solid color-mix(in srgb,var(--success) 30%,transparent); }
+.status-planned { background:color-mix(in srgb,var(--primary-light) 15%,transparent);color:var(--primary-light);border:1px solid color-mix(in srgb,var(--primary-light) 30%,transparent); }
+.status-past    { background:color-mix(in srgb,var(--text-muted) 15%,transparent);color:var(--text-muted);border:1px solid color-mix(in srgb,var(--text-muted) 20%,transparent); }
+.period-badge   { display:inline-block;font-size:0.75rem;font-weight:600;padding:0.08rem 0.4rem;border-radius:4px;margin-left:0.3rem;vertical-align:middle;background:rgba(79,140,255,0.12);color:#4f8cff;border:1px solid rgba(79,140,255,0.25); }
+.ds-tabs { display:flex;gap:0;border-bottom:2px solid var(--border);margin-bottom:1.5rem;overflow-x:auto;flex-shrink:0; }
+.ds-tab { padding:0.55rem 1.1rem;font-size:0.82rem;font-weight:600;color:var(--text-muted);cursor:pointer;border:none;background:none;border-bottom:2px solid transparent;margin-bottom:-2px;white-space:nowrap;transition:color 0.15s,border-color 0.15s;font-family:inherit; }
+.ds-tab:hover { color:var(--text); }
+.ds-tab.active { color:var(--primary-light);border-bottom-color:var(--primary-light); }
+.ds-tab .tab-badge { display:inline-block;font-size:0.75rem;font-weight:700;background:var(--primary-light);color:#fff;border-radius:10px;padding:0.05rem 0.38rem;margin-left:0.35rem;vertical-align:middle; }
+.ds-tab .tab-badge.warn { background:var(--warning); }
+.ds-panel { display:none; }
+.ds-panel.active { display:block;animation:dsFade .18s ease; }
+@keyframes dsFade { from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none} }
+.doc-group-container { display:flex;flex-direction:column;gap:0.5rem;margin-bottom:1.5rem; }
+.doc-group { border:1px solid var(--border);border-radius:8px;overflow:hidden; }
+.doc-group-header { display:flex;align-items:center;gap:0.75rem;padding:0.65rem 1rem;cursor:pointer;background:var(--surface-1);user-select:none;transition:background 0.15s; }
+.doc-group-header:hover { background:var(--surface-2); }
+.doc-group-label { font-size:0.88rem;font-weight:600;color:var(--text); }
+.doc-group-count { font-size:0.75rem;color:var(--text-muted);margin-left:auto; }
+.doc-group-toggle { font-size:0.75rem;color:var(--text-muted);transition:transform 0.2s;margin-left:0.5rem; }
+.doc-group-content { display:none; }
+.doc-group-content.open { display:block; }
+.doc-group-content table { border-top:1px solid var(--border); }
+.row-needs-review { background:color-mix(in srgb,var(--warning) 5%,transparent)!important; }
+.row-ai-review    { background:color-mix(in srgb,var(--warning) 3%,transparent)!important; }
+.row-ai-review td { padding-top:0; }
+.run-progress-wrap { display:flex;flex-direction:column;gap:4px;min-width:150px; }
+.run-progress-bar  { height:6px;border-radius:3px;overflow:hidden;background:var(--surface-2);border:1px solid var(--border); }
+.run-progress-fill { height:100%;border-radius:3px;background:linear-gradient(90deg,var(--primary-light),#7eb6ff);transition:width 0.8s ease;position:relative;overflow:hidden; }
+.run-progress-fill::after { content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);animation:shimmer 1.4s infinite; }
+@keyframes shimmer{to{left:200%}}
+.run-progress-label { font-size:0.75rem;color:var(--text-muted);display:flex;align-items:center;gap:4px;white-space:nowrap; }
+.run-spinner { display:inline-block;animation:spin 1.2s linear infinite; }
+@keyframes spin{to{transform:rotate(360deg)}}
+.meta-badge { font-size:0.75rem; font-weight:700; padding:0.1rem 0.4rem; border-radius:3px; white-space:nowrap; }
+.meta-ready  { background:rgba(34,197,94,0.14); color:var(--success,#22c55e); }
+.meta-missing{ background:rgba(196,123,12,0.14); color:var(--c-dc,#C47B0C); }
+</style>{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <strong>{{ _("Document Store") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+{% if active_analysis_run is defined and active_analysis_run and active_analysis_active_analysis_run.analysis_mode %}
+<div style="
+    display:flex;align-items:center;gap:0.6rem;
+    padding:0.55rem 1rem;border-radius:8px;
+    margin-bottom:1rem;font-size:0.82rem;
+    {% if active_analysis_run.analysis_mode == 'baselining' %}
+    background:rgba(196,123,12,0.08);border:1px solid rgba(196,123,12,0.25);color:var(--c-dc,#C47B0C);
+    {% else %}
+    background:rgba(79,140,255,0.08);border:1px solid rgba(79,140,255,0.25);color:var(--strada-accent,#4f8cff);
+    {% endif %}
+">
+    {% if active_analysis_run.analysis_mode == 'baselining' %}
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 10h10M4 7l3-4 3 4M7 3v7"/></svg>
+    <strong>{{ _("Baselining") }}</strong> — characterising current DC maturity state from reference documents
+    {% else %}
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M7 4v3l2 2"/></svg>
+    <strong>{{ _("Signal Detection") }}</strong> — scanning for structural changes since the last collection run
+    {% endif %}
+</div>
+{% endif %}
+<div class="page-header">
+    <div>
+        <h1>{{ _("Document Store") }}</h1>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["document",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+        <p class="page-subtitle">{{ _("Evidence corpus for AI-assisted scoring") }}</p>
+    </div>
+    <div style="margin-left:auto;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        {% if active_run %}
+        <span style="font-size:0.75rem;padding:0.25rem 0.65rem;border-radius:6px;background:rgba(52,211,153,0.1);color:#34d399;border:1px solid rgba(52,211,153,0.25);">
+            ● {{ active_run.period_label }}
+        </span>
+        {% endif %}
+        <a href="/projects/{{ project.id }}/documents/types" class="btn btn-ghost btn-small">{{ _("⚙ Types") }}</a>
+        {% if documents %}
+        {% if is_writer is not defined or is_writer %}
+
+        <form method="POST" action="/projects/{{ project.id }}/documents/delete-all" style="display:inline;"
+              data-on-submit='[["confirm",{{ ("Delete ALL " ~ ((documents_total)|string) ~ " document(s) and all data?")|tojson }}]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-danger btn-small">{{ _("🗑 Delete All") }}</button>
+        </form>
+{% endif %}
+        {% endif %}
+        {% if documents_total %}
+        <a href="/projects/new?from={{ project.id }}" class="btn btn-secondary btn-small"
+           title="{{ _('Create a new project with these documents (or one collection) to run them with other models') }}">📋 {{ _("New project from these documents") }}</a>
+        {% endif %}
+    </div>
+</div>
+
+{% set parsed_count = parsed_total %}
+<div class="doc-stats" style="margin-bottom:1.25rem;">
+    <div class="doc-stat"><span class="ds-num">{{ documents_total }}</span><span class="ds-label">{{ _("Documents") }}</span></div>
+    <div class="doc-stat"><span class="ds-num">{{ total_passages }}</span><span class="ds-label">{{ _("Passages") }}</span></div>
+    <div class="doc-stat"><span class="ds-num">{{ evidence_count }}</span><span class="ds-label">{{ _("Evidence Links") }}</span></div>
+    <div class="doc-stat"><span class="ds-num">{{ corpus_runs|length }}</span><span class="ds-label">{{ _("Corpus Runs") }}</span></div>
+</div>
+
+{% set _msg = request.query_params.get("msg","") %}
+{% set _count = request.query_params.get("count","") %}
+{% if _msg == "deleted_all" %}
+<div class="toast-inline toast-success" style="margin-bottom:1rem;">✓ {{ ngettext('%(num)s document deleted.', '%(num)s documents deleted.', _count|int) }}</div>
+{% endif %}
+{% if _msg == "run_working" %}
+<div class="toast-inline toast-warning" style="margin-bottom:1rem;">{{ _("This run is still working: cancel it first, then delete it once it has stopped.") }}</div>
+{% endif %}
+{% if _msg == "run_not_deleted" %}
+<div class="toast-inline toast-error" style="margin-bottom:1rem;">{{ _("The run could not be deleted and nothing was changed. The reason is in the application log.") }}</div>
+{% endif %}
+{% if _msg == "reparsed" %}
+{% set _arch = request.query_params.get("archive","") %}
+<div class="toast-inline toast-success" style="margin-bottom:1rem;">✓ {{ _("Document re-parsed.") }}
+{% if _arch %}{{ _("The deleted results were saved before deletion:") }} <a href="/projects/{{ project.id }}/documents/{{ _arch.split('_')[1][3:] }}/reparse-archive/{{ _arch }}">{{ _("download the archive") }}</a> ({{ _("readable report + complete data") }}). <a href="/projects/{{ project.id }}/documents/{{ _arch.split('_')[1][3:] }}/reparse-archive/{{ _arch }}/restore">{{ _("Choose signals to restore") }}</a>.{% endif %}
+{% set _kept = request.query_params.get("kept","0") %}{% if _kept != "0" %}<div>{{ _kept }} {{ _("annotation(s) were kept and moved onto the document, flagged for review.") }}</div>{% endif %}</div>
+{% endif %}
+{% if _msg == "cloned" %}
+<div class="toast-inline toast-success" style="margin-bottom:1rem;">
+{% if _count != "0" %}✓ {{ _count }} {{ _("document(s) copied from the source project. Nothing is parsed yet: parsing, embedding and analysis will use this project's own models, pinned at first processing.") }}{% else %}✓ {{ _("Project created from the source project. Nothing is parsed yet: parsing, embedding and analysis will use this project's own models, pinned at first processing.") }}{% endif %}
+{% set _dup = request.query_params.get("dup","0") %}{% set _miss = request.query_params.get("missing","0") %}
+{% if _dup != "0" %}<div>{{ _dup }} {{ _("duplicate(s) skipped.") }}</div>{% endif %}
+{% if _miss != "0" %}<div>{{ _miss }} {{ _("file(s) were missing on disk and could not be copied.") }}</div>{% endif %}
+{% set _carried = request.query_params.get("carried","") %}
+{% if _carried %}<div>{{ _("Carried over:") }} {{ _carried }}</div>{% endif %}
+</div>
+{% endif %}
+
+{% if reparse_archives %}
+<details style="margin-bottom:1rem;font-size:.8rem;"><summary style="cursor:pointer;">🗄 {{ _("Re-parse archives") }} ({{ reparse_archives|length }})</summary>
+{% for a in reparse_archives %}<div style="margin:.2rem 0;"><a href="/projects/{{ project.id }}/documents/{{ a.name.split('_')[1][3:] }}/reparse-archive/{{ a.name }}">{{ a.name }}</a> <span style="color:var(--text-muted);">({{ (a.size / 1024)|round(0)|int }} KB)</span> · <a href="/projects/{{ project.id }}/documents/{{ a.name.split('_')[1][3:] }}/reparse-archive/{{ a.name }}/restore">↩ {{ _("Restore…") }}</a></div>{% endfor %}
+</details>
+{% endif %}
+
+<div class="ds-tabs">
+    <button class="ds-tab {% if active_tab=='documents' or not active_tab %}active{% endif %}" data-on-click='[["call","dsTab",["documents",{"$":"el"}],0]]'>
+        📂 {{ _("Documents") }}
+        {% if documents_total %}<span class="tab-badge">{{ documents_total }}</span>{% endif %}
+        {% if needs_review_count %}<span class="tab-badge warn">{{ needs_review_count }} ⚠</span>{% endif %}
+    </button>
+    <button class="ds-tab {% if active_tab=='corpus' %}active{% endif %}" data-on-click='[["call","dsTab",["corpus",{"$":"el"}],0]]'>
+        🧠 {{ _("Corpus") }}
+        {% if corpus_runs|length %}<span class="tab-badge">{{ corpus_runs|length }}</span>{% endif %}
+    </button>
+    <button class="ds-tab {% if active_tab=='run' %}active{% endif %}" data-on-click='[["call","dsTab",["run",{"$":"el"}],0]]'>
+        ▶ {{ _("Run") }}
+        {% set running_runs = corpus_runs | selectattr('status','equalto','running') | list %}
+        {% if running_runs %}<span class="tab-badge warn">{{ running_runs|length }}</span>{% endif %}
+    </button>
+    <button class="ds-tab {% if active_tab=='results' %}active{% endif %}" data-on-click='[["call","dsTab",["results",{"$":"el"}],0]]'>
+        🔍 {{ _("Results") }}
+        {% set completed_tab = corpus_runs | selectattr('status','equalto','completed') | list %}
+        {% if completed_tab %}<span class="tab-badge">{{ completed_tab|length }}</span>{% endif %}
+    </button>
+</div>
+
+{# ═══════════════════ TAB 1 — DOCUMENTS ═══════════════════ #}
+<div id="ds-documents" class="ds-panel {% if active_tab=='documents' or not active_tab %}active{% endif %}">
+
+    <div class="form-card" style="margin-bottom:1.25rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+            <h3 style="margin:0;font-size:0.95rem;color:var(--text);">📤 {{ _("Upload Documents") }}</h3>
+        </div>
+        {% if is_writer is not defined or is_writer %}
+
+        <form id="upload-form" method="POST" action="/projects/{{ project.id }}/documents/upload" enctype="multipart/form-data">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            {% if collection_runs_all %}
+            <div class="form-row" style="margin-bottom:0.6rem;">
+                <div class="form-group" style="min-width:200px;flex:1;">
+                    <label class="map-label">🗓 {{ _("Analytical Period") }}</label>
+                    <select name="collection_run_id" class="map-select">
+                        {% for cr in collection_runs_all %}
+                        <option value="{{ cr.id }}" {% if active_run and cr.id == active_run.id %}selected{% endif %}>
+                            {{ cr.period_label }}{% if cr.is_baseline %} (★ {{ _('Baseline') }}){% endif %}{% if cr.status == 'closed' %} — {{ _('closed') }}{% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% if active_run %}<div style="display:flex;align-items:flex-end;padding-bottom:0.1rem;"><span style="font-size:0.75rem;color:#34d399;white-space:nowrap;">{{ _("● Active: %(period_label)s", period_label=active_run.period_label) }}</span></div>{% endif %}
+            </div>
+            {% endif %}
+            <div class="form-row">
+                <div class="form-group" style="flex:1.5;min-width:200px;">
+                    <label class="map-label required">{{ _("Files") }}</label>
+                    <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                        <label class="btn btn-secondary btn-small" style="cursor:pointer;margin:0;white-space:nowrap;" for="file-upload-input">{{ _("📁 Choose files") }}</label>
+                        <span id="file-upload-name" style="font-size:0.82rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;">{{ _("No files selected") }}</span>
+                        <input type="file" id="file-upload-input" name="files" required multiple accept=".pdf,.docx,.xlsx,.pptx,.csv,.txt,.md,.eml,.msg" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;" data-on-change='[["call","updateFileLabel",[{"$":"el"}],0]]'>
+                    </div>
+                </div>
+                <div class="form-group" style="min-width:150px;">
+                    <label class="map-label">{{ _("Default Type") }}</label>
+                    <select name="document_type" class="map-select">
+                        <option value="">{{ _("— AI will detect —") }}</option>
+                        {% for dt in document_types %}<option value="{{ dt.slug }}">{{ dt.label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="form-group form-group-grow">
+                    <label class="map-label">{{ _("Description") }}</label>
+                    <input type="text" name="description" placeholder="{{ _('Context, scope...') }}" class="map-select">
+                </div>
+                <div class="form-group" style="min-width:90px;">
+                    <label class="map-label">{{ _("Version") }}</label>
+                    <input type="text" name="version_label" placeholder="v1.0" class="map-select">
+                </div>
+                <div class="form-group" style="flex-shrink:0;justify-content:flex-end;">
+                    <label class="map-label" style="visibility:hidden">_</label>
+                    <button type="submit" id="upload-btn" class="btn btn-primary">{{ _("📤 Upload") }}</button>
+                </div>
+            </div>
+            <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;color:var(--text-muted);margin-top:0.4rem;">
+                <input type="checkbox" id="upload-background" name="background" value="1" checked>
+                {{ _("Triage in the background (recommended for many files: upload finishes at once, AI triage continues on the server)") }}
+            </label>
+        </form>
+        <form id="zip-form" method="POST" action="/projects/{{ project.id }}/documents/import-zip" enctype="multipart/form-data"
+              style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-top:0.6rem;font-size:0.82rem;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <span style="color:var(--text-muted);">{{ _("Or import a whole folder as a .zip archive (sub-folders included):") }}</span>
+            <input type="file" id="zip-input" name="archive" accept=".zip" required style="font-size:0.8rem;">
+            <button type="submit" id="zip-btn" class="btn btn-secondary btn-small">{{ _("📦 Import the archive") }}</button>
+        </form>
+{% endif %}
+        <div id="upload-progress" style="display:none;margin-top:0.75rem;"></div>
+        <div id="ingest-progress" style="display:none;margin-top:0.75rem;font-size:0.82rem;"></div>
+    </div>
+
+    {% if collection_runs_all and documents %}
+    <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.75rem;flex-wrap:wrap;">
+        <span style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">{{ _("Period:") }}</span>
+        <button data-on-click='[["call","filterDocsByPeriod",[null,{"$":"el"}],0]]' class="btn btn-ghost btn-small active" style="font-size:0.75rem;">{{ _("All") }}</button>
+        {% for cr in collection_runs_all %}
+        <button data-on-click='[["call","filterDocsByPeriod",[{{ (((cr.id)|string))|tojson }},{"$":"el"}],0]]' class="btn btn-ghost btn-small" style="font-size:0.75rem;">
+            {{ cr.period_label }}{% if cr.is_baseline %} ★{% endif %}
+        </button>
+        {% endfor %}
+        <button data-on-click='[["call","filterDocsByPeriod",["__unassigned__",{"$":"el"}],0]]' class="btn btn-ghost btn-small" style="font-size:0.75rem;color:var(--text-muted);border-style:dashed;">{{ _("Unassigned") }}</button>
+    </div>
+    {% endif %}
+
+    {% if request.query_params.get('confirmed') %}
+    <div class="alert alert-success" role="status" style="margin-bottom:0.75rem;">✓ {{ _('%(n)s document(s) confirmed.', n=request.query_params.get('confirmed')) }}</div>
+    {% endif %}
+    {% if needs_review_count %}
+    <div class="alert-banner alert-warning" style="margin-bottom:1rem;display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+        <span>⚠ <strong>{{ needs_review_count }} document{{ 's' if needs_review_count > 1 }} need metadata review</strong></span>
+        {% if user_project_role == 'admin' or (current_user and current_user.role == 'admin') %}
+        <form method="POST" action="/projects/{{ project.id }}/documents/confirm-all-metadata" style="margin-left:auto;"
+              data-on-submit='[["confirm",{{ _("Accept the AI metadata suggestion of all %(n)s document(s)? Each one takes what its review form proposes.", n=needs_review_count) | tojson }}]]'>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-primary btn-small">✓ {{ _("Validate all") }}</button>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if documents_total > doc_pager.per_page or doc_pager.q %}
+    <form method="get" class="doc-pager" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.6rem;font-size:0.8rem;">
+        <input type="hidden" name="tab" value="documents">
+        <input type="search" name="q" value="{{ doc_pager.q }}" placeholder="{{ _('Search title, file name, description') }}" class="map-select" style="min-width:240px;">
+        <select name="per_page" class="map-select" title="{{ _('Documents per page') }}">
+            {% for n in doc_pager.choices %}<option value="{{ n }}" {{ 'selected' if n == doc_pager.per_page }}>{{ n }} / {{ _("page") }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-secondary btn-small">{{ _("Apply") }}</button>
+        <span class="cell-muted">{{ doc_pager.first }}–{{ doc_pager.last }} / {{ doc_pager.matching }}{% if doc_pager.q %} ({{ documents_total }} {{ _("in total") }}){% endif %}</span>
+        {% set base = '?tab=documents&per_page=' ~ doc_pager.per_page ~ '&q=' ~ (doc_pager.q | urlencode) ~ '&page=' %}
+        {% if doc_pager.page > 1 %}<a class="btn btn-ghost btn-small" href="{{ base }}1">«</a><a class="btn btn-ghost btn-small" href="{{ base }}{{ doc_pager.page - 1 }}">‹ {{ _("Previous") }}</a>{% endif %}
+        <span>{{ _("Page") }} {{ doc_pager.page }} / {{ doc_pager.pages }}</span>
+        {% if doc_pager.page < doc_pager.pages %}<a class="btn btn-ghost btn-small" href="{{ base }}{{ doc_pager.page + 1 }}">{{ _("Next") }} ›</a><a class="btn btn-ghost btn-small" href="{{ base }}{{ doc_pager.pages }}">»</a>{% endif %}
+    </form>
+    {% endif %}
+
+    {% if documents %}
+    {% set type_label = {} %}
+    {% for dt in document_types %}{% set _ = type_label.update({dt.slug: dt.label}) %}{% endfor %}
+    {% set doc_types_ordered = documents | map(attribute='document_type') | unique | sort | list %}
+    {% set docs_by_type = {} %}
+    {% for dt in doc_types_ordered %}{% set _ = docs_by_type.update({dt: documents | selectattr('document_type','eq',dt) | list}) %}{% endfor %}
+
+    <div class="doc-group-container">
+    {% for dt in doc_types_ordered %}
+    {% set group_docs = docs_by_type[dt] %}
+    <div class="doc-group" id="docgroup-{{ dt }}">
+        <div class="doc-group-header" data-on-click='[["call","toggleDocGroup",[{{ (((dt)|string))|tojson }}],0]]'>
+            <span class="doc-group-label">{{ type_label.get(dt, dt|replace('_',' ')|title) }}</span>
+            <span class="doc-group-count">{{ group_docs|length }} doc{{ 's' if group_docs|length > 1 }}</span>
+            <span class="doc-group-toggle" id="dgtoggle-{{ dt }}">▶</span>
+        </div>
+        <div class="doc-group-content open" id="dgcontent-{{ dt }}">
+        <table class="data-table" style="margin:0;border-radius:0;">
+            <thead><tr>
+                <th>{{ _("Title") }}</th><th>{{ _("Period") }}</th><th>{{ _("Format") }}</th>
+                <th>{{ _("Size") }}</th><th>{{ _("Passages") }}</th><th>{{ _("Status") }}</th>
+                <th>{{ _("Uploaded") }}</th><th class="col-actions"></th>
+            </tr></thead>
+            <tbody>
+            {% for doc in group_docs %}
+            <tr id="doc-{{ doc.id }}" class="{{ 'row-needs-review' if doc.metadata_status == 'needs_review' }}" data-period-id="{{ doc.collection_run_id or '' }}">
+                <td>
+                    <strong>{{ doc.title }}</strong>
+                    {% if doc.metadata_status == 'needs_review' %}<span style="margin-left:0.4rem;font-size:0.75rem;color:var(--warning);font-weight:600;vertical-align:middle;">{{ _("⚠ review") }}</span>{% endif %}
+                    {% set _status = doc_statuses.get(doc.id,'unknown') %}
+                    {% if _status == 'in_force' %}<span class="doc-status-badge status-inforce">{{ _("● In-Force") }}</span>
+                    {% elif _status == 'planned' %}<span class="doc-status-badge status-planned">{{ _("◷ Planned") }}</span>
+                    {% elif _status == 'past' %}<span class="doc-status-badge status-past">{{ _("○ Past") }}</span>{% endif %}
+                    {% if doc.coverage_start or doc.document_date %}<br><span class="cell-muted" style="font-size:0.75rem;">{% if doc.document_date %}{{ doc.document_date }}{% endif %}{% if doc.coverage_start %} · {{ doc.coverage_start }}{% if doc.coverage_end %} → {{ doc.coverage_end }}{% endif %}{% endif %}</span>{% endif %}
+                    {% if doc.description %}<br><span class="cell-muted">{{ doc.description[:60] }}{{ '...' if doc.description|length > 60 }}</span>{% endif %}
+                    {% set ver = versions.get(doc.id, {}) %}
+                    {% if ver.older %}<br><span class="cell-muted" style="font-size:0.75rem;" title="{{ _('This document replaces an earlier version: the signals of the earlier version are superseded as of this document\'s date; their history stands.') }}">↺ {{ _("replaces") }} <a href="#doc-{{ ver.older.id }}">{{ ver.older.title }}</a></span>{% endif %}
+                    {% if ver.newer %}<br><span class="cell-muted" style="font-size:0.75rem;">⤴ {{ _("replaced by") }} <a href="#doc-{{ ver.newer.id }}">{{ ver.newer.title }}</a></span>{% endif %}
+                    {% if ver.candidates and (is_writer is not defined or is_writer) %}
+                    {% set cand = ver.candidates[0] %}
+                    <br><span style="font-size:0.75rem;color:var(--warning);">
+                        {{ _("New version of “%(title)s”?", title=cand.title) }}{% if cand.written %} ({{ cand.written }}){% endif %}
+                        <button type="button" class="btn btn-tiny btn-ghost js-version-link" data-doc-id="{{ doc.id }}" data-older-id="{{ cand.id }}">{{ _("Link…") }}</button>
+                    </span>
+                    {% endif %}
+                </td>
+                <td>{% if doc.period_label %}<span class="period-badge">{{ doc.period_label }}</span>{% else %}<span class="cell-muted" style="font-size:0.75rem;font-style:italic;">{{ _("Unassigned") }}</span>{% endif %}</td>
+                <td><span class="doc-format">.{{ doc.file_type }}</span></td>
+                <td class="cell-muted">{{ (doc.file_size/1024)|round(0)|int }}KB</td>
+                <td>{{ doc.passage_count }}</td>
+                <td><span class="audit-action-badge action-{{ 'created' if doc.status=='parsed' else ('scored' if doc.status=='parsing' else 'logout') }}">{{ doc.status }}</span></td>
+                <td class="cell-muted">{{ doc.uploaded_at.strftime('%Y-%m-%d') }}</td>
+                <td class="col-actions">
+                    <button class="btn btn-small btn-ghost dv-open-btn" data-doc-id="{{ doc.id }}" data-file-type="{{ doc.file_type|lower }}" data-title="{{ doc.title|e }}" title="{{ _('View') }}">👁</button>
+                    <button class="btn btn-small btn-ghost" data-on-click='[["cls",{{ ("edit-doc-" ~ ((doc.id)|string))|tojson }},"toggle","hidden"]]'>{{ _("Edit") }}</button>
+                    <button class="ann-trigger-btn" style="padding:.15rem .35rem;font-size:0.75rem;"
+                            data-doc-id="{{ doc.id }}"
+                            data-doc-label="{{ ('Document: ' + doc.title)|truncate(60, True, '…')|e }}"
+                            data-on-click='[["call","openAnnotationDrawer",["document",{"$":"attr","n":"data-doc-id"},{"$":"attr","n":"data-doc-label"}],0]]'
+                            title="{{ _('Annotations') }}">
+                        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+                    </button>
+                    {% if is_writer is not defined or is_writer %}
+
+                    <form method="POST" action="/projects/{{ project.id }}/documents/{{ doc.id }}/reparse" style="display:inline">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-small btn-ghost" title="{{ _('Re-parse') }}">⟳</button></form>
+{% endif %}
+                    {% if doc.status == 'parsed' %}{% if doc.metadata_ready %}<span class="meta-badge meta-ready" title="{{ _('DOM metadata classified') }}">{{ _("Metadata ✓") }}</span>{% else %}<span class="meta-badge meta-missing">{{ _("No metadata") }}</span>{% if is_writer is not defined or is_writer %}
+<form method="POST" action="/projects/{{ project.id }}/documents/{{ doc.id }}/classify-metadata" style="display:inline">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-small btn-ghost" title="{{ _('Classify DOM metadata') }}"><svg width="12" height="12" viewBox="0 0 100 80" style="color:var(--strada-accent,#5B4FD3);display:inline-block;vertical-align:middle;"><use href="#strada-logo"/></svg> {{ _("Classify") }}</button></form>
+{% endif %}{% endif %}{% endif %}
+                    {% if is_writer is not defined or is_writer %}
+
+                    <form method="POST" action="/projects/{{ project.id }}/documents/{{ doc.id }}/delete" style="display:inline" data-on-submit='[["confirm",{{ _("Delete this document, its passages and the signals read in it? Signals another document confirms are kept.")|tojson }}]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-small btn-danger">{{ _("Delete") }}</button></form>
+{% endif %}
+                </td>
+            </tr>
+            <tr id="edit-doc-{{ doc.id }}" class="hidden">
+                <td colspan="8">
+                    {% if is_writer is not defined or is_writer %}
+
+                    <form method="POST" action="/projects/{{ project.id }}/documents/{{ doc.id }}/update" class="form-row" style="gap:0.5rem;flex-wrap:wrap;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <input type="text" name="title" value="{{ doc.title }}" class="map-select" style="flex:2;min-width:150px;" placeholder="{{ _('Title') }}">
+                        <select name="document_type" class="map-select" style="min-width:120px;">{% for dtt in document_types %}<option value="{{ dtt.slug }}" {{ 'selected' if doc.document_type==dtt.slug }}>{{ dtt.label }}</option>{% endfor %}</select>
+                        <input type="text" name="description" value="{{ doc.description or '' }}" placeholder="{{ _('Description') }}" class="map-select" style="flex:2;min-width:150px;">
+                        <input type="text" name="version_label" value="{{ doc.version_label or '' }}" placeholder="{{ _('Version') }}" class="map-select" style="min-width:78px;">
+                        <input type="text" name="produced_by" value="{{ doc.produced_by or '' }}" placeholder="{{ _('Produced by (author or unit)') }}" class="map-select" style="flex:1;min-width:150px;" list="ou-names" title="{{ _('Author or organisational unit that produced the document') }}">
+                        <input type="text" name="document_date" value="{{ doc.document_date or '' }}" placeholder="{{ _('Produced on') }}" class="map-select" style="min-width:85px;" title="{{ _('YYYY or YYYY-QN') }}">
+                        <input type="text" name="coverage_start" value="{{ doc.coverage_start or '' }}" placeholder="{{ _('From') }}" class="map-select" style="min-width:85px;">
+                        <input type="text" name="coverage_end" value="{{ doc.coverage_end or '' }}" placeholder="{{ _('To') }}" class="map-select" style="min-width:85px;">
+                        <button type="button" class="btn btn-secondary btn-small js-suggest-meta" data-none="{{ _('Nothing more could be found in the file or its title.') }}" data-url="/projects/{{ project.id }}/documents/{{ doc.id }}/suggest-metadata" title="{{ _('Fill the empty fields from the file properties and from the title, description and file name') }}">✨ {{ _("Suggest") }}</button>
+                        <div class="js-meta-hints cell-muted" style="flex-basis:100%;font-size:0.75rem;">{% if doc.metadata_hints %}{{ _("Proposed from:") }} {% for f, src in (doc.metadata_hints | from_json({})).items() %}{{ f | replace('_', ' ') }} ← {{ src }}{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}</div>
+                        {% if collection_runs_all %}
+                        <select name="collection_run_id" class="map-select" style="min-width:130px;" title="{{ _('Assign to corpus run period') }}">
+                            <option value="0" {{ 'selected' if not doc.collection_run_id }}>{{ _("— Unassigned —") }}</option>
+                            {% for cr in collection_runs_all %}
+                            <option value="{{ cr.id }}" {{ 'selected' if doc.collection_run_id == cr.id }}>
+                                {{ cr.period_label }}{% if cr.is_baseline %} ★{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        {% endif %}
+                        <button type="submit" class="btn btn-primary btn-small">{{ _("Save") }}</button>
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["cls",{{ ("edit-doc-" ~ ((doc.id)|string))|tojson }},"add","hidden"]]'>{{ _("Cancel") }}</button>
+                    </form>
+                    {% set ver = versions.get(doc.id, {}) %}
+                    <div class="form-row" style="gap:0.5rem;align-items:center;margin-top:0.4rem;font-size:0.78rem;">
+                        <label for="ver-{{ doc.id }}" class="cell-muted">{{ _("Replaces the earlier version") }}</label>
+                        <select id="ver-{{ doc.id }}" class="map-select js-version-select" style="min-width:220px;">
+                            <option value="0">{{ _("— none —") }}</option>
+                            {% for c in ver.candidates %}<option value="{{ c.id }}">★ {{ c.title }}{% if c.written %} ({{ c.written }}){% endif %}</option>{% endfor %}
+                            {% if ver.older %}<option value="{{ ver.older.id }}" selected>{{ ver.older.title }}</option>{% endif %}
+                            <option value="" disabled data-more="1">{{ _("Other documents are listed when the list is opened") }}</option>
+                        </select>
+                        <button type="button" class="btn btn-secondary btn-small js-version-link" data-doc-id="{{ doc.id }}" data-select="ver-{{ doc.id }}">{{ _("Apply") }}</button>
+                    </div>
+{% endif %}
+                </td>
+            </tr>
+            {% if doc.metadata_status == 'needs_review' %}
+            <tr class="row-ai-review">
+                <td colspan="8">
+                    <div style="padding:0.6rem 0.75rem;background:color-mix(in srgb,var(--warning) 8%,transparent);border-left:3px solid var(--warning);border-radius:4px;">
+                        <div style="font-size:0.8rem;font-weight:600;color:var(--warning);margin-bottom:0.5rem;">{{ _("⚠ AI Metadata Suggestion") }}</div>
+                        {% if is_writer is not defined or is_writer %}
+
+                        <form method="POST" action="/projects/{{ project.id }}/documents/{{ doc.id }}/confirm-metadata" class="form-row" style="gap:0.5rem;flex-wrap:wrap;align-items:flex-end;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                            <div class="form-group" style="min-width:160px;flex:1;">
+                                <label class="map-label" style="font-size:0.75rem;">Type{% if doc.ai_suggested_type %} <span style="color:var(--warning);font-size:0.75rem;">AI: {{ type_label.get(doc.ai_suggested_type,doc.ai_suggested_type) }}</span>{% endif %}</label>
+                                <select name="document_type" class="map-select">{% for dtt in document_types %}<option value="{{ dtt.slug }}" {{ 'selected' if (doc.ai_suggested_type and doc.ai_suggested_type==dtt.slug) or (not doc.ai_suggested_type and doc.document_type==dtt.slug) }}>{{ dtt.label }}</option>{% endfor %}</select>
+                            </div>
+                            <div class="form-group form-group-grow" style="min-width:200px;">
+                                <label class="map-label" style="font-size:0.75rem;">Description{% if doc.ai_suggested_description %} <span style="color:var(--text-muted);font-size:0.75rem;">{{ _("(AI pre-filled)") }}</span>{% endif %}</label>
+                                <input type="text" name="description" value="{{ doc.ai_suggested_description or doc.description or '' }}" placeholder="{{ _('Description…') }}" class="map-select">
+                            </div>
+                            <input type="text" name="version_label" value="{{ doc.version_label or '' }}" placeholder="{{ _('Version') }}" class="map-select" style="min-width:70px;">
+                            <input type="text" name="produced_by" value="{{ doc.produced_by or '' }}" placeholder="{{ _('Produced by (author or unit)') }}" class="map-select" style="min-width:150px;" list="ou-names">
+                            <input type="text" name="document_date" value="{{ doc.document_date or '' }}" placeholder="{{ _('Produced on') }}" class="map-select" style="min-width:85px;">
+                            <input type="text" name="coverage_start" value="{{ doc.coverage_start or '' }}" placeholder="{{ _('From') }}" class="map-select" style="min-width:85px;">
+                            <input type="text" name="coverage_end" value="{{ doc.coverage_end or '' }}" placeholder="{{ _('To') }}" class="map-select" style="min-width:85px;">
+                            <button type="button" class="btn btn-secondary btn-small js-suggest-meta" data-none="{{ _('Nothing more could be found in the file or its title.') }}" data-url="/projects/{{ project.id }}/documents/{{ doc.id }}/suggest-metadata" title="{{ _('Fill the empty fields from the file properties and from the title, description and file name') }}">✨ {{ _("Suggest") }}</button>
+                            <div class="js-meta-hints cell-muted" style="flex-basis:100%;font-size:0.75rem;">{% if doc.metadata_hints %}{{ _("Proposed from:") }} {% for f, src in (doc.metadata_hints | from_json({})).items() %}{{ f | replace('_', ' ') }} ← {{ src }}{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}</div>
+                            <div style="display:flex;gap:0.4rem;">
+                                <button type="submit" class="btn btn-primary btn-small">{{ _("✓ Confirm") }}</button>
+                                <button type="submit" name="dismiss" value="1" class="btn btn-secondary btn-small">{{ _("Dismiss") }}</button>
+                            </div>
+                        </form>
+{% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% endif %}
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+    {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state"><div class="empty-state-icon">📂</div><div class="empty-state-title">{{ _("No documents yet") }}</div><div class="empty-state-body">{{ _("Upload your first document above.") }}</div></div>
+    {% endif %}
+</div>
+
+{# ═══════════════════ TAB 2 — CORPUS ═══════════════════ #}
+<div id="ds-corpus" class="ds-panel {% if active_tab=='corpus' %}active{% endif %}">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+        <div>
+            <h2 style="margin:0;font-size:1rem;font-weight:700;">🧠 {{ _("Corpus Runs") }}</h2>
+            <p style="margin:0.2rem 0 0;font-size:0.78rem;color:var(--text-muted);">{{ _("A corpus run analyzes a set of documents and extracts DOM signals.") }}</p>
+        </div>
+        <a href="/projects/{{ project.id }}/documents/corpus" class="btn {% if parsed_count >= 2 %}btn-primary{% else %}btn-secondary{% endif %}" style="text-decoration:none;white-space:nowrap;" {% if parsed_count < 2 %}title="{{ _('Requires at least 2 parsed documents') }}"{% endif %}>
+            {% if parsed_count >= 2 %}{{ _('+ New Corpus Run (%(count)s docs)', count=parsed_count) }}{% else %}{{ _('+ New Corpus Run') }}{% endif %}
+        </a>
+    </div>
+    {% if corpus_runs %}
+    <div style="overflow-x:auto;">
+    <table class="data-table">
+        <thead><tr><th>#</th><th>{{ _("Label") }}</th><th>{{ _("Period") }}</th><th>{{ _("Documents") }}</th><th>{{ _("Signals") }}</th><th>{{ _("Status") }}</th><th>{{ _("Created") }}</th><th class="col-actions"></th></tr></thead>
+        <tbody>
+        {% for cr in corpus_runs %}
+        <tr>
+            <td><strong>{{ cr.run_number }}</strong></td>
+            <td>{{ cr.label or 'Run #' ~ cr.run_number }}</td>
+            <td>{% if cr.collection_run %}<span class="period-badge">{{ cr.collection_run.period_label }}</span>{% else %}<span class="cell-muted">—</span>{% endif %}</td>
+            <td>{{ cr.document_count or 0 }}</td>
+            <td>{% if cr.status=='completed' %}{% if cr.signals_created and cr.signals_created > 0 %}<strong style="color:var(--success)">{{ cr.signals_created }}</strong>{% else %}<span class="cell-muted">0</span>{% endif %}{% elif cr.status=='running' %}<span class="run-spinner">⟳</span>{% else %}<span class="cell-muted">—</span>{% endif %}</td>
+            <td><span class="audit-action-badge action-{{ 'created' if cr.status=='completed' else ('scored' if cr.status=='running' else 'logout') }}">{{ cr.status }}</span></td>
+            <td class="cell-muted">{{ cr.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td class="col-actions" style="white-space:nowrap;">
+                {% if cr.status=='completed' %}<a href="/projects/{{ project.id }}/documents/analysis/{{ cr.id }}/review" class="btn btn-small btn-success" style="text-decoration:none;margin-right:.25rem;">{{ _("🔍 Signals") }}</a>{% endif %}
+                {% if cr.status in ('running','pending') %}<a href="/projects/{{ project.id }}/documents/corpus/{{ cr.id }}" class="btn btn-small btn-primary" style="text-decoration:none;margin-right:.25rem;">{{ _("⟳ Progress") }}</a>{% if is_writer is not defined or is_writer %}
+<form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ cr.id }}/cancel" style="display:inline;margin-right:.25rem;" data-on-submit='[["confirm","Cancel?"]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-small btn-warning">{{ _("■ Cancel") }}</button></form>
+{% endif %}{% endif %}
+                {% if cr.status in ('completed','failed','cancelled') %}{% if is_writer is not defined or is_writer %}
+<form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ cr.id }}/rerun" style="display:inline;margin-right:.25rem;" data-on-submit='[["busy",null]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-small btn-secondary">{{ _("⟳ Re-run") }}</button></form>
+{% endif %}{% endif %}
+                {% if is_writer is not defined or is_writer %}
+
+                <form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ cr.id }}/delete" style="display:inline;" data-on-submit='[["confirm","Delete run and all its signals?"]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-small btn-danger">{{ _("Delete") }}</button></form>
+{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:2rem;"><div class="empty-state-icon">🧠</div><div class="empty-state-title">{{ _("No corpus runs yet") }}</div><div class="empty-state-body">{% if parsed_count >= 2 %}<a href="/projects/{{ project.id }}/documents/corpus" class="btn btn-primary" style="text-decoration:none;">{{ _("🧠 Create first Corpus Run") }}</a>{% else %}Upload and parse at least 2 documents first.{% endif %}</div></div>
+    {% endif %}
+</div>
+
+{# ═══════════════════ TAB 3 — RUN ═══════════════════ #}
+<div id="ds-run" class="ds-panel {% if active_tab=='run' %}active{% endif %}">
+    {% set active_runs_list = corpus_runs | selectattr('status','in',['running','pending']) | list %}
+    {% set failed_runs_list = corpus_runs | selectattr('status','equalto','failed') | list %}
+
+    {% if active_runs_list %}
+    <h2 style="font-size:1rem;font-weight:700;margin-bottom:1rem;">▶ {{ _("Active Runs") }}</h2>
+    {% for run in active_runs_list %}
+    <div class="form-card" style="margin-bottom:1rem;">
+        <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+            <div style="flex:1;min-width:200px;">
+                <div style="font-weight:700;font-size:0.9rem;">Run #{{ run.run_number }} — {{ run.label or 'Corpus Run' }}{% if run.collection_run %}<span class="period-badge">{{ run.collection_run.period_label }}</span>{% endif %}</div>
+                <div class="cell-muted" style="font-size:0.75rem;margin-top:2px;">{{ _("%(document_count)s docs · %(date)s", document_count=run.document_count, date=run.created_at.strftime('%Y-%m-%d %H:%M')) }}</div>
+            </div>
+            <div style="flex:1;min-width:200px;">
+                <div class="run-progress-wrap">
+                    <div class="run-progress-bar"><div class="run-progress-fill" id="run-progress-fill-{{ run.id }}" style="width:0%"></div></div>
+                    <div class="run-progress-label" id="run-progress-label-{{ run.id }}"><span class="run-spinner">⟳</span> {% if run.status=='running' %}Running…{% else %}Pending…{% endif %}</div>
+                </div>
+            </div>
+            <div style="display:flex;gap:0.5rem;">
+                <a href="/projects/{{ project.id }}/documents/corpus/{{ run.id }}" class="btn btn-primary btn-small" style="text-decoration:none;">{{ _("⟳ Full Progress") }}</a>
+                {% if run.status=='running' %}{% if is_writer is not defined or is_writer %}
+<form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/cancel" style="display:inline" data-on-submit='[["confirm","Cancel run?"]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-warning btn-small">{{ _("■ Cancel") }}</button></form>
+{% endif %}{% endif %}
+                {% if run.status=='pending' %}{% if is_writer is not defined or is_writer %}
+<form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/execute" style="display:inline">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-primary btn-small">{{ _("▶ Execute now") }}</button></form>
+{% endif %}{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if failed_runs_list %}
+    <h2 style="font-size:1rem;font-weight:700;margin:1.5rem 0 1rem;color:var(--danger);">⚠ {{ _("Failed Runs") }}</h2>
+    {% for run in failed_runs_list %}
+    <div class="form-card" style="border-color:rgba(239,68,68,.3);margin-bottom:0.75rem;">
+        <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+            <div style="flex:1;"><div style="font-weight:600;">{{ _("Run #%(run_number)s — %(label_or_Corpus_Run)s", run_number=run.run_number, label_or_Corpus_Run=run.label or 'Corpus Run') }}</div>{% if run.error_message %}<div style="font-size:0.75rem;color:var(--danger);margin-top:2px;">{{ run.error_message[:200] }}</div>{% endif %}</div>
+            <div style="display:flex;gap:0.5rem;">
+                {% if is_writer is not defined or is_writer %}
+
+                <form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/rerun" style="display:inline" data-on-submit='[["busy",null]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary btn-small">{{ _("⟳ Retry") }}</button></form>
+{% endif %}
+                {% if is_writer is not defined or is_writer %}
+
+                <form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/delete" style="display:inline" data-on-submit='[["confirm","Delete?"]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-danger btn-small">{{ _("Delete") }}</button></form>
+{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if not active_runs_list and not failed_runs_list %}
+    <div class="empty-state" style="padding:2.5rem;">
+        <div class="empty-state-icon">▶</div>
+        <div class="empty-state-title">{{ _("No active runs") }}</div>
+        <div class="empty-state-body">{% if parsed_count >= 2 %}Go to the <button data-on-click='[["call","dsTab",["corpus",{"$":"query","s":".ds-tab:nth-child(2)"}],0],["false"]]' class="btn btn-ghost btn-small" style="font-size:0.82rem;">{{ _("Corpus tab") }}</button> to create a run.{% else %}Upload at least 2 parsed documents first.{% endif %}</div>
+    </div>
+    {% endif %}
+</div>
+
+{# ═══════════════════ TAB 4 — RESULTS ═══════════════════ #}
+<div id="ds-results" class="ds-panel {% if active_tab=='results' %}active{% endif %}">
+    {% set completed_runs = corpus_runs | selectattr('status','equalto','completed') | list %}
+    {% if completed_runs %}
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
+        <h2 style="margin:0;font-size:1rem;font-weight:700;">🔍 {{ _("Analysis Results") }}</h2>
+        {% if collection_runs_all %}
+        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+            <span style="font-size:0.75rem;color:var(--text-muted);">{{ _("Period:") }}</span>
+            <button data-on-click='[["call","filterResultsByPeriod",[null,{"$":"el"}],0]]' class="btn btn-ghost btn-small active" style="font-size:0.75rem;">{{ _("All") }}</button>
+            {% for cr in collection_runs_all %}<button data-on-click='[["call","filterResultsByPeriod",[{{ (((cr.id)|string))|tojson }},{"$":"el"}],0]]' class="btn btn-ghost btn-small" style="font-size:0.75rem;">{{ cr.period_label }}{% if cr.is_baseline %} ★{% endif %}</button>{% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    <div id="results-list" style="display:flex;flex-direction:column;gap:0.75rem;">
+    {% for run in completed_runs %}
+    <div class="form-card" data-period-id="{{ run.collection_run_id or '' }}">
+        <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:0.85rem 1.1rem;">
+            <div style="flex:1;min-width:200px;">
+                <div style="font-weight:700;font-size:0.88rem;">
+                    Run #{{ run.run_number }}{% if run.label %} — {{ run.label }}{% endif %}
+                    {% if run.collection_run %}<span class="period-badge">{{ run.collection_run.period_label }}</span>{% endif %}
+                </div>
+                <div class="cell-muted" style="font-size:0.75rem;margin-top:3px;">{{ _('%(docs)s docs · %(passages)s passages', docs=run.document_count, passages=run.passage_count or 0) }} · {% if run.completed_at %}{{ run.completed_at.strftime('%Y-%m-%d %H:%M') }}{% endif %}</div>
+            </div>
+            <div style="display:flex;gap:1.5rem;align-items:center;">
+                <div style="text-align:center;"><div style="font-size:1.25rem;font-weight:700;color:{% if run.signals_created and run.signals_created > 0 %}var(--success){% else %}var(--text-faint){% endif %};">{{ run.signals_created or 0 }}</div><div style="font-size:0.75rem;color:var(--text-muted);">{{ _("signals") }}</div></div>
+                {% if run.evidence_links_created and run.evidence_links_created > 0 %}<div style="text-align:center;"><div style="font-size:1.25rem;font-weight:700;color:#4f8cff;">{{ run.evidence_links_created }}</div><div style="font-size:0.75rem;color:var(--text-muted);">{{ _("evidence") }}</div></div>{% endif %}
+            </div>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                <a href="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/review" class="btn btn-success btn-small" style="text-decoration:none;">🔍 {% if run.signals_created and run.signals_created > 0 %}{{ ngettext('Review %(num)s signal', 'Review %(num)s signals', run.signals_created) }}{% else %}{{ _('View results') }}{% endif %}</a>
+                {% if is_writer is not defined or is_writer %}
+
+                <form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/rerun" style="display:inline" data-on-submit='[["busy",null]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-secondary btn-small">{{ _("⟳ Re-run") }}</button></form>
+{% endif %}
+                {% if is_writer is not defined or is_writer %}
+
+                <form method="POST" action="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/delete" style="display:inline" data-on-submit='[["confirm","Delete run and all signals?"]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-danger btn-small">{{ _("Delete") }}</button></form>
+{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:2.5rem;"><div class="empty-state-icon">🔍</div><div class="empty-state-title">{{ _("No completed runs yet") }}</div><div class="empty-state-body">{{ _("Results appear here once a corpus run completes.") }}</div></div>
+    {% endif %}
+</div>
+
+{# ═══════════════════ DOC VIEWER MODAL ═══════════════════ #}
+<div id="doc-viewer-modal" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0.75);align-items:center;justify-content:center;">
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;width:min(92vw,1100px);height:min(90vh,820px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.6);">
+        <div style="display:flex;align-items:center;gap:0.75rem;padding:0.75rem 1rem;border-bottom:1px solid var(--border);flex-shrink:0;">
+            <span id="dv-icon" style="font-size:1.2rem;"></span>
+            <div style="flex:1;min-width:0;"><div id="dv-title" style="font-weight:600;font-size:0.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div><div id="dv-subtitle" style="font-size:0.75rem;color:var(--text-muted);"></div></div>
+            <a id="dv-download-btn" href="#" target="_blank" style="text-decoration:none;"><button class="btn btn-secondary btn-small">{{ _("⬇ Download / Open") }}</button></a>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","closeDocViewer",[],0]]' style="font-size:1.1rem;line-height:1;padding:0.3rem 0.6rem;" aria-label="{{ _('Close') }}">✕</button>
+        </div>
+        <div id="dv-body" style="flex:1;overflow:auto;position:relative;">
+            <iframe id="dv-iframe" style="display:none;width:100%;height:100%;border:none;" src="about:blank"></iframe>
+            <div id="dv-text" style="display:none;height:100%;overflow-y:auto;padding:1.5rem 2rem;box-sizing:border-box;"></div>
+            <div id="dv-loading" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:0.9rem;">{{ _("Loading…") }}</div>
+        </div>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+// ── Versions: link a document to the earlier version it replaces, after seeing the effect ──
+(function () {
+  const PID = {{ project.id | tojson }};
+  const CSRF = {{ csrf_token | tojson }};
+  const T = {{ {
+      'confirm': _('This document will replace “{title}”. {n} current signal(s) of the earlier version will be superseded as of {date}; their history before that date stays on the timeline.'),
+      'unlink': _('Remove the version link? The signals it superseded become current again.'),
+      'failed': _('The version link could not be saved.'),
+  } | tojson }};
+  // The full document list is added to a version selector only when it is opened (one shared copy in the page)
+  document.addEventListener('focusin', (ev) => {
+    const sel = ev.target.closest('.js-version-select');
+    if (!sel || sel.dataset.filled === '1') return;
+    const tpl = document.getElementById('ver-all-options');
+    if (!tpl) return;
+    const self = sel.id.replace('ver-', '');
+    const have = new Set(Array.from(sel.options).map(o => o.value));
+    sel.querySelector('[data-more]')?.remove();
+    for (const o of tpl.content.children) {
+      if (o.value !== self && !have.has(o.value)) sel.appendChild(o.cloneNode(true));
+    }
+    sel.dataset.filled = '1';
+  });
+  document.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('.js-version-link');
+    if (!btn) return;
+    const docId = btn.dataset.docId;
+    const olderId = btn.dataset.select ? document.getElementById(btn.dataset.select).value : btn.dataset.olderId;
+    const fd = new FormData(); fd.append('_csrf_token', CSRF); fd.append('older_id', olderId);
+    if (olderId === '0') {
+      if (!confirm(T.unlink)) return;
+    } else {
+      const r = await apiFetch(`/projects/${PID}/documents/${docId}/version-preview?older_id=${olderId}`);
+      const p = await r.json();
+      if (!p.ok) { alert((p.errors || [T.failed]).join('\n')); return; }
+      let msg = T.confirm.replace('{title}', p.older.title).replace('{n}', p.signals_superseded).replace('{date}', p.as_of);
+      if (p.warnings.length) msg += '\n\n⚠ ' + p.warnings.join('\n⚠ ');
+      if (!confirm(msg)) return;
+    }
+    const r = await apiFetch(`/projects/${PID}/documents/${docId}/version-link`,
+                             {method: 'POST', body: fd, headers: {'Accept': 'application/json'}});
+    if (olderId !== '0') {
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) { alert(d.error || T.failed); return; }
+    }
+    window.location.hash = 'doc-' + docId;
+    window.location.reload();
+  });
+})();
+</script>
+<datalist id="ou-names">{% for n in (org_unit_names or []) %}<option value="{{ n }}">{% endfor %}</datalist>
+<script nonce="{{ csp_nonce() }}">
+// ── Metadata suggestions: fill the EMPTY fields of the form; the analyst saves ──
+document.addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('.js-suggest-meta');
+  if (!btn) return;
+  const form = btn.closest('form');
+  btn.disabled = true;
+  try {
+    const r = await apiFetch(btn.dataset.url, {method: 'POST'});
+    const data = await r.json();
+    const hints = data.hints || {};
+    const used = [];
+    for (const [field, hint] of Object.entries(hints)) {
+      const input = form.querySelector('[name="' + field + '"]');
+      if (input && !input.value) { input.value = hint.value; input.style.outline = '2px solid var(--warning)'; used.push(field.replace(/_/g, ' ') + ' ← ' + hint.source); }
+    }
+    if (hints.produced_by_ou_id && hints.produced_by_ou_id.label) used.push('unit: ' + hints.produced_by_ou_id.label);
+    const box = form.querySelector('.js-meta-hints');
+    if (box) box.textContent = used.length ? used.join(' · ') : btn.dataset.none;
+  } catch (e) { console.error('suggest-metadata failed', e); }
+  finally { btn.disabled = false; }
+});
+</script>
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Running\u2026": _("Running\u2026")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID_FOR_VIEWER = {{ project.id }};
+(function(){var m=document.createElement('meta');m.name='project-id';m.content='{{ project.id }}';document.head.appendChild(m);})();
+
+function dsTab(id,btn){
+    document.querySelectorAll('.ds-panel').forEach(p=>p.classList.remove('active'));
+    document.querySelectorAll('.ds-tab').forEach(t=>t.classList.remove('active'));
+    document.getElementById('ds-'+id).classList.add('active');
+    if(btn)btn.classList.add('active');
+    history.replaceState(null,'','?tab='+id);
+}
+function toggleDocGroup(dt){
+    const c=document.getElementById('dgcontent-'+dt);
+    const t=document.getElementById('dgtoggle-'+dt);
+    if(!c)return;
+    const open=c.classList.toggle('open');
+    if(t)t.style.transform=open?'rotate(90deg)':'';
+}
+function filterDocsByPeriod(crId,btn){
+    document.querySelectorAll('[data-period-id]').forEach(r=>{
+        if(!crId){ r.style.display=''; return; }
+        if(crId==='__unassigned__'){
+            r.style.display=(r.dataset.periodId==='')?'':'none';
+        } else {
+            r.style.display=(r.dataset.periodId==crId)?'':'none';
+        }
+    });
+    document.querySelectorAll('[data-on-click*="filterDocsByPeriod"]').forEach(b=>b.classList.remove('active'));
+    if(btn)btn.classList.add('active');
+    // Persist filter in sessionStorage
+    try { sessionStorage.setItem('strada_doc_period_filter', crId || ''); } catch(e){}
+}
+function filterResultsByPeriod(crId,btn){
+    document.querySelectorAll('#results-list .form-card').forEach(c=>{if(!crId){c.style.display='';return;}c.style.display=(c.dataset.periodId==crId)?'':'none';});
+    document.querySelectorAll('[data-on-click*="filterResultsByPeriod"]').forEach(b=>b.classList.remove('active'));
+    if(btn)btn.classList.add('active');
+}
+function updateFileLabel(input){
+    const c=input.files.length;
+    document.getElementById('file-upload-name').textContent=c===1?input.files[0].name:c+' files selected';
+}
+const ING_T = {{ {
+    "uploading": _("Uploading…"), "queued": _("queued"), "done": _("Done"), "uploaded": _("uploaded"), "dupes": _("duplicate(s)"),
+    "errors": _("error(s)"), "bg": _("Background triage"), "waiting": _("waiting"), "running": _("in progress"), "failed": _("failed"),
+    "workers": _("workers"), "importing": _("Reading the archive…"), "imported": _("files stored and queued"), "refused": _("refused"),
+    "finished": _("Background triage finished — reload the page to see the documents.")
+} | tojson }};
+const UPLOAD_PID = {{ project.id | tojson }};
+let _ingestTimer = null;
+async function pollIngestion(){
+    try{
+        const r = await apiFetch(`/projects/${UPLOAD_PID}/documents/ingestion-status`, {headers:{'Accept':'application/json'}});
+        const d = await r.json(); const box = document.getElementById('ingest-progress');
+        if(!d.total){ return; }
+        box.style.display='block';
+        const pct = Math.round(((d.done + d.failed) / d.total) * 100);
+        box.innerHTML = `<div style="display:flex;justify-content:space-between;"><strong>${escHtml(ING_T.bg)}</strong>`
+            + `<span>${d.done + d.failed}/${d.total} · ${d.queued} ${escHtml(ING_T.waiting)} · ${d.running} ${escHtml(ING_T.running)} · ${d.failed} ${escHtml(ING_T.failed)} · ${d.workers} ${escHtml(ING_T.workers)}</span></div>`
+            + `<div style="height:6px;border-radius:3px;background:var(--border);overflow:hidden;margin-top:0.3rem;"><div style="height:100%;width:${pct}%;background:var(--primary-light);"></div></div>`
+            + (d.active ? '' : `<div style="margin-top:0.3rem;color:var(--success);">✓ ${escHtml(ING_T.finished)}</div>`);
+        if(!d.active && _ingestTimer){ clearInterval(_ingestTimer); _ingestTimer = null; }
+        if(d.active && !_ingestTimer){ _ingestTimer = setInterval(pollIngestion, 5000); }
+    }catch(err){ /* progress is informative only */ }
+}
+pollIngestion();
+document.getElementById('upload-form')?.addEventListener('submit',async function(e){
+    const files=Array.from(document.getElementById('file-upload-input').files);
+    if(!files.length)return;
+    e.preventDefault();
+    const btn=document.getElementById('upload-btn');
+    const pd=document.getElementById('upload-progress');
+    btn.disabled=true;pd.style.display='block';
+    const background=document.getElementById('upload-background').checked;
+    const docType=this.querySelector('[name="document_type"]').value;
+    const docDesc=this.querySelector('[name="description"]').value;
+    const docVersion=this.querySelector('[name="version_label"]').value;
+    const crIdEl=this.querySelector('[name="collection_run_id"]');
+    const crId=crIdEl?crIdEl.value:'';
+    const action=this.action;
+    let done=0,ok=0,dupes=0,errors=0;const log=[];
+    function rp(){const pct=Math.round((done/files.length)*100);pd.innerHTML=`<div style="margin-bottom:0.5rem;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.3rem;"><span style="font-size:0.85rem;font-weight:600;">${escHtml(ING_T.uploading)} <span style="color:var(--primary-light);">${done}/${files.length}</span></span><span style="font-size:0.78rem;color:var(--text-muted);">✅${ok} ⚠${dupes} ❌${errors}</span></div><div style="height:6px;border-radius:3px;background:var(--border);overflow:hidden;"><div style="height:100%;width:${pct}%;background:var(--primary-light);transition:width 0.3s;border-radius:3px;"></div></div></div><div style="max-height:100px;overflow-y:auto;font-size:0.78rem;color:var(--text-muted);">${log.slice(-5).reverse().map(l=>`<div style="padding:0.1rem 0;border-bottom:1px solid var(--border);">${l}</div>`).join('')}</div>`;}
+    rp();
+    async function send(file){
+        const fd=new FormData();fd.append('files',file);fd.append('document_type',docType);fd.append('description',docDesc);fd.append('version_label',docVersion);if(crId)fd.append('collection_run_id',crId);
+        if(background)fd.append('background','1');
+        try{const r=await apiFetch(action,{method:'POST',headers:{'Accept':'application/json'},body:fd});const d=await r.json();const res=(d.results||[])[0]||{};
+            if(res.status==='ok'||res.status==='queued'){ok++;log.push('✅ '+escHtml(file.name)+(res.status==='queued'?' — '+escHtml(ING_T.queued):''));}else if(res.status==='duplicate'){dupes++;log.push('⚠ '+escHtml(file.name)+' — duplicate');}else{errors++;log.push('❌ '+escHtml(file.name)+' — '+escHtml(res.message||'error'));}}
+        catch(err){errors++;log.push('❌ '+escHtml(file.name)+' — '+escHtml(String(err)));}
+        done++;btn.textContent='⏳'+done+'/'+files.length;rp();
+    }
+    // In the background mode the server only stores the file: several uploads at a time
+    const lanes = background ? 4 : 1; let next = 0;
+    await Promise.all(Array.from({length: Math.min(lanes, files.length)}, async () => {
+        while(next < files.length){ const f = files[next++]; await send(f); }
+    }));
+    btn.disabled=false;btn.textContent='📤 Upload';
+    pd.innerHTML+=`<div style="margin-top:0.5rem;font-size:0.82rem;font-weight:600;color:var(--success);">✓ ${escHtml(ING_T.done)} — ${ok} ${escHtml(ING_T.uploaded)}, ${dupes} ${escHtml(ING_T.dupes)}, ${errors} ${escHtml(ING_T.errors)}.</div>`;
+    if(background){ pollIngestion(); } else { setTimeout(()=>window.location.reload(),2200); }
+});
+document.getElementById('zip-form')?.addEventListener('submit', async function(e){
+    e.preventDefault();
+    const input = document.getElementById('zip-input'); if(!input.files.length) return;
+    const btn = document.getElementById('zip-btn'); const pd = document.getElementById('upload-progress');
+    btn.disabled = true; pd.style.display = 'block'; pd.textContent = ING_T.importing;
+    const fd = new FormData(); fd.append('archive', input.files[0]);
+    const crIdEl = document.querySelector('#upload-form [name="collection_run_id"]'); if(crIdEl && crIdEl.value) fd.append('collection_run_id', crIdEl.value);
+    try{
+        const r = await apiFetch(this.action, {method:'POST', headers:{'Accept':'application/json'}, body: fd}); const d = await r.json();
+        pd.textContent = d.error ? ('❌ ' + d.error)
+            : `✓ ${d.stored} ${ING_T.imported}, ${d.duplicates} ${ING_T.dupes}, ${d.refused} ${ING_T.refused}.`;
+    }catch(err){ pd.textContent = '❌ ' + String(err); }
+    btn.disabled = false; pollIngestion();
+});
+const FILE_ICONS={pdf:'📄',docx:'📝',doc:'📝',xlsx:'📊',xls:'📊',csv:'📊',pptx:'📋',ppt:'📋',txt:'📃',md:'📃'};
+document.addEventListener('click',function(e){const btn=e.target.closest('.dv-open-btn');if(!btn)return;openDocViewer(btn.dataset.docId,btn.dataset.fileType||'',btn.dataset.title||'');});
+function openDocViewer(docId,fileType,title){
+    const modal=document.getElementById('doc-viewer-modal');const iframe=document.getElementById('dv-iframe');const textDiv=document.getElementById('dv-text');const loading=document.getElementById('dv-loading');
+    const pid=document.querySelector('meta[name="project-id"]')?.content||PROJECT_ID_FOR_VIEWER;
+    const ext=(fileType||'').toLowerCase().replace('.','');
+    const viewUrl=`/projects/${pid}/documents/${docId}/view`;const passagesUrl=`/projects/${pid}/documents/${docId}/passages-view`;
+    iframe.style.display='none';textDiv.style.display='none';loading.style.display='flex';iframe.src='about:blank';textDiv.innerHTML='';
+    document.getElementById('dv-icon').textContent=FILE_ICONS[ext]||'📄';document.getElementById('dv-title').textContent=title;document.getElementById('dv-subtitle').textContent=ext.toUpperCase();document.getElementById('dv-download-btn').href=viewUrl;
+    modal.style.display='flex';
+    if(ext==='pdf'){iframe.style.display='block';iframe.src=viewUrl;iframe.onload=()=>{loading.style.display='none';};}
+    else{textDiv.style.display='block';apiFetch(passagesUrl).then(r=>r.text()).then(html=>{textDiv.innerHTML=html;loading.style.display='none';}).catch(err=>{textDiv.innerHTML=`<p style="color:var(--danger);padding:1rem;">Error: ${escHtml(String(err))}</p>`;loading.style.display='none';});}
+}
+function closeDocViewer(){document.getElementById('doc-viewer-modal').style.display='none';document.getElementById('dv-iframe').src='about:blank';}
+document.getElementById('doc-viewer-modal').addEventListener('click',function(e){if(e.target===this)closeDocViewer();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDocViewer();});
+(function(){
+    const _activeRunIds = {{ corpus_runs | selectattr('status','in',['running','pending']) | map(attribute='id') | list | tojson }};
+    const pid = {{ project.id }};
+    if (_activeRunIds.length === 0) return;
+    async function poll(id){try{const r=await apiFetch(`/projects/${pid}/documents/corpus/${id}/poll`);if(!r.ok)return;const d=await r.json();const fill=document.getElementById('run-progress-fill-'+id);const label=document.getElementById('run-progress-label-'+id);if(fill&&d.passages_total>0)fill.style.width=Math.round((d.passages_done/d.passages_total)*100)+'%';if(label)label.innerHTML='<span class="run-spinner">⟳</span> '+(d.label||_t('Running…'));if(['completed','failed','cancelled'].includes(d.status))setTimeout(()=>window.location.reload(),1200);}catch(e){}}
+    _activeRunIds.forEach(id=>setInterval(()=>poll(id),3000));
+    _activeRunIds.forEach(id=>poll(id));
+})();
+
+// ── Restore period filter + scroll to anchor doc on page load ────────────────
+(function(){
+    // 1. Restore period filter from sessionStorage
+    try {
+        const saved = sessionStorage.getItem('strada_doc_period_filter');
+        if (saved !== null && saved !== '') {
+            // Find the matching button and activate filter
+            const btns = document.querySelectorAll('[data-on-click*="filterDocsByPeriod"]');
+            let matched = null;
+            btns.forEach(btn => {
+                const a = (dataOnArgs(btn) || [])[0];
+                if (a !== null && a !== undefined && String(a) === saved) matched = btn;
+            });
+            if (matched) {
+                filterDocsByPeriod(saved, matched);
+            }
+        }
+    } catch(e) {}
+
+    // 2. Scroll to anchor doc if URL has #doc-{id}
+    const hash = window.location.hash;
+    if (hash && hash.startsWith('#doc-')) {
+        const target = document.getElementById(hash.slice(1));
+        if (target) {
+            // Small delay to let period filter apply first
+            setTimeout(() => {
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                // Briefly highlight the row
+                target.style.transition = 'background 0.3s';
+                target.style.background = 'var(--primary-subtle, rgba(91,79,211,0.12))';
+                setTimeout(() => { target.style.background = ''; }, 2000);
+            }, 120);
+        }
+    }
+})();
+
+// ── Filter & scroll persistence ───────────────────────────────────────────────
+(function(){
+    const STORE_KEY = 'strada_lib_state_{{ project.id }}';
+
+    function saveState() {
+        const activeBtn = document.querySelector('[data-on-click*="filterDocsByPeriod"].active');
+        let crId = null;
+        if (activeBtn) {
+            const a = (dataOnArgs(activeBtn) || [])[0];
+            crId = a === null ? 'null' : (a === undefined ? null : String(a));
+        }
+        const tabBtn = document.querySelector('.tab-btn.active');
+        const state = {
+            crId:    crId,
+            scrollY: window.scrollY,
+            tab:     tabBtn ? tabBtn.dataset.tab : 'documents',
+        };
+        sessionStorage.setItem(STORE_KEY, JSON.stringify(state));
+    }
+
+    function restoreState() {
+        let state;
+        try { state = JSON.parse(sessionStorage.getItem(STORE_KEY)); } catch(e) {}
+        if (!state) return;
+        sessionStorage.removeItem(STORE_KEY);
+
+        // Restore period filter
+        if (state.crId) {
+            document.querySelectorAll('[data-on-click*="filterDocsByPeriod"]').forEach(function(btn) {
+                const a = (dataOnArgs(btn) || [])[0];
+                if ((a === null ? 'null' : String(a)) === state.crId) { filterDocsByPeriod(state.crId, btn); }
+            });
+        }
+
+        // Restore tab
+        if (state.tab) {
+            const tabBtn = document.querySelector('.tab-btn[data-tab="' + state.tab + '"]');
+            if (tabBtn) tabBtn.click();
+        }
+
+        // Scroll to anchor doc if present, otherwise restore position
+        const hash = window.location.hash;
+        if (hash && hash.startsWith('#doc-')) {
+            const el = document.getElementById(hash.slice(1));
+            if (el) { setTimeout(function(){ el.scrollIntoView({behavior:'smooth', block:'center'}); }, 150); }
+        } else if (state.scrollY) {
+            setTimeout(function(){ window.scrollTo(0, state.scrollY); }, 80);
+        }
+    }
+
+    // Save state before any form submit
+    document.querySelectorAll('form').forEach(function(form) {
+        form.addEventListener('submit', saveState);
+    });
+
+    // Restore on page load
+    restoreState();
+})();
+
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "document" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% if is_writer is not defined or is_writer %}
+<template id="ver-all-options">{% for other in all_documents %}<option value="{{ other.id }}">{{ other.title }}{% if other.document_date %} ({{ other.document_date }}){% endif %}</option>{% endfor %}</template>
+{% endif %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

@@ -1,0 +1,75 @@
+{# Expert diagnosis (X-2, X-3): shared styles, badges and the section tabs. #}
+{% from "readiness/_macros.html" import styles as rd_styles, lv %}
+{% macro styles() %}
+{{ rd_styles() }}
+<style>
+  .dg-sev { display:inline-block; padding:0.05rem 0.45rem; border-radius:4px; font-size:0.75rem; font-weight:700; white-space:nowrap; }
+  .dg-sev-critical { background:rgba(220,38,38,0.2); color:#B91C1C; }
+  .dg-sev-high { background:rgba(220,38,38,0.12); color:#DC2626; }
+  .dg-sev-medium { background:rgba(217,119,6,0.14); color:#B45309; }
+  .dg-sev-low { background:rgba(148,163,184,0.18); color:var(--text-muted); }
+  .dg-tag { display:inline-block; padding:0 0.4rem; border-radius:4px; font-size:0.75rem; border:1px solid var(--border); color:var(--text-muted); margin:0 0.15rem 0.15rem 0; }
+  .dg-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:1rem; }
+  .dg-row { border-top:1px solid var(--border); padding:0.6rem 0; }
+  .dg-row:first-of-type { border-top:0; }
+  .dg-form textarea, .dg-form input[type=text], .dg-form select { width:100%; }
+  .dg-inline { display:inline-flex; gap:0.35rem; align-items:center; flex-wrap:wrap; }
+  details.dg-more summary { cursor:pointer; font-size:0.78rem; color:var(--text-muted); }
+  .dg-steps { display:flex; flex-wrap:wrap; gap:0.35rem; list-style:none; padding:0; margin:0.6rem 0 0.2rem; counter-reset:s; }
+  .dg-steps li a { display:inline-flex; align-items:center; gap:0.4rem; padding:0.25rem 0.65rem 0.25rem 0.3rem; border:1px solid var(--border); border-radius:999px; font-size:0.76rem; color:var(--text-muted); text-decoration:none; background:var(--surface); }
+  .dg-steps li .n { display:inline-flex; width:1.3rem; height:1.3rem; border-radius:50%; align-items:center; justify-content:center; background:var(--surface-3); font-weight:700; font-size:0.75rem; }
+  .dg-steps li.done a { color:var(--text); }
+  .dg-steps li.done .n { background:var(--success); color:#fff; }
+  .dg-steps li.next a { border-color:var(--strada-accent); color:var(--text); font-weight:600; }
+  .dg-steps li.next .n { background:var(--strada-accent); color:#fff; }
+</style>
+{% endmacro %}
+
+{% macro sev(s) -%}
+{%- set names = {'critical': _('Critical'), 'high': _('High'), 'medium': _('Medium'), 'low': _('Low')} -%}
+<span class="dg-sev dg-sev-{{ s }}">{{ names.get(s, s) }}</span>
+{%- endmacro %}
+
+{% macro kind(k) -%}
+{%- set names = {'context': _('Transformation context'), 'starting_position': _('Starting position'), 'external_change': _('External change')} -%}
+{{ names.get(k, k) }}
+{%- endmacro %}
+
+{% macro role_name(r) -%}
+{%- set names = {'typically_weak': _('Typically weak'), 'typically_solid': _('Typically solid'), 'adds_scope': _('Adds to the scope')} -%}
+{{ names.get(r, r) }}
+{%- endmacro %}
+
+{% macro head(project, tab) %}
+<div class="page-header"><div><h1>{{ _("Diagnosis") }}</h1>
+<p class="rd-muted" style="margin:0.2rem 0 0;">
+  {{ _("Describe the situation of the organisation with the patterns the Data Office recognises, check the hypotheses they suggest, then let explicit rules find the gaps, including those the programme silently assumes. Every finding shows the rule and the facts behind it; nothing here changes a level, approves a realization or accepts a risk.") }}
+</p></div></div>
+<nav class="rd-tabs" aria-label="{{ _('Diagnosis sections') }}">
+  <a href="/projects/{{ project.id }}/diagnosis" {% if tab == 'findings' %}class="active" aria-current="page"{% endif %}>{{ _("Findings") }}</a>
+  <a href="/projects/{{ project.id }}/diagnosis/assessment" {% if tab == 'assessment' %}class="active" aria-current="page"{% endif %}>{{ _("Assessment") }}</a>
+  <a href="/projects/{{ project.id }}/diagnosis/catalogue" {% if tab == 'catalogue' %}class="active" aria-current="page"{% endif %}>{{ _("Pattern catalogue") }}</a>
+  <a href="/projects/{{ project.id }}/diagnosis/sequence" {% if tab == 'sequence' %}class="active" aria-current="page"{% endif %}>{{ _("Sequence") }}</a>
+  <a href="/projects/{{ project.id }}/diagnosis/trajectory" {% if tab == 'trajectory' %}class="active" aria-current="page"{% endif %}>{{ _("Trajectory") }}</a>
+  <a href="/projects/{{ project.id }}/diagnosis/risks" {% if tab == 'risks' %}class="active" aria-current="page"{% endif %}>{{ _("Risks") }}</a>
+  <a href="/projects/{{ project.id }}/diagnosis/ai" {% if tab == 'ai' %}class="active" aria-current="page"{% endif %}>{{ _("AI suggestions") }}</a>
+  <a href="/projects/{{ project.id }}/diagnosis/rules" {% if tab == 'rules' %}class="active" aria-current="page"{% endif %}>{{ _("Rules") }}</a>
+</nav>
+{% set steps = dg_progress if dg_progress is defined else [] %}
+{% if steps %}
+{% set names = {'catalogue': _('Describe the patterns'), 'assessment': _('Select and check them'), 'findings': _('Run the diagnosis'), 'risks': _('Score the risks'), 'sequence': _('Sequence and arbitrate'), 'trajectory': _('Review the trajectory'), 'proposal': _('Propose the realizations')} %}
+<ol class="dg-steps" aria-label="{{ _('Diagnosis path') }}">
+  {% for st in steps %}
+  <li class="{{ 'done' if st.done else ('next' if st.next else '') }}"><a href="/projects/{{ project.id }}/diagnosis{{ st.path }}"{% if st.next %} aria-current="step"{% endif %}>
+    <span class="n">{{ '✓' if st.done else loop.index }}</span>{{ names.get(st.key, st.title) }}</a></li>
+  {% endfor %}
+</ol>
+{% set nxt = steps | selectattr('next') | list %}
+{% if nxt %}<p class="rd-muted" style="margin:0.2rem 0 0.8rem;font-size:0.8rem;">➜ {{ _("Next step") }}: <a href="/projects/{{ project.id }}/diagnosis{{ nxt[0].path }}">{{ names.get(nxt[0].key) }}</a></p>{% endif %}
+{% endif %}
+{% endmacro %}
+
+{% macro banners(error, notice) %}
+{% if error %}<div class="rd-banner rd-err" role="alert">{{ error }}</div>{% endif %}
+{% if notice %}<div class="rd-banner rd-ok" role="status">{{ notice }}</div>{% endif %}
+{% endmacro %}

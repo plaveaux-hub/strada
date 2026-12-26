@@ -1,0 +1,721 @@
+{% extends "base.html" %}
+{% block title %}Roadmap — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ _("Roadmap") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+/* ── Roadmap Gantt ─────────────────────────────────────── */
+.rm-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    max-height: calc(100vh - 240px);
+    overflow-y: auto;
+}
+.rm-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.8rem;
+    min-width: max-content;
+    width: 100%;
+}
+/* Sticky label column */
+.rm-table th.rm-label,
+.rm-table td.rm-label {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    background: var(--bg);
+    min-width: 240px;
+    max-width: 300px;
+    border-right: 2px solid var(--border);
+    padding: 0.3rem 0.5rem;
+}
+.rm-table th.rm-label { z-index: 4; background: var(--surface-1); }
+/* Sticky status column */
+.rm-table th.rm-status,
+.rm-table td.rm-status {
+    position: sticky;
+    left: 240px;
+    z-index: 3;
+    background: var(--bg);
+    width: 160px;
+    min-width: 160px;
+    border-right: 1px solid var(--border);
+    padding: 0.3rem 0.4rem;
+    text-align: center;
+}
+.rm-table th.rm-status { z-index: 4; background: var(--surface-1); }
+/* Sticky header */
+.rm-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--border);
+    padding: 0.35rem 0.4rem;
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-align: center;
+    white-space: nowrap;
+}
+/* Time columns */
+.rm-table td.rm-t {
+    padding: 0.2rem 0.1rem;
+    border-right: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
+    vertical-align: middle;
+    min-width: 40px;
+}
+.rm-table td.rm-t.rm-first { border-left: 2px solid var(--border); }
+.rm-table td.rm-t.rm-today-col { background: rgba(239,68,68,0.06); }
+/* Group header (year/quarter) */
+.rm-th-group { border-left: 2px solid var(--border) !important; min-width: 40px; }
+/* Gantt bar */
+.rm-bar {
+    height: 14px;
+    border-radius: 3px;
+    width: 100%;
+    opacity: 0.85;
+}
+/* Status badges */
+.rm-status-badge { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.4rem; border-radius: 3px; white-space: nowrap; }
+.rm-planned    { background: color-mix(in srgb,#818cf8 15%,transparent); color:#818cf8; }
+.rm-inprogress { background: color-mix(in srgb,#f59e42 15%,transparent); color:#f59e42; }
+.rm-done       { background: color-mix(in srgb,#34d399 15%,transparent); color:#34d399; }
+.rm-onhold     { background: color-mix(in srgb,#94a3b8 15%,transparent); color:#94a3b8; }
+/* Bar colors by level */
+.bar-bt { background: #818cf8; }
+.bar-cc { background: #34d399; }
+.bar-bp { background: #f59e42; }
+.bar-dc { background: #f472b6; }
+.bar-re { background: #60a5fa; }
+/* Inline edit */
+.rm-input {
+    font-size: 0.75rem;
+    padding: 0.15rem 0.3rem;
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--text);
+}
+/* Fold toggle */
+.rm-toggle {
+    cursor: pointer;
+    font-size: 0.75rem;
+    width: 14px;
+    height: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 2px;
+    background: var(--border);
+    color: var(--text-muted);
+    flex-shrink: 0;
+    user-select: none;
+    transition: transform 0.15s;
+}
+.rm-toggle.collapsed { transform: rotate(-90deg); }
+/* Separator */
+.rm-separator td {
+    background: color-mix(in srgb, var(--border) 15%, transparent);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-style: italic;
+    padding: 0.25rem 0.6rem;
+    border-top: 1px solid var(--border);
+}
+/* Zoom controls */
+.rm-zoom-btn {
+    font-size: 0.75rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text);
+    cursor: pointer;
+}
+.rm-zoom-btn.active { background: var(--primary-light); color: #fff; border-color: var(--primary-light); }
+.rm-zoom-btn:hover:not(.active) { background: var(--border); }
+</style>
+
+<div class="page-header">
+    <h1>{{ _("Roadmap") }}</h1>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["node",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+    <div style="margin-left:auto;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <!-- Fold/Unfold global -->
+        <button class="fold-toggle-btn" id="rm-fold-toggle" data-on-click='[["call","rmToggleFold",[],0]]' title="{{ _('Expand / Collapse all') }}" aria-label="{{ _('Toggle roadmap rows') }}">
+            <svg id="rm-fold-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 4.5l5 5 5-5"/>
+            </svg>
+        </button>
+        <div style="width:1px;height:1.2rem;background:var(--border);"></div>
+        <!-- Zoom controls -->
+        <span style="font-size:0.75rem;color:var(--text-muted);">{{ _("Zoom:") }}</span>
+        <button class="rm-zoom-btn" id="zoom-year"  data-on-click='[["call","rmSetZoom",["year"],0]]'>{{ _("Years") }}</button>
+        <button class="rm-zoom-btn active" id="zoom-quarter" data-on-click='[["call","rmSetZoom",["quarter"],0]]'>{{ _("Quarters") }}</button>
+        <button class="rm-zoom-btn" id="zoom-month" data-on-click='[["call","rmSetZoom",["month"],0]]'>{{ _("Months") }}</button>
+        <div style="width:1px;height:1.2rem;background:var(--border);"></div>
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","window.location.reload",[],0]]' title="{{ _('Reload hierarchy') }}">{{ _("🔄 Refresh") }}</button>
+        <button class="ai-btn" data-on-click='[["call","openDiscoverModal",[],0]]' title="{{ _('Discover from documents (AI)') }}" aria-label="{{ _('Discover from documents') }}">
+                <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+                {{ _("Discover from documents") }}
+            </button>
+        <div class="matrix-save-status saved" id="save-status"><span>{{ _("✓ Saved") }}</span></div>
+    </div>
+</div>
+
+{% if not rows %}
+<div class="empty-state">
+    <div class="empty-state-icon">🗓</div>
+    <h3>{{ _("No nodes defined yet") }}</h3>
+    <p>{{ _("Add Business Targets, Critical Capabilities, Business Processes, Data Capabilities or Realizations first.") }}</p>
+</div>
+{% else %}
+
+<!-- Legend -->
+<div style="margin-bottom:0.5rem;display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;font-size:0.75rem;">
+    {% for st,cls in [('Planned','rm-planned'),('In Progress','rm-inprogress'),('Done','rm-done'),('On Hold','rm-onhold')] %}
+    <span class="rm-status-badge {{ cls }}">{{ st }}</span>
+    {% endfor %}
+    <span style="color:var(--text-muted);margin-left:0.5rem;">{{ _("▶/▼ to fold/unfold · Bold = has children") }}</span>
+</div>
+
+{% if not has_hierarchy %}
+<div style="background:color-mix(in srgb,var(--warning,#f59e42) 12%,transparent);
+            border-left:4px solid var(--warning,#f59e42);
+            border-radius:6px;padding:0.5rem 1rem;margin-bottom:0.6rem;font-size:0.8rem;">
+    ⚠️ <strong>{{ _("No matrix links found.") }}</strong> {{ _("Score the") }}
+    <a href="/projects/{{ project.id }}/matrix/bt_cc" style="color:var(--primary-light);">{{ _("BT→CC matrix") }}</a> {{ _("to enable full hierarchy.") }}
+</div>
+{% endif %}
+
+<!-- ── Gantt table (rendered by JS) ── -->
+<div class="rm-wrap">
+<table class="rm-table" id="rm-table">
+<thead id="rm-thead"></thead>
+<tbody id="rm-tbody"></tbody>
+</table>
+</div>
+
+<!-- ── Node data for JS ── -->
+<script nonce="{{ csp_nonce() }}">
+const RM_PID  = {{ project.id }};
+const RM_YEARS = {{ years | tojson }};
+const RM_STATUSES = {{ roadmap_statuses | tojson }};
+
+const LEVEL_BAR = {
+    business_target:    'bar-bt',
+    critical_capability:'bar-cc',
+    business_process:   'bar-bp',
+    data_capability:    'bar-dc',
+    realization:        'bar-re',
+};
+const LEVEL_ICON = {
+    business_target:    '①',
+    critical_capability:'②',
+    business_process:   '③',
+    data_capability:    '④',
+    realization:        '⑤',
+};
+
+// ── Raw row data from server ──────────────────────────────
+const RM_ROWS = {{ rm_rows_json | tojson }};
+const RM_T = {{ {
+    "plan_tip": _("Dates of the realization's plan: the same as in its detail. Typed here, they update the plan."),
+    "plan_of": _("plan"), "no_plan": _("no plan yet"), "again": _("unfolded higher up")
+} | tojson }};
+
+// ── Build parent-child index ──────────────────────────────
+// children index: rowIndex → [childRowIndex, ...]
+let rowChildren = {};
+let rowParent   = {};
+(function() {
+    let stack = []; // [{depth, idx}]
+    RM_ROWS.forEach(function(r, i) {
+        if (r.separator) return;
+        let d = r.depth;
+        // pop stack to find parent at depth d-1
+        while (stack.length && stack[stack.length-1].depth >= d) stack.pop();
+        if (stack.length) {
+            let parentIdx = stack[stack.length-1].idx;
+            if (!rowChildren[parentIdx]) rowChildren[parentIdx] = [];
+            rowChildren[parentIdx].push(i);
+            rowParent[i] = parentIdx;
+        }
+        stack.push({depth: d, idx: i});
+    });
+})();
+
+// ── Fold state: rowIndex → collapsed(true/false) ─────────
+let collapsed = {};
+
+// ── Zoom: 'year' | 'quarter' | 'month' ───────────────────
+let currentZoom = 'quarter';
+
+// ── Compute time columns for current zoom ─────────────────
+function getTimeCols() {
+    const cols = [];
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    RM_YEARS.forEach(function(y) {
+        if (currentZoom === 'year') {
+            cols.push({label: String(y), year: y, q: null, month: null, key: y+''});
+        } else if (currentZoom === 'quarter') {
+            [1,2,3,4].forEach(function(q) {
+                cols.push({label:'Q'+q, year:y, q:q, month:null, key:y+'-Q'+q});
+            });
+        } else { // month
+            for (let m=0; m<12; m++) {
+                cols.push({label:MONTHS[m], year:y, q:Math.floor(m/3)+1, month:m+1, key:y+'-'+(m+1)});
+            }
+        }
+    });
+    return cols;
+}
+
+// ── Parse "2026", "2026-Q2" or "2026-03" → {y,q,mo} ─────
+// A start covers the first sub-period, an end the last: "2027" as an end is Q4 / December 2027.
+function parsePeriod(s, isEnd) {
+    if (!s) return null;
+    let m = String(s).trim().toUpperCase().match(/^(\d{4})(?:-Q([1-4])|-(\d{1,2}))?$/);
+    if (!m) return null;
+    const y = +m[1];
+    if (m[3]) { const mo = +m[3]; return { y: y, q: Math.floor((mo - 1) / 3) + 1, mo: mo }; }
+    if (m[2]) { const q = +m[2]; return { y: y, q: q, mo: isEnd ? q * 3 : q * 3 - 2 }; }
+    return { y: y, q: isEnd ? 4 : 1, mo: isEnd ? 12 : 1 };
+}
+
+function periodToUnits(p, zoom) {
+    if (!p) return null;
+    if (zoom === 'year')    return p.y * 1;
+    if (zoom === 'quarter') return p.y * 4 + (p.q - 1);
+    return p.y * 12 + (p.mo - 1);
+}
+
+function colToUnits(col, zoom) {
+    if (zoom === 'year')    return col.year;
+    if (zoom === 'quarter') return col.year * 4 + (col.q - 1);
+    return col.year * 12 + (col.month - 1);
+}
+
+// ── Determine if a cell should have a bar ────────────────
+function cellHasBar(col, start, end) {
+    if (!start && !end) return false;
+    const s = parsePeriod(start, false);
+    const e = parsePeriod(end, true);
+    const cu = colToUnits(col, currentZoom);
+    const su = s ? periodToUnits(s, currentZoom) : null;
+    const eu = e ? periodToUnits(e, currentZoom) : null;
+    if (su !== null && eu !== null) return cu >= su && cu <= eu;
+    if (su !== null) {
+        // no end: show single unit
+        if (currentZoom === 'year')    return cu === su;
+        if (currentZoom === 'quarter') return cu === su;
+        return cu === su;
+    }
+    return false;
+}
+
+// ── Check today ───────────────────────────────────────────
+const _NOW = new Date();
+const TODAY_YEAR = _NOW.getFullYear(), TODAY_MONTH = _NOW.getMonth() + 1, TODAY_Q = Math.floor(_NOW.getMonth() / 3) + 1;
+function isToday(col) {
+    if (currentZoom === 'year')    return col.year === TODAY_YEAR;
+    if (currentZoom === 'quarter') return col.year === TODAY_YEAR && col.q === TODAY_Q;
+    return col.year === TODAY_YEAR && col.month === TODAY_MONTH;
+}
+
+// ── Render the full table ─────────────────────────────────
+function renderTable() {
+    const cols = getTimeCols();
+
+    // ── THEAD ──
+    const thead = document.getElementById('rm-thead');
+    // Group row (years / quarters depending on zoom)
+    let groupRow = '<tr>';
+    groupRow += '<th class="rm-label">Item</th>';
+    groupRow += '<th class="rm-status">Status / Dates</th>';
+
+    if (currentZoom === 'year') {
+        cols.forEach(function(c) {
+            groupRow += '<th class="rm-th-group" style="min-width:60px;">' + c.year + '</th>';
+        });
+    } else if (currentZoom === 'quarter') {
+        let lastYear = null;
+        cols.forEach(function(c, i) {
+            if (c.year !== lastYear) {
+                // count how many cols in this year
+                let span = cols.filter(function(x){ return x.year === c.year; }).length;
+                groupRow += '<th class="rm-th-group" colspan="'+span+'" style="min-width:'+(span*52)+'px;">' + c.year + '</th>';
+                lastYear = c.year;
+            }
+        });
+    } else { // month
+        let lastYear = null;
+        cols.forEach(function(c) {
+            if (c.year !== lastYear) {
+                let span = 12;
+                groupRow += '<th class="rm-th-group" colspan="'+span+'" style="min-width:'+(span*40)+'px;">' + c.year + '</th>';
+                lastYear = c.year;
+            }
+        });
+    }
+    groupRow += '</tr>';
+
+    // Sub-header row
+    let subRow = '<tr>';
+    subRow += '<th class="rm-label" style="font-size:0.75rem;color:var(--text-muted);">Name</th>';
+    subRow += '<th class="rm-status" style="font-size:0.75rem;color:var(--text-muted);">Start → End</th>';
+    cols.forEach(function(c, i) {
+        let tdClass = isToday(c) ? ' style="background:rgba(239,68,68,0.12);"' : '';
+        let borderLeft = (currentZoom === 'year') ? 'border-left:2px solid var(--border);' :
+                         (c.q === 1 && c.month === null) || (c.month === 1) || (i === 0) ?
+                         'border-left:2px solid var(--border);' : '';
+        subRow += '<th style="font-size:0.75rem;width:'+(currentZoom==='month'?'38px':'52px')+';'+borderLeft+'"'+tdClass+'>' + c.label + '</th>';
+    });
+    subRow += '</tr>';
+    thead.innerHTML = groupRow + subRow;
+
+    // ── TBODY ──
+    const tbody = document.getElementById('rm-tbody');
+    let html = '';
+
+    RM_ROWS.forEach(function(r, ri) {
+        // Visibility: hidden if any ancestor is collapsed
+        let hidden = false;
+        let p = rowParent[ri];
+        while (p !== undefined) {
+            if (collapsed[p]) { hidden = true; break; }
+            p = rowParent[p];
+        }
+        if (hidden) return;                       // drawn when its parent is unfolded
+
+        if (r.separator) {
+            html += '<tr class="rm-separator" data-ri="'+ri+'">';
+            html += '<td colspan="'+(2 + cols.length)+'" style="padding-left:'+(r.depth*1.2+0.6)+'rem;">⋯ '+escHtml(r.label)+'</td>';
+            html += '</tr>';
+            return;
+        }
+
+        let hasChildren = !!(rowChildren[ri] && rowChildren[ri].length);
+        let isCollapsed = !!collapsed[ri];
+        let barCls = LEVEL_BAR[r.level] || 'bar-bt';
+        let icon   = LEVEL_ICON[r.level] || '';
+        let nameBold = hasChildren ? 'font-weight:700;' : 'font-weight:500;';
+        let rowOpacity = (!r.linked && !r.separator) ? 'opacity:0.7;' : '';
+        let trStyle = rowOpacity;
+
+        html += '<tr id="rmr-'+ri+'" data-ri="'+ri+'" style="'+trStyle+'">';
+
+        // Label cell
+        let indent = r.depth * 1.2;
+        html += '<td class="rm-label" title="'+escHtml(r.name)+'">';
+        html += '<div style="display:flex;align-items:center;gap:0.3rem;padding-left:'+indent+'rem;">';
+        if (hasChildren) {
+            html += '<span class="rm-toggle'+(isCollapsed?' collapsed':'')+'" data-on-click="'+dataOn([["call","rmToggle",[((ri))],0]])+'" title="Fold/Unfold">'+(isCollapsed?'▶':'▼')+'</span>';
+        } else {
+            html += '<span style="width:14px;flex-shrink:0;"></span>';
+        }
+        html += '<span style="font-size:0.75rem;opacity:0.45;flex-shrink:0;">'+icon+'</span>';
+        html += '<div style="min-width:0;">';
+        html += '<div style="'+nameBold+'font-size:0.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+escHtml(r.name)+(r.again ? ' <span style="font-weight:400;color:var(--text-muted);">· '+escHtml(RM_T.again)+'</span>' : '')+'</div>';
+        if (r.notes) html += '<div style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+escHtml(r.notes)+'</div>';
+        html += '</div></div></td>';
+
+        // Status/dates cell
+        html += '<td class="rm-status">';
+        if (!r.isDom) {
+            let selOpts = '<option value="">— status —</option>';
+            RM_STATUSES.forEach(function(st) {
+                selOpts += '<option value="'+st+'"'+(r.status===st?' selected':'')+'>'+st+'</option>';
+            });
+            html += '<select class="rm-input" style="width:100%;margin-bottom:0.2rem;" data-on-change="'+dataOn([["call","rmSave",[((ri)),String(((((r.level)))))],0]])+'" id="st-'+ri+'">'+selOpts+'</select>';
+            html += '<div style="display:flex;gap:0.2rem;">';
+            const tip = r.isRe ? RM_T.plan_tip + (r.grain ? ' (' + r.grain + ')' : '') : 'YYYY, YYYY-Q2 or YYYY-MM';
+            html += '<input class="rm-input" style="width:72px;" placeholder="start" id="rs-'+ri+'" value="'+escHtml(r.start||'')+'" data-on-blur="'+dataOn([["call","rmSave",[((ri)),String(((((r.level)))))],0]])+'" title="'+escHtml(tip)+'">';
+            html += '<input class="rm-input" style="width:72px;" placeholder="end"   id="re-'+ri+'" value="'+escHtml(r.end||'')+'"   data-on-blur="'+dataOn([["call","rmSave",[((ri)),String(((((r.level)))))],0]])+'" title="'+escHtml(tip)+'">';
+            html += '</div>';
+            if (r.isRe) html += '<a href="/projects/'+RM_PID+'/nodes/realization/'+r.id+'" style="font-size:0.75rem;color:var(--text-muted);" title="'+escHtml(RM_T.plan_tip)+'">'+escHtml(r.lifecycle ? RM_T.plan_of + ' · ' + r.lifecycle.replace('_',' ') : RM_T.no_plan)+' ›</a>';
+        } else {
+            html += '<div style="font-size:0.75rem;color:var(--text-muted);padding:0.3rem;font-style:italic;">DOM capability</div>';
+        }
+        html += '</td>';
+
+        // Time cells
+        cols.forEach(function(c, ci) {
+            let isFirst = (currentZoom==='year') || (c.q===1&&currentZoom==='quarter') || (c.month===1&&currentZoom==='month') || ci===0;
+            let todayCls = isToday(c) ? ' rm-today-col' : '';
+            let cls = 'rm-t'+(isFirst?' rm-first':'')+todayCls;
+            let barHtml = '';
+            if (!r.isDom && cellHasBar(c, r.isRe ? r.barStart : r.start, r.isRe ? r.barEnd : r.end)) {
+                barHtml = '<div class="rm-bar '+barCls+'"></div>';
+            }
+            html += '<td class="'+cls+'" id="cell-'+ri+'-'+c.key+'">'+barHtml+'</td>';
+        });
+
+        html += '</tr>';
+    });
+
+    tbody.innerHTML = html;
+}
+
+// ── Toggle fold for a row ─────────────────────────────────
+function rmToggle(ri) {
+    collapsed[ri] = !collapsed[ri];
+    renderTable();
+}
+
+function rmExpandAll() {
+    collapsed = {};
+    renderTable();
+}
+
+function rmCollapseAll() {
+    // collapse all rows that have children
+    Object.keys(rowChildren).forEach(function(ri) {
+        collapsed[+ri] = true;
+    });
+    renderTable();
+}
+
+/* Global fold toggle of the toolbar: expand everything, or fold back to the top level. */
+let _rmAllOpen = true;            // the roadmap opens unfolded
+function rmToggleFold() {
+    _rmAllOpen = !_rmAllOpen;
+    if (_rmAllOpen) rmExpandAll(); else rmCollapseAll();
+    const icon = document.getElementById('rm-fold-icon');
+    if (icon) icon.style.transform = _rmAllOpen ? 'rotate(180deg)' : '';
+    const btn = document.getElementById('rm-fold-toggle');
+    if (btn) btn.setAttribute('aria-expanded', _rmAllOpen ? 'true' : 'false');
+}
+
+// ── Zoom ──────────────────────────────────────────────────
+function rmSetZoom(z) {
+    currentZoom = z;
+    ['year','quarter','month'].forEach(function(n) {
+        document.getElementById('zoom-'+n).classList.toggle('active', n===z);
+    });
+    renderTable();
+}
+
+// ── Save roadmap fields ───────────────────────────────────
+function rmSave(ri, level) {
+    const r = RM_ROWS[ri];
+    if (!r || r.isDom) return;
+    const status = document.getElementById('st-'+ri)?.value || null;
+    const start  = document.getElementById('rs-'+ri)?.value.trim() || null;
+    const end    = document.getElementById('re-'+ri)?.value.trim() || null;
+
+    // Update local data
+    if (start === (r.start || null) && end === (r.end || null) && status === (r.status || null)) return;   // nothing changed
+    r.status = status;
+    if (!r.isRe) { r.start = start; r.end = end; }
+
+    // Update bar cells without full re-render
+    const barCls = LEVEL_BAR[r.level] || 'bar-bt';
+    function redrawBars() {
+        getTimeCols().forEach(function(c) {
+            const cell = document.getElementById('cell-'+ri+'-'+c.key);
+            if (!cell) return;
+            cell.innerHTML = cellHasBar(c, r.isRe ? r.barStart : r.start, r.isRe ? r.barEnd : r.end) ? '<div class="rm-bar '+barCls+'"></div>' : '';
+        });
+    }
+    redrawBars();
+
+    const statusEl = document.getElementById('save-status');
+    statusEl.className = 'matrix-save-status saving';
+    statusEl.innerHTML = '<span>⏳ Saving…</span>';
+
+    apiFetch('/projects/'+RM_PID+'/nodes/'+level+'/'+r.id+'/roadmap', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(r.isRe && start === (r.start || null) && end === (r.end || null)
+            ? {roadmap_status: status}                                   // a realization's dates are only sent when they change
+            : {roadmap_status: status, roadmap_start: start, roadmap_end: end}),
+    })
+    .then(function(res){ return res.json().then(function(j){ return {ok: res.ok, j: j}; }); })
+    .then(function(x){
+        if (!x.ok) {
+            statusEl.className = 'matrix-save-status error';
+            statusEl.innerHTML = '<span>✗ ' + escHtml(x.j.error || 'Error') + '</span>';
+            if (r.isRe) { const a = document.getElementById('rs-'+ri), b = document.getElementById('re-'+ri); if (a) a.value = r.start || ''; if (b) b.value = r.end || ''; }
+            return;
+        }
+        if (r.isRe && 'barStart' in x.j) {
+            r.start = x.j.start; r.end = x.j.end; r.barStart = x.j.barStart; r.barEnd = x.j.barEnd; r.grain = x.j.grain;
+            const a = document.getElementById('rs-'+ri), b = document.getElementById('re-'+ri);
+            if (a) a.value = r.start || ''; if (b) b.value = r.end || '';
+            redrawBars();
+        }
+        statusEl.className = 'matrix-save-status saved';
+        statusEl.innerHTML = '<span>✓ Saved</span>';
+    })
+    .catch(function(){
+        statusEl.className = 'matrix-save-status error';
+        statusEl.innerHTML = '<span>✗ Error</span>';
+    });
+}
+
+function escHtml(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Initial render ────────────────────────────────────────
+if (RM_ROWS.length > 400) rmToggleFold(); else renderTable();   // a long chain opens folded
+</script>
+
+{% endif %}
+
+<!-- ── Discovery Modal ─────────────────────────────────── -->
+<div id="discover-modal" style="display:none;position:fixed;inset:0;z-index:9000;
+     background:rgba(0,0,0,0.75);align-items:flex-start;justify-content:center;
+     padding-top:3rem;overflow-y:auto;">
+  <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;
+              width:min(96vw,900px);margin-bottom:3rem;box-shadow:0 24px 64px rgba(0,0,0,.6);">
+    <div style="display:flex;align-items:center;gap:0.75rem;padding:1rem 1.25rem;
+                border-bottom:1px solid var(--border);">
+      <span style="font-size:1.2rem;">🔍</span>
+      <div style="flex:1;">
+        <div style="font-weight:600;">{{ _("Discover Roadmap Timing from Documents") }}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">{{ _("AI scans passages to infer timing for existing nodes") }}</div>
+      </div>
+      <button class="btn btn-ghost btn-small" data-on-click='[["call","closeDiscoverModal",[],0]]' style="font-size:1.1rem;padding:0.3rem 0.6rem;" aria-label="{{ _('Close') }}">✕</button>
+    </div>
+    <div style="padding:1.25rem;">
+      <div id="disc-loading" style="text-align:center;padding:2.5rem 1rem;color:var(--text-muted);">
+        <div style="font-size:1.5rem;margin-bottom:1rem;">⏳</div>
+        <div id="disc-step-label" style="font-weight:500;margin-bottom:0.5rem;color:var(--text);">{{ _("Initializing…") }}</div>
+        <div style="width:100%;max-width:400px;margin:0.75rem auto;height:6px;
+                    background:var(--border);border-radius:3px;overflow:hidden;">
+          <div id="disc-bar" style="height:100%;width:0%;background:var(--primary-light);
+               border-radius:3px;transition:width 0.6s ease;"></div>
+        </div>
+        <div id="disc-step-sub" style="font-size:0.78rem;">{{ _("This may take 20–40 seconds") }}</div>
+      </div>
+      <div id="disc-error" style="display:none;color:var(--danger);padding:1rem;
+           background:color-mix(in srgb,var(--danger) 10%,transparent);border-radius:6px;"></div>
+      <div id="disc-results" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+          <div id="disc-summary" style="font-size:0.85rem;color:var(--text-muted);"></div>
+          <div style="display:flex;gap:0.5rem;">
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","discSelectAll",[true],0]]'>{{ _("Select all") }}</button>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","discSelectAll",[false],0]]'>{{ _("Clear") }}</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-table" style="margin:0;font-size:0.8rem;">
+            <thead><tr>
+              <th style="width:2rem;"></th>
+              <th>{{ _("Node") }}</th><th>{{ _("Status") }}</th><th>{{ _("Start") }}</th><th>{{ _("End") }}</th>
+              <th>{{ _("Confidence") }}</th><th>{{ _("Source") }}</th>
+            </tr></thead>
+            <tbody id="disc-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div id="disc-footer" style="display:none;padding:0.75rem 1.25rem;
+         border-top:1px solid var(--border);justify-content:flex-end;gap:0.5rem;">
+      <button class="btn btn-secondary" data-on-click='[["call","closeDiscoverModal",[],0]]'>{{ _("Cancel") }}</button>
+      <button class="btn btn-primary" id="disc-apply-btn" data-on-click='[["call","discApply",[],0]]'>{{ _("✓ Apply to roadmap") }}</button>
+    </div>
+  </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Reading document passages\u2026": _("Reading document passages\u2026"), "Matching items to nodes\u2026": _("Matching items to nodes\u2026"), "Extracting dates and status\u2026": _("Extracting dates and status\u2026"), "Finalizing suggestions\u2026": _("Finalizing suggestions\u2026"), "Done!": _("Done!"), "No items selected.": _("No items selected."), "\u2713 Apply to roadmap": _("\u2713 Apply to roadmap")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+let _discSuggs = [];
+
+function openDiscoverModal() {
+    document.getElementById('discover-modal').style.display = 'flex';
+    document.getElementById('disc-loading').style.display  = 'block';
+    document.getElementById('disc-error').style.display    = 'none';
+    document.getElementById('disc-results').style.display  = 'none';
+    document.getElementById('disc-footer').style.display   = 'none';
+    _discSuggs = [];
+    const steps = [[8,_t('Reading document passages…')],[30,_t('Matching items to nodes…')],
+                   [60,_t('Extracting dates and status…')],[85,_t('Finalizing suggestions…')]];
+    let si = 0;
+    const bar = document.getElementById('disc-bar');
+    const label = document.getElementById('disc-step-label');
+    const sub   = document.getElementById('disc-step-sub');
+    function step() { if(si<steps.length){bar.style.width=steps[si][0]+'%';label.textContent=steps[si][1];sub.textContent='Step '+(si+1)+' of '+steps.length;si++;} }
+    step();
+    const timer = setInterval(step, 6000);
+    apiFetch('/projects/'+RM_PID+'/nodes/roadmap/discover',{method:'POST'})
+    .then(function(r){return r.json();})
+    .then(function(data){
+        clearInterval(timer);bar.style.width='100%';label.textContent=_t('Done!');
+        if(data.error){var m=(typeof data.error==='string')?data.error:(data.error.message||JSON.stringify(data.error));throw new Error(m);}
+        _discSuggs = data.suggestions||[];
+        setTimeout(function(){renderDiscSuggs(data);},350);
+    })
+    .catch(function(err){
+        clearInterval(timer);
+        document.getElementById('disc-loading').style.display='none';
+        var el=document.getElementById('disc-error');el.style.display='block';el.textContent='Error: '+err.message;
+    });
+}
+function closeDiscoverModal(){document.getElementById('discover-modal').style.display='none';}
+const CONF_COLORS={high:'#34d399',medium:'#f59e42',low:'#94a3b8'};
+function renderDiscSuggs(data){
+    document.getElementById('disc-loading').style.display='none';
+    const suggs=data.suggestions||[];
+    document.getElementById('disc-summary').textContent=data.passages_scanned+' passages · '+data.node_count+' nodes · '+suggs.length+' suggestions';
+    const tbody=document.getElementById('disc-tbody');tbody.innerHTML='';
+    suggs.forEach(function(s,i){
+        const filled=s._already_filled;
+        const tr=document.createElement('tr');tr.style.opacity=filled?'0.5':'1';
+        const cc=CONF_COLORS[s.confidence]||'#94a3b8';
+        tr.innerHTML='<td><input type="checkbox" class="disc-cb" data-idx="'+i+'"'+(filled?'':' checked')+'style="accent-color:var(--primary-light);"></td>'+
+            '<td style="font-weight:600;">'+escHtml(s.node_name)+(filled?' <span style="font-size:0.75rem;color:var(--text-muted);">(has data)</span>':'')+'</td>'+
+            '<td><select data-field="roadmap_status" data-idx="'+i+'" style="font-size:0.78rem;padding:0.2rem;background:var(--surface-1);border:1px solid var(--border);border-radius:4px;color:var(--text);">'+
+            RM_STATUSES.map(function(st){return'<option'+(st===s.roadmap_status?' selected':'')+'>'+st+'</option>';}).join('')+'</select></td>'+
+            '<td><input type="text" data-field="roadmap_start" data-idx="'+i+'" value="'+escHtml(s.roadmap_start||'')+'" style="width:75px;font-size:0.78rem;padding:0.2rem 0.3rem;background:var(--surface-1);border:1px solid var(--border);border-radius:4px;color:var(--text);"></td>'+
+            '<td><input type="text" data-field="roadmap_end" data-idx="'+i+'" value="'+escHtml(s.roadmap_end||'')+'" style="width:75px;font-size:0.78rem;padding:0.2rem 0.3rem;background:var(--surface-1);border:1px solid var(--border);border-radius:4px;color:var(--text);"></td>'+
+            '<td style="text-align:center;"><span style="font-size:0.75rem;font-weight:700;color:'+cc+';">'+(s.confidence||'').toUpperCase()+'</span></td>'+
+            '<td style="font-size:0.75rem;color:var(--text-muted);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+escHtml(s.source_hint||'')+'">'+escHtml((s.source_hint||'').substring(0,60))+'</td>';
+        tbody.appendChild(tr);
+    });
+    tbody.addEventListener('input',function(e){
+        var el=e.target,idx=+el.dataset.idx,field=el.dataset.field;
+        if(field&&!isNaN(idx))_discSuggs[idx][field]=el.value;
+    });
+    document.getElementById('disc-results').style.display='block';
+    document.getElementById('disc-footer').style.display='flex';
+}
+function discSelectAll(v){document.querySelectorAll('.disc-cb').forEach(function(cb){cb.checked=v;});}
+function discApply(){
+    const btn=document.getElementById('disc-apply-btn');
+    const rows=[];
+    document.querySelectorAll('.disc-cb:checked').forEach(function(cb){var idx=+cb.dataset.idx;if(!isNaN(idx))rows.push(_discSuggs[idx]);});
+    if(!rows.length){alert(_t('No items selected.'));return;}
+    btn.disabled=true;btn.textContent='⏳ Applying…';
+    apiFetch('/projects/'+RM_PID+'/nodes/roadmap/discover/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:rows})})
+    .then(function(r){return r.json();})
+    .then(function(data){if(data.error){var m=(typeof data.error==='string')?data.error:(data.error.message||JSON.stringify(data.error));throw new Error(m);}closeDiscoverModal();window.location.reload();})
+    .catch(function(err){btn.disabled=false;btn.textContent=_t('✓ Apply to roadmap');alert('Error: '+err.message);});
+}
+document.getElementById('discover-modal').addEventListener('click',function(e){if(e.target===this)closeDiscoverModal();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeDiscoverModal();});
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "node" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

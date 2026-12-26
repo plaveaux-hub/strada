@@ -1,0 +1,1220 @@
+{% extends "base.html" %}
+{% block title %}DC-DC Matrix — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ _("DC-DC Matrix") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+.dc-tabs { display:flex; gap:0; border-bottom:1px solid var(--border); margin-bottom:1.25rem; }
+.dc-tab { padding:0.5rem 1.1rem; font-size:0.82rem; font-weight:600; cursor:pointer;
+    border:none; background:transparent; color:var(--text-muted);
+    border-bottom:2px solid transparent; transition:all 0.15s; }
+.dc-tab.active { color:var(--primary-light); border-bottom-color:var(--primary-light); }
+.dc-panel { display:none; }
+.dc-panel.active { display:block; }
+.stat-strip { display:flex; gap:0.75rem; flex-wrap:wrap; margin-bottom:1.25rem; }
+.stat-card { background:var(--surface-2); border-radius:6px; padding:0.6rem 1rem; font-size:0.78rem; }
+.stat-num { font-size:1.3rem; font-weight:700; color:var(--primary-light); display:block; }
+.dc-table { width:100%; border-collapse:collapse; font-size:0.8rem; }
+.dc-table th { background:var(--surface-2); padding:0.4rem 0.7rem; text-align:left;
+    font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;
+    border-bottom:1px solid var(--border); position:sticky; top:0; z-index:2; }
+.dc-table td { padding:0.4rem 0.7rem; border-bottom:1px solid color-mix(in srgb,var(--border) 50%,transparent);
+    vertical-align:middle; }
+.dc-table tr:hover td { background:var(--surface-2); }
+.badge-coverage { font-size:0.75rem; font-weight:700; padding:0.15rem 0.45rem; border-radius:3px; }
+.cov-full    { background:rgba(34,197,94,0.15); color:var(--success); }
+.cov-partial { background:rgba(251,191,36,0.15); color:var(--warning); }
+.cov-none    { background:rgba(239,68,68,0.15);  color:var(--danger); }
+.badge-status { font-size:0.75rem; padding:0.15rem 0.4rem; border-radius:3px; }
+.st-proposed  { background:rgba(99,102,241,0.15); color:var(--primary-light); }
+.st-validated { background:rgba(34,197,94,0.15);  color:var(--success); }
+.st-project   { background:rgba(91,79,211,0.15);  color:var(--strada-accent,#5B4FD3); }
+.st-rejected  { background:rgba(100,100,100,0.15);color:var(--text-muted); }
+.badge-src { font-size:0.75rem; padding:0.1rem 0.35rem; border-radius:3px;
+    background:var(--surface-3); color:var(--text-muted); }
+.weight-bar { display:flex; gap:2px; align-items:center; }
+.weight-dot { width:8px; height:8px; border-radius:50%; background:var(--border); }
+.weight-dot.filled { background:var(--primary-light); }
+.relation-tag { font-size:0.75rem; padding:0.1rem 0.35rem; border-radius:3px;
+    background:rgba(99,102,241,0.12); color:var(--primary-light); font-weight:600; }
+.rel-feeds      { background:rgba(34,197,94,0.12);  color:var(--success); }
+.rel-depends_on { background:rgba(249,115,22,0.12); color:var(--accent); }
+.rel-conditions { background:rgba(251,191,36,0.12); color:var(--warning); }
+.rel-substitutes_partial { background:rgba(168,85,247,0.12); color:#c084fc; }
+.rel-improves   { background:rgba(56,189,248,0.12); color:#38bdf8; }
+.arb-btns { display:flex; gap:0.3rem; }
+.btn-validate { font-size:0.75rem; padding:0.2rem 0.5rem; border-radius:3px;
+    background:rgba(34,197,94,0.15); color:var(--success);
+    border:1px solid rgba(34,197,94,0.3); cursor:pointer; }
+.btn-validate:hover { background:rgba(34,197,94,0.25); }
+.btn-reject { font-size:0.75rem; padding:0.2rem 0.5rem; border-radius:3px;
+    background:rgba(239,68,68,0.1); color:var(--danger);
+    border:1px solid rgba(239,68,68,0.25); cursor:pointer; }
+.btn-reject:hover { background:rgba(239,68,68,0.2); }
+.btn-del { font-size:0.75rem; padding:0.2rem 0.4rem; border-radius:3px;
+    background:transparent; color:var(--text-faint);
+    border:1px solid var(--border); cursor:pointer; }
+.btn-del:hover { color:var(--danger); border-color:var(--danger); }
+.add-form { background:var(--surface-2); border:1px solid var(--border); border-radius:8px;
+    padding:1rem; margin-bottom:1rem; }
+.add-form h4 { font-size:0.8rem; color:var(--text-muted); margin-bottom:0.75rem; font-weight:600; }
+.form-row { display:flex; gap:0.5rem; flex-wrap:wrap; align-items:flex-end; }
+.form-row label { font-size:0.75rem; color:var(--text-muted); display:block; margin-bottom:0.2rem; }
+.form-row input, .form-row select { font-size:0.78rem; }
+.extract-btn { display:flex; align-items:center; gap:0.5rem; }
+.progress-bar { width:100%; height:4px; background:var(--surface-3); border-radius:2px; margin-top:0.5rem; }
+.progress-fill { height:100%; border-radius:2px; background:var(--primary-light);
+    transition:width 0.5s ease; width:0%; }
+.dom-path { font-size:0.75rem; color:var(--text-faint); font-family:monospace; }
+.excerpt-cell { font-size:0.75rem; color:var(--text-muted); font-style:italic; max-width:220px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.btn-edit { font-size:0.75rem; padding:.2rem .4rem; border-radius:3px;
+    background:transparent; color:var(--primary-light);
+    border:1px solid color-mix(in srgb,var(--primary-light) 40%,transparent); cursor:pointer; }
+.btn-edit:hover { background:color-mix(in srgb,var(--primary-light) 12%,transparent); }
+#edit-modal { display:none; position:fixed; inset:0; z-index:9000;
+    background:rgba(0,0,0,.6); align-items:center; justify-content:center; }
+.edit-box { background:var(--bg); border:1px solid var(--border); border-radius:10px;
+    width:min(94vw,560px); padding:1.5rem; }
+.edit-box h3 { font-size:.95rem; font-weight:700; margin-bottom:1rem; }
+.edit-field { margin-bottom:.75rem; }
+.edit-field label { font-size:0.75rem; color:var(--text-muted); display:block; margin-bottom:.2rem; }
+.edit-field input, .edit-field select { width:100%; font-size:.8rem; }
+</style>
+
+<div class="page-header">
+    <h1>{{ _("DC-DC Matrix") }}</h1>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["dc_matrix",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+    <div style="font-size:0.78rem;color:var(--text-muted);">
+        {{ _("DOM Data Capabilities ↔ Organisation DCs · Propagation Graph") }}
+    </div>
+</div>
+
+<!-- Stats -->
+<div class="stat-strip">
+    <div class="stat-card">
+        <span class="stat-num">{{ stats.total_dom_dcs }}</span>
+        {{ _("DOM DC references (L2)") }}
+    </div>
+    <div class="stat-card">
+        <span class="stat-num" style="color:var(--success);">{{ stats.validated_mappings }}</span>
+        {{ _("Validated mappings") }}
+    </div>
+    <div class="stat-card">
+        <span class="stat-num" style="color:var(--warning);">{{ stats.proposed_mappings }}</span>
+        {{ _("Pending review") }}
+    </div>
+    <div class="stat-card">
+        <span class="stat-num" style="color:var(--primary-light);">{{ stats.coverage_pct }}%</span>
+        {{ _("DOM coverage") }}
+    </div>
+    <div class="stat-card">
+        <span class="stat-num" style="color:var(--success);">{{ stats.validated_edges }}</span>
+        {{ _("DC-DC relations in force") }}
+        <span style="display:block;font-size:0.75rem;color:var(--text-muted);font-weight:400;">
+            {{ _("%(ref)s from the DOM reference · %(prj)s from this project", ref=stats.reference_edges, prj=stats.project_edges) }}
+        </span>
+    </div>
+    <div class="stat-card">
+        <span class="stat-num" style="color:var(--warning);">{{ stats.proposed_edges }}</span>
+        {{ _("Proposed relations to review") }}
+    </div>
+</div>
+
+<!-- Tabs -->
+<div class="dc-tabs">
+    <button class="dc-tab active" data-on-click='[["call","showTab",["mapping"],0]]'>{{ _("① DC Mapping") }}</button>
+    <button class="dc-tab" data-on-click='[["call","showTab",["propagation"],0]]'>{{ _("② DC-DC relations") }}</button>
+    <button class="dc-tab" data-on-click='[["call","showTab",["skos"],0]]'>{{ _("③ SKOS Mapping Review") }}</button>
+    <a class="dc-tab" href="/projects/{{ project.id }}/dc-matrix/graph" style="text-decoration:none;margin-left:auto;">{{ _("DC-DC relations graph") }} ›</a>
+</div>
+
+<!-- ═══════════ TAB 1 : DC MAPPING ═══════════ -->
+<div id="tab-mapping" class="dc-panel active">
+
+    <!-- Add mapping form -->
+    <div class="add-form">
+        <h4>{{ _("Add DC Mapping — Organisation DC → DOM DC") }}</h4>
+        <div class="form-row">
+            <div style="flex:2;min-width:180px;">
+                <label>{{ _("Org Unit") }} <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);">{{ _("(parent)") }}</span></label>
+                <input type="text" id="m-ou-name" list="dl-ou-list"
+                       placeholder="{{ _('e.g. OT department and industrial systems') }}"
+                       style="width:100%;" autocomplete="off"
+                       data-on-input='[["call","updateOsuOptions",[{"$":"value"}],0]]'>
+                <datalist id="dl-ou-list">
+                    {% for ou in org_units_flat %}
+                    {% if ou.parent_id is none %}
+                    <option value="{{ ou.name | e }}">
+                    {% endif %}
+                    {% endfor %}
+                </datalist>
+            </div>
+            <div style="flex:1;min-width:120px;">
+                <label>{{ _("Org Sub-Unit") }} <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);">{{ _("(optional)") }}</span></label>
+                <input type="text" id="m-osu-name" list="dl-osu-list"
+                       placeholder="{{ _('e.g. Historian, real-time interfaces…') }}"
+                       autocomplete="off">
+                <datalist id="dl-osu-list">
+                    <!-- populated when an Org Unit is selected -->
+                </datalist>
+            </div>
+            <div style="flex:2;min-width:200px;">
+                <label>{{ _("DOM DC reference") }}</label>
+                <select id="m-dom-dc" style="width:100%;">
+                    <option value="">{{ _("— select DOM DC —") }}</option>
+{% set ns = namespace(prev_macro='') %}
+                    {% for dc in dom_dcs %}
+                    {% set macro = dc.id.split('.')[0] %}
+                    {% if macro != ns.prev_macro %}
+                    <optgroup label="{{ macro }}">
+                    {% set ns.prev_macro = macro %}
+                    {% endif %}
+                    {% if dc.level == 'l2_capability' %}
+                    <option value="{{ dc.id }}" style="font-weight:600;">L2 · {{ dc.label_en }}</option>
+                    {% else %}
+                    <option value="{{ dc.id }}">&nbsp;&nbsp;&nbsp;L3 · {{ dc.label_en }}</option>
+                    {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="min-width:100px;">
+                <label>{{ _("Coverage") }}</label>
+                <select id="m-coverage">
+                    {% for c in coverage_options %}
+                    <option value="{{ c }}">{{ c|title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="flex:1;min-width:140px;">
+                <label>{{ _("Notes") }}</label>
+                <input type="text" id="m-notes" placeholder="{{ _('Optional') }}">
+            </div>
+            <div>
+                <label>{{ _("&nbsp;") }}</label>
+                <button class="btn btn-primary btn-small" data-on-click='[["call","addMapping",[],0]]'>{{ _("+ Add") }}</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mappings table -->
+    <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px;max-height:60vh;overflow-y:auto;">
+    <table class="dc-table">
+        <thead>
+            <tr>
+                <th>{{ _("Org Unit") }}</th>
+                <th>{{ _("Org Sub-Unit") }}</th>
+                <th>{{ _("DOM Reference") }}</th>
+                <th>{{ _("Coverage") }}</th>
+                <th>{{ _("Source") }}</th>
+                <th>{{ _("Status") }}</th>
+                <th>{{ _("Notes") }}</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody id="mapping-tbody">
+        {% for m in mappings %}
+        {% if m.status != 'rejected' %}
+        <tr id="mrow-{{ m.id }}">
+            <td style="font-weight:600;">{{ m.ou_name }}</td>
+            <td style="color:var(--text-muted);">{{ m.osu_name or '—' }}</td>
+            <td>
+                <div>{{ m.dom_dc.label_en }}</div>
+                <div class="dom-path">{{ m.dom_dc_id }}</div>
+            </td>
+            <td><span class="badge-coverage cov-{{ m.coverage }}">{{ m.coverage|title }}</span></td>
+            <td><span class="badge-src">{{ m.source }}</span></td>
+            <td><span class="badge-status st-{{ m.status }}">{{ m.status|title }}</span></td>
+            <td style="color:var(--text-muted);font-size:0.75rem;">{{ m.notes or '' }}</td>
+            <td>
+                <div class="arb-btns">
+                {% if m.status == 'proposed' %}
+                <button class="btn-validate" data-on-click='[["call","arbMapping",[{{ (m.id)|tojson }},"validate"],0]]'>✓</button>
+                <button class="btn-reject"   data-on-click='[["call","arbMapping",[{{ (m.id)|tojson }},"reject"],0]]'>✗</button>
+                {% endif %}
+                <button class="btn-edit"
+                    data-mid="{{ m.id }}"
+                    data-ou="{{ m.ou_name | e }}"
+                    data-dom="{{ m.dom_dc_id }}"
+                    data-cov="{{ m.coverage }}"
+                    data-osu="{{ (m.osu_name or '') | e }}"
+                    data-notes="{{ (m.notes or '') | e }}"
+                    data-on-click='[["call","openEditMappingFromBtn",[{"$":"el"}],0]]'
+                    title="{{ _('Edit') }}">✎</button>
+                <button class="btn-del" data-on-click='[["call","delMapping",[{{ (m.id)|tojson }}],0]]' aria-label="{{ _('Delete') }}">🗑</button>
+                </div>
+            </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+        {% if not mappings %}
+        <tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:2rem;">
+            {{ _("No mappings yet. Add your first DC mapping above.") }}
+        </td></tr>
+        {% endif %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+<!-- ═══════════ TAB 2 : DOM PROPAGATION ═══════════ -->
+<div id="tab-propagation" class="dc-panel">
+
+    <div class="info-box" style="font-size:0.8rem;margin-bottom:0.9rem;line-height:1.5;">
+        {{ _("Reference relations come from the DOM ontology (typed relations and enabler contributions) and are the same for every project. Adapt them to this organisation: remove a reference relation that does not hold here, add your own relations, and review the relations the AI proposes. Enabler contributions (%(n)s, in %%) are shown in the DSM view of Readiness.", n=stats.contributions) }}
+    </div>
+    {% if can_propose_reference %}
+    <div style="margin-bottom:0.75rem;">
+        <button class="btn btn-secondary btn-small" type="button" data-on-click='[["call","openRefProposal",["","",""],0]]'>{{ _("⚑ Propose a missing relation to the DOM model") }}</button>
+        <span style="font-size:0.75rem;color:var(--text-muted);margin-left:0.4rem;">{{ _("The author of the model decides; nothing changes here until an OWL release carries it.") }}</span>
+    </div>
+    {% endif %}
+    {% if not can_edit_relations %}
+    <div class="info-box" role="note" style="font-size:0.8rem;margin-bottom:0.9rem;">{{ _("Read-only for your role on this project: DC-DC relations are changed by an analyst or a project admin.") }}</div>
+    {% else %}
+    <div style="display:flex;gap:0.75rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-small extract-btn" id="btn-extract" data-on-click='[["call","extractEdges",[],0]]'>
+            {{ _("🤖 AI: propose relations from S13/S5") }}
+        </button>
+        <div id="extract-status" style="font-size:0.78rem;color:var(--text-muted);"></div>
+    </div>
+    <div class="progress-bar" id="extract-progress" style="display:none;">
+        <div class="progress-fill" id="extract-bar"></div>
+    </div>
+
+    <!-- Manual edge form -->
+    <div class="add-form" style="margin-top:0.75rem;">
+        <h4>{{ _("Add a relation to this project") }}</h4>
+        <div class="form-row">
+            <div style="flex:2;min-width:180px;">
+                <label>{{ _("Source DOM DC") }}</label>
+                <select id="e-source" style="width:100%;">
+                    <option value="">{{ _("— source —") }}</option>
+                    {% set ns = namespace(prev_macro='') %}
+                    {% for dc in dom_dcs %}
+                    {% set macro = dc.id.split('.')[0] %}
+                    {% if macro != ns.prev_macro %}<optgroup label="{{ macro }}">{% set ns.prev_macro = macro %}{% endif %}
+                    {% if dc.level == 'l2_capability' %}
+                    <option value="{{ dc.id }}" style="font-weight:600;">L2 · {{ dc.label_en }}</option>
+                    {% else %}
+                    <option value="{{ dc.id }}">&nbsp;&nbsp;&nbsp;L3 · {{ dc.label_en }}</option>
+                    {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="flex:2;min-width:180px;">
+                <label>{{ _("Target DOM DC") }}</label>
+                <select id="e-target" style="width:100%;">
+                    <option value="">{{ _("— target —") }}</option>
+                    {% set ns = namespace(prev_macro='') %}
+                    {% for dc in dom_dcs %}
+                    {% set macro = dc.id.split('.')[0] %}
+                    {% if macro != ns.prev_macro %}<optgroup label="{{ macro }}">{% set ns.prev_macro = macro %}{% endif %}
+                    {% if dc.level == 'l2_capability' %}
+                    <option value="{{ dc.id }}" style="font-weight:600;">L2 · {{ dc.label_en }}</option>
+                    {% else %}
+                    <option value="{{ dc.id }}">&nbsp;&nbsp;&nbsp;L3 · {{ dc.label_en }}</option>
+                    {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="min-width:130px;">
+                <label>{{ _("Relation type") }}</label>
+                <select id="e-rtype">
+                    {% for r in relation_types %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+                </select>
+            </div>
+            <div style="min-width:80px;">
+                <label>{{ _("Weight (1-5)") }}</label>
+                <input type="number" id="e-weight" value="3" min="1" max="5" style="width:70px;">
+            </div>
+            <div style="flex:2;min-width:200px;">
+                <label>{{ _("Why (required)") }}</label>
+                <input type="text" id="e-why" style="width:100%;" placeholder="{{ _('What makes this relation true here') }}">
+            </div>
+            <div>
+                <label>{{ _("&nbsp;") }}</label>
+                <button class="btn btn-primary btn-small" data-on-click='[["call","addEdge",[],0]]'>{{ _("+ Add") }}</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- DC Anchor / Native toggle + tree lookups -->
+    {# DC tree lookups (dcm_dc_to_macro, dcm_dc_to_l1) built server-side in dc_matrix.py #}
+    <style>
+    .dcm-l0-row td{padding:0.35rem 0.75rem;font-weight:700;font-size:0.75rem;letter-spacing:0.08em;background:var(--surface-2);color:var(--text);border-bottom:2px solid var(--border);cursor:pointer;}
+    .dcm-l1-group{display:none;}.dcm-l1-group.visible{display:table-row;}
+    .dcm-l1-toggle{background:none;border:1px solid var(--border);border-radius:3px;width:16px;height:16px;cursor:pointer;font-size:0.75rem;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;margin-right:4px;flex-shrink:0;vertical-align:middle;}
+    .dcm-l1-toggle:hover{background:var(--surface-2);color:var(--text);}
+    .dcm-info-btn{background:none;border:1px solid var(--border);border-radius:50%;width:15px;height:15px;cursor:pointer;font-size:0.75rem;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;margin-left:3px;vertical-align:middle;flex-shrink:0;}
+    .dcm-info-btn:hover{border-color:var(--strada-accent);color:var(--strada-accent);}
+    </style>
+    <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+        <div style="display:inline-flex;border:1px solid var(--border);border-radius:5px;overflow:hidden;" id="dcm-mode-toggle">
+            <button style="padding:0.25rem 0.65rem;font-size:0.75rem;font-weight:600;border:none;cursor:pointer;background:var(--strada-accent,#5B4FD3);color:#fff;" id="dcm-anchor-btn" data-on-click='[["call","dcmSetMode",["anchor",{"$":"el"}],0]]'>{{ _("DC Anchor") }}</button>
+            <button style="padding:0.25rem 0.65rem;font-size:0.75rem;font-weight:600;border:none;cursor:pointer;background:var(--surface-2);color:var(--text-muted);" id="dcm-native-btn" data-on-click='[["call","dcmSetMode",["native",{"$":"el"}],0]]'>{{ _("DC Native") }}</button>
+        </div>
+        <span style="font-size:0.75rem;color:var(--text-muted);">{{ _("Click a group row to expand/collapse its edges") }}</span>
+    </div>
+
+    <!-- Edges table -->
+    <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px;max-height:55vh;overflow-y:auto;">
+    <table class="dc-table">
+        <thead>
+            <tr>
+                <th>{{ _("Source DC") }}</th>
+                <th>{{ _("Relation") }}</th>
+                <th>{{ _("Target DC") }}</th>
+                <th>{{ _("Weight") }}</th>
+                <th>{{ _("Direction") }}</th>
+                <th>{{ _("Source") }}</th>
+                <th>{{ _("Excerpt") }}</th>
+                <th>{{ _("Status") }}</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody id="edge-tbody">
+        {% set dcm_ns = namespace(cur_macro='', cur_src='') %}
+        {% for e in dom_edges %}
+        {% if true %}
+        {% set _src_id = e.source_dc_id %}
+        {% set _src_macro = dcm_dc_to_macro.get(_src_id, '') %}
+        {% set _src_l1 = dcm_dc_to_l1.get(_src_id, _src_id) %}
+        {% set _src_is_l2 = (_src_l1 != _src_id) %}
+        {# ── L0 macro group header ── #}
+        {% if _src_macro and _src_macro != dcm_ns.cur_macro %}
+        {% set dcm_ns.cur_macro = _src_macro %}
+        {% set dcm_ns.cur_src = '' %}
+        <tr class="cap-row-l0 dcm-l0-row" data-on-click='[["call","dcmToggleMacro",[{{ (((_src_macro | replace(' ','_'))|string))|tojson }},{"$":"el"}],0]]'>
+            <td colspan="9">
+                <button class="dcm-l1-toggle" style="margin-right:6px;">+</button>
+                {{ _src_macro }}
+            </td>
+        </tr>
+        {% endif %}
+        {# ── Source DC sub-header (first occurrence of each source DC) ── #}
+        {% if _src_id != dcm_ns.cur_src %}
+        {% set dcm_ns.cur_src = _src_id %}
+        <tr class="cap-row-l2 dcm-l1-group dcm-macro-{{ _src_macro | replace(' ','_') }}"
+            style="background:var(--surface);">
+            <td colspan="9" style="padding:0.25rem 0.75rem {% if _src_is_l2 %}1.75rem{% endif %};
+                                   font-size:0.75rem;font-weight:600;color:var(--text);
+                                   border-bottom:1px solid var(--border);background:var(--surface-2);">
+                {% if _src_is_l2 %}<span style="padding-left:1rem;"></span>{% endif %}
+                <span class="dcm-anchor-label">{{ e.source_dc.label_en if e.source_dc else _src_id }}</span>
+                {% set _dcm_nat = dcm_native_labels.get(_src_id, '') if dcm_native_labels is defined else '' %}
+                {% if _dcm_nat %}<span class="dcm-native-label" style="display:none;font-weight:600;">{{ _dcm_nat }}</span>{% endif %}
+                <span class="dcm-anchor-id" style="font-size:0.75rem;color:var(--text-muted);margin-left:4px;">{{ _src_id }}</span>
+                <button data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((_src_id)|string))|tojson }},{"$":"event"}],0]]]]' class="dcm-info-btn" title="{{ _('DOM details') }}">?</button>
+            </td>
+        </tr>
+        {% endif %}
+        <tr id="erow-{{ loop.index }}" class="cap-row-l2 dcm-l1-group dcm-macro-{{ _src_macro | replace(' ','_') }}">
+            <td>
+                <div style="display:flex;align-items:center;gap:0.3rem;width:100%;">
+                    <span style="width:14px;flex-shrink:0;{% if _src_is_l2 %}margin-left:1rem;{% endif %}display:inline-block;"></span>
+                    <div style="flex:1;min-width:0;">
+                        <span class="dcm-anchor-label" style="font-weight:600;font-size:0.78rem;">{{ e.source_dc.label_en if e.source_dc else e.source_dc_id }}</span>
+                        {% set _dcm_nat2 = dcm_native_labels.get(e.source_dc_id, '') if dcm_native_labels is defined else '' %}
+                        {% if _dcm_nat2 %}<span class="dcm-native-label" style="display:none;font-weight:600;font-size:0.78rem;">{{ _dcm_nat2 }}</span>{% endif %}
+                        <div class="dom-path dcm-anchor-id">{{ e.source_dc_id }}</div>
+                    </div>
+                </div>
+            </td>
+            <td><span class="relation-tag rel-{{ e.relation_type }}">{{ e.relation_type }}</span></td>
+            <td>
+                <div style="display:flex;align-items:center;gap:0.25rem;">
+                    <div>
+                        <div style="font-weight:600;font-size:0.78rem;">{{ e.target_dc.label_en if e.target_dc else e.target_dc_id }}</div>
+                        <div class="dom-path">{{ e.target_dc_id }}</div>
+                    </div>
+                    <button data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((e.target_dc_id)|string))|tojson }},{"$":"event"}],0]]]]' class="dcm-info-btn" title="{{ _('DOM details') }}">?</button>
+                </div>
+            </td>
+            <td>
+                <div class="weight-bar">
+                {% for i in range(1,6) %}
+                <div class="weight-dot {% if i <= e.weight %}filled{% endif %}"></div>
+                {% endfor %}
+                <span style="font-size:0.75rem;color:var(--text-muted);margin-left:3px;">{{ weight_labels[e.weight] }}</span>
+                </div>
+            </td>
+            <td style="font-size:0.75rem;color:var(--text-muted);">{{ e.direction }}</td>
+            <td><span class="badge-src">{{ e.source_section }}</span></td>
+            <td class="excerpt-cell" title="{{ e.excerpt or '' }}">{{ e.excerpt or '—' }}</td>
+            <td><span class="badge-status st-{{ 'validated' if e.kind == 'reference' else ('proposed' if e.kind == 'proposed' else 'project') }}">{{ _("Reference") if e.kind == 'reference' else (_("Proposed") if e.kind == 'proposed' else _("Project")) }}</span></td>
+            <td>
+                <div class="arb-btns">
+                {% if e.kind == 'reference' and can_propose_reference %}
+                <button class="btn-del" title="{{ _('Propose a change of this relation to the DOM model') }}" aria-label="{{ _('Propose to the DOM model') }}"
+                        data-on-click='[["call","openRefProposal",[{{ e.source_dc_id|tojson }},{{ e.target_dc_id|tojson }},{{ e.relation_type|tojson }}],0]]'>⚑</button>
+                {% endif %}
+                {% if not can_edit_relations %}
+                {% elif e.kind == 'proposed' %}
+                <button class="btn-validate" title="{{ _('Accept for this project') }}" data-on-click='[["call","arbEdge",[{{ (loop.index)|tojson }},{{ (e.id)|tojson }},"accept"],0]]'>✓</button>
+                <button class="btn-reject" title="{{ _('Reject') }}" data-on-click='[["call","arbEdge",[{{ (loop.index)|tojson }},{{ (e.id)|tojson }},"reject"],0]]'>✗</button>
+                {% elif e.kind == 'project' %}
+                <button class="btn-del" title="{{ _('Delete this project relation') }}" data-on-click='[["call","delEdge",[{{ (loop.index)|tojson }},{{ (e.id)|tojson }}],0]]' aria-label="{{ _('Delete') }}">🗑</button>
+                {% else %}
+                <button class="btn-del" title="{{ _('Does not hold in this project: remove it here') }}"
+                        data-on-click='[["call","removeRef",[{{ (loop.index)|tojson }},{{ e.source_dc_id|tojson }},{{ e.target_dc_id|tojson }},{{ e.relation_type|tojson }}],0]]'
+                        aria-label="{{ _('Remove for this project') }}">⊘</button>
+                {% endif %}
+                </div>
+            </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+        {% if not dom_edges %}
+        <tr id="edge-empty"><td colspan="9" style="text-align:center;color:var(--text-muted);padding:2rem;">
+            {{ _("No DC-DC relation yet: the DOM reference relations load at startup. Add your own or ask the AI to propose some.") }}
+        </td></tr>
+        {% endif %}
+        </tbody>
+    </table>
+    </div>
+</div>
+
+<!-- Edit Mapping Modal -->
+<div id="edit-modal">
+  <div class="edit-box">
+    <h3>{{ _("Edit DC Mapping") }}</h3>
+    <div class="edit-field">
+      <label>{{ _("Org Unit") }} <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);">{{ _("(parent)") }}</span></label>
+      <input type="text" id="edit-ou-name" list="dl-ou-list" autocomplete="off">
+    </div>
+    <div class="edit-field">
+      <label>{{ _("Org Sub-Unit") }} <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);">{{ _("(optional)") }}</span></label>
+      <input type="text" id="edit-osu-name" list="dl-osu-list" autocomplete="off">
+    </div>
+    <div class="edit-field">
+      <label>{{ _("DOM DC reference") }}</label>
+      <select id="edit-dom-dc">
+        <option value="">{{ _("— select —") }}</option>
+        {% set ns = namespace(prev_macro='') %}
+        {% for dc in dom_dcs %}
+        {% set macro = dc.id.split('.')[0] %}
+        {% if macro != ns.prev_macro %}<optgroup label="{{ macro }}">{% set ns.prev_macro = macro %}{% endif %}
+        {% if dc.level == 'l2_capability' %}
+        <option value="{{ dc.id }}" style="font-weight:600;">L2 · {{ dc.label_en }}</option>
+        {% else %}
+        <option value="{{ dc.id }}">&nbsp;&nbsp;&nbsp;L3 · {{ dc.label_en }}</option>
+        {% endif %}
+        {% endfor %}
+      </select>
+    </div>
+    <div class="edit-field">
+      <label>{{ _("Coverage") }}</label>
+      <select id="edit-coverage">
+        {% for c in coverage_options %}<option value="{{ c }}">{{ c|title }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="edit-field">
+      <label>{{ _("Notes") }}</label>
+      <input type="text" id="edit-notes" placeholder="{{ _('Optional') }}">
+    </div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem;">
+      <button class="btn btn-ghost" data-on-click='[["call","closeEditMapping",[],0]]'>{{ _("Cancel") }}</button>
+      <button class="btn btn-primary" data-on-click='[["call","saveEditMapping",[],0]]'>{{ _("Save changes") }}</button>
+    </div>
+  </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}" src="/static/js/analyst.js"></script>
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Accept": _("Accept"), "Amend": _("Amend"), "Reject": _("Reject"), "Revoke": _("Revoke"), "Relation": _("Relation"), "Enterprise concept": _("Enterprise concept"), "Conf.": _("Conf."), "Discount": _("Discount"), "Status": _("Status"), "Actions": _("Actions"), "Rationale": _("Rationale")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"e.g. Historian, real-time interfaces\u2026": _("e.g. Historian, real-time interfaces\u2026"), "Select a sub-unit\u2026 (": _("Select a sub-unit\u2026 ("), "Org Unit and DOM DC reference are required.": _("Org Unit and DOM DC reference are required."), "Delete this mapping?": _("Delete this mapping?"), "Asking the AI to propose relations from the S13/S5 text of every DOM DC\u2026": _("Asking the AI to propose relations from the S13/S5 text of every DOM DC\u2026"), "Unknown error": _("Unknown error"), "AI: propose relations": _("AI: propose relations"), "Delete this project relation?": _("Delete this project relation?"), "Network error": _("Network error"), "Scaffold failed": _("Scaffold failed"), "Network error \u2014 check connectivity": _("Network error \u2014 check connectivity"), "Bulk accept failed": _("Bulk accept failed"), "Bulk reject failed": _("Bulk reject failed")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PID = {{ project.id }};
+
+// Org units indexed by name → {id, parent_id, parent_name}
+const _REL_T = {{ {
+    "src_tgt": _("Source and target required."),
+    "differ": _("Source and target must differ."),
+    "why": _("Say why this relation holds in this project."),
+    "remove_why": _("This reference relation does not hold in this project. Why?"),
+    "error": _("Error")
+} | tojson }};
+const _OU_LIST = {{ org_units_json | tojson | safe }};
+const OU_MAP = {};
+_OU_LIST.forEach(ou => { OU_MAP[ou.name] = ou; });
+
+function showTab(name) {
+    document.querySelectorAll('.dc-tab').forEach((t,i) => t.classList.toggle('active', ['mapping','propagation','skos'][i] === name));
+    document.querySelectorAll('.dc-panel').forEach(p => p.classList.remove('active'));
+    const panel = document.getElementById('tab-' + name);
+    if (panel) panel.classList.add('active');
+    if (name === 'skos' && !window._skosLoaded) { window._skosLoaded = true; loadSkosPanel(); }
+}
+
+// ── BU datalist — populated based on selected org name ───────────────────
+function updateOsuOptions(ouName) {
+    // OU = Division (root), OSU = Department (child of that Division)
+    const dl    = document.getElementById('dl-osu-list');
+    const osuInput = document.getElementById('m-osu-name');
+    if (!dl || !osuInput) return;
+    dl.innerHTML = '';
+    osuInput.value = '';
+    osuInput.placeholder = _t('e.g. Historian, real-time interfaces…');
+
+    if (!ouName) return;
+
+    // Populate OSU datalist with children of the selected OU
+    const children = Object.entries(OU_MAP)
+        .filter(([, data]) => data.parent_name === ouName)
+        .map(([name]) => name)
+        .sort();
+
+    if (children.length) {
+        children.forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            dl.appendChild(opt);
+        });
+        osuInput.placeholder = _t('Select a sub-unit… (') + children.length + ' available)';
+    }
+    // If no children → OSU stays empty (mapping applies to the OU directly)
+}
+
+// ── Mappings ──────────────────────────────────────────────────────────────
+async function addMapping() {
+    const ouName  = document.getElementById('m-ou-name').value.trim();
+    const osuName = document.getElementById('m-osu-name').value.trim();
+    const domDc   = document.getElementById('m-dom-dc').value;
+    const cov     = document.getElementById('m-coverage').value;
+    const notes   = document.getElementById('m-notes').value.trim();
+    if (!ouName || !domDc) { alert(_t('Org Unit and DOM DC reference are required.')); return; }
+
+    const r = await apiFetch(`/projects/${PID}/dc-matrix/mappings`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ou_name: ouName, osu_name: osuName,
+                              dom_dc_id: domDc, coverage: cov, notes: notes})
+    });
+    if (r.ok) { window.location.reload(); }
+    else {
+        try { const d = await r.json(); alert(d.error || `Error ${r.status}`); }
+        catch(_) { alert(`Request failed (HTTP ${r.status}). Check browser console.`); }
+    }
+}
+
+async function arbMapping(id, action) {
+    const r = await apiFetch(`/projects/${PID}/dc-matrix/mappings/${id}/arbitrate`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({action})
+    });
+    if (r.ok) {
+        const row = document.getElementById('mrow-' + id);
+        if (action === 'reject') { row.style.opacity = '0.3'; setTimeout(()=>row.remove(), 400); }
+        else {
+            row.querySelector('.badge-status').className = 'badge-status st-validated';
+            row.querySelector('.badge-status').textContent = 'Validated';
+            const delBtn = document.createElement('button');
+            delBtn.className = 'btn-del';
+            delBtn.setAttribute('data-on-click', JSON.stringify([["call", "delMapping", [id], 0]]));
+            delBtn.setAttribute('aria-label', 'Delete');
+            delBtn.textContent = '🗑';
+            row.querySelector('.arb-btns').replaceChildren(delBtn);
+        }
+    }
+}
+
+async function delMapping(id) {
+    if (!confirm(_t('Delete this mapping?'))) return;
+    const r = await apiFetch(`/projects/${PID}/dc-matrix/mappings/${id}`, {method:'DELETE'});
+    if (r.ok) document.getElementById('mrow-' + id)?.remove();
+}
+
+// ── DOM Edges ─────────────────────────────────────────────────────────────
+async function extractEdges() {
+    const btn  = document.getElementById('btn-extract');
+    const stat = document.getElementById('extract-status');
+    const bar  = document.getElementById('extract-bar');
+    const prog = document.getElementById('extract-progress');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Extracting…';
+    prog.style.display = 'block';
+    stat.textContent = _t('Asking the AI to propose relations from the S13/S5 text of every DOM DC…');
+
+    // Animate bar while waiting
+    let pct = 5;
+    const timer = setInterval(() => {
+        pct = Math.min(pct + 3, 90);
+        bar.style.width = pct + '%';
+    }, 2000);
+
+    try {
+        const r = await apiFetch(`/projects/${PID}/dc-matrix/dom-edges/extract`, {method:'POST'});
+        clearInterval(timer);
+        bar.style.width = '100%';
+        if (r.ok) {
+            const d = await r.json();
+            stat.textContent = d.message;
+            setTimeout(() => window.location.reload(), 1200);
+        } else {
+            const d = await r.json();
+            stat.textContent = 'Error: ' + (d.error || _t('Unknown error'));
+            btn.disabled = false;
+            btn.textContent = _t('AI: propose relations');
+        }
+    } catch(e) {
+        clearInterval(timer);
+        stat.textContent = 'Network error: ' + e.message;
+        btn.disabled = false;
+        btn.textContent = _t('AI: propose relations');
+    }
+}
+
+async function addEdge() {
+    const src   = document.getElementById('e-source').value;
+    const tgt   = document.getElementById('e-target').value;
+    const rtype = document.getElementById('e-rtype').value;
+    const wt    = document.getElementById('e-weight').value;
+    const why   = document.getElementById('e-why').value.trim();
+    if (!src || !tgt) { alert(_REL_T.src_tgt); return; }
+    if (src === tgt)  { alert(_REL_T.differ); return; }
+    if (!why)         { alert(_REL_T.why); return; }
+
+    const r = await apiFetch(`/projects/${PID}/dc-matrix/dom-edges`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({source_dc_id: src, target_dc_id: tgt,
+                              relation_type: rtype, weight: +wt, why})
+    });
+    if (r.ok) { window.location.reload(); }
+    else { const d = await r.json(); alert(d.error || 'Error'); }
+}
+
+async function arbEdge(rowIdx, id, action) {
+    const r = await apiFetch(`/projects/${PID}/dc-matrix/dom-edges/${id}/arbitrate`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({action})
+    });
+    if (!r.ok) { const d = await r.json(); alert(d.error || 'Error'); return; }
+    const row = document.getElementById('erow-' + rowIdx);
+    if (action === 'reject') { row.style.opacity = '0.3'; setTimeout(()=>row.remove(), 400); }
+    else {
+        const b = row.querySelector('.badge-status');
+        b.className = 'badge-status st-project'; b.textContent = 'Project';
+        row.querySelector('.arb-btns').innerHTML =
+            `<button class="btn-del" data-on-click="${dataOn([["call","delEdge",[((rowIdx)),((id))],0]])}" aria-label="Delete">🗑</button>`;
+    }
+}
+
+async function delEdge(rowIdx, id) {
+    if (!confirm(_t('Delete this project relation?'))) return;
+    const r = await apiFetch(`/projects/${PID}/dc-matrix/dom-edges/${id}`, {method:'DELETE'});
+    if (r.ok) document.getElementById('erow-' + rowIdx)?.remove();
+}
+
+async function removeRef(rowIdx, src, tgt, rtype) {
+    const why = prompt(_REL_T.remove_why);
+    if (!why || !why.trim()) return;
+    const r = await apiFetch(`/projects/${PID}/dc-matrix/dom-edges/remove-reference`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({source_dc_id: src, target_dc_id: tgt, relation_type: rtype, why: why.trim()})
+    });
+    if (r.ok) document.getElementById('erow-' + rowIdx)?.remove();
+    else { const d = await r.json(); alert(d.error || 'Error'); }
+}
+
+// ── Edit Mapping Modal ────────────────────────────────────────────────
+let _editMid = null;
+
+function openEditMappingFromBtn(btn) {
+    _editMid      = btn.dataset.mid;
+    const orgName = btn.dataset.org;
+    const domDcId = btn.dataset.dom;
+    const coverage= btn.dataset.cov;
+    const bu      = btn.dataset.bu || '';
+    const notes   = btn.dataset.notes || '';
+    document.getElementById('edit-org-name').value = orgName;
+    document.getElementById('edit-bu').value        = bu;
+    document.getElementById('edit-notes').value     = notes;
+    document.getElementById('edit-dom-dc').value    = domDcId;
+    document.getElementById('edit-coverage').value  = coverage;
+    document.getElementById('edit-modal').style.display = 'flex';
+}
+
+function closeEditMapping() {
+    document.getElementById('edit-modal').style.display = 'none';
+    _editMid = null;
+}
+
+async function saveEditMapping() {
+    if (!_editMid) return;
+    const body = {
+        ou_name:  document.getElementById('edit-ou-name').value.trim(),
+        dom_dc_id:   document.getElementById('edit-dom-dc').value,
+        coverage:    document.getElementById('edit-coverage').value,
+        osu_name: document.getElementById('edit-osu-name').value.trim(),
+        notes:       document.getElementById('edit-notes').value.trim(),
+    };
+    if (!body.ou_name || !body.dom_dc_id) { alert(_t('Org Unit and DOM DC reference are required.')); return; }
+    const r = await apiFetch(`/projects/${PID}/dc-matrix/mappings/${_editMid}`, {
+        method: 'PATCH', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+    });
+    if (r.ok) { closeEditMapping(); window.location.reload(); }
+    else { const d = await r.json(); alert(d.error || 'Error'); }
+}
+
+document.addEventListener('click', e => {
+    if (e.target === document.getElementById('edit-modal')) closeEditMapping();
+});
+
+/* ── SKOS Mapping Review (T-10, v0.32) ── */
+
+async function loadSkosPanel() {
+    const container = document.getElementById('skos-groups');
+    container.innerHTML = '<div style="color:var(--text-muted);font-size:0.85rem;padding:1rem;">Loading…</div>';
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PID}/skos-mappings?per_page=200`);
+        const json = await r.json();
+        renderSkosMappings(json.data || []);
+        loadSkosCoverage();
+    } catch(e) {
+        container.innerHTML = '<div style="color:var(--danger);font-size:0.85rem;padding:1rem;">Failed to load mappings.</div>';
+    }
+}
+
+async function loadSkosCoverage() {
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PID}/skos-mappings/coverage`);
+        const json = await r.json();
+        const cov = json.data || [];
+        const total = cov.length;
+        const mapped = cov.filter(c => c.validated_count > 0).length;
+        const pct = total ? Math.round(mapped / total * 100) : 0;
+        const bar = document.getElementById('skos-coverage-bar');
+        const lbl = document.getElementById('skos-coverage-label');
+        if (bar) bar.style.width = pct + '%';
+        if (lbl) lbl.textContent = `${mapped} / ${total} DC anchors mapped (${pct}%)`;
+    } catch(e) {}
+}
+
+function renderSkosMappings(mappings) {
+    const container = document.getElementById('skos-groups');
+    if (!mappings.length) {
+        container.innerHTML = '<div style="text-align:center;padding:2rem;color:var(--text-muted);font-size:0.85rem;">No SKOS mappings yet. Click <strong>Generate Scaffold</strong> to start.</div>';
+        return;
+    }
+    // Group by source_id
+    const groups = {};
+    mappings.forEach(m => {
+        if (!groups[m.source_id]) groups[m.source_id] = {label: m.source_label, items: []};
+        groups[m.source_id].items.push(m);
+    });
+    container.innerHTML = Object.entries(groups).map(([dcId, g]) => {
+        const validated = g.items.filter(m => m.validated && m.status !== 'rejected').length;
+        const total = g.items.filter(m => m.status !== 'rejected').length;
+        const rows = g.items.map(m => {
+            if (m.status === 'rejected') return '';
+            const confBadge = m.confidence >= 0.80
+                ? `<span class="skos-conf high">${(m.confidence*100).toFixed(0)}%</span>`
+                : m.confidence >= 0.60
+                ? `<span class="skos-conf mid">${(m.confidence*100).toFixed(0)}%</span>`
+                : `<span class="skos-conf low">${(m.confidence*100).toFixed(0)}%</span>`;
+            const statusBadge = m.validated
+                ? '<span class="skos-status validated">✓ Validated</span>'
+                : '<span class="skos-status scaffold">⊡ Scaffold</span>';
+            const discount = m.discount_factor != null ? m.discount_factor.toFixed(2) : '—';
+            return `<tr id="skos-row-${m.id}">
+                <td style="font-size:0.78rem;color:var(--text-muted);">${m.relation_type}</td>
+                <td style="font-size:0.8rem;">${escHtml(m.target_label)}</td>
+                <td>${confBadge}</td>
+                <td><span style="font-size:0.75rem;color:var(--text-muted);">${discount}</span></td>
+                <td>${statusBadge}</td>
+                <td class="skos-arb-btns">
+                    ${!m.validated && m.status !== 'rejected' ? `
+                    <button class="btn-skos-accept" data-on-click="${dataOn([["call","skosArbitrate",[((m.id)),"accept"],0]])}">${_t('Accept')}</button>
+                    <button class="btn-skos-amend" data-on-click="${dataOn([["call","skosAmendOpen",[((m.id)),String(((((m.relation_type)))))],0]])}">${_t('Amend')}</button>
+                    <button class="btn-skos-reject" data-on-click="${dataOn([["call","skosArbitrate",[((m.id)),"reject"],0]])}">${_t('Reject')}</button>
+                    ` : m.validated ? `<button class="btn-skos-reject" data-on-click="${dataOn([["call","skosArbitrate",[((m.id)),"reject"],0]])}">${_t('Revoke')}</button>` : ''}
+                </td>
+                <td style="font-size:0.75rem;color:var(--text-muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
+                    title="${escAttr(m.ai_rationale || '')}">${escHtml((m.ai_rationale || '').slice(0,60))}${m.ai_rationale && m.ai_rationale.length > 60 ? '…' : ''}</td>
+            </tr>`;
+        }).join('');
+        return `<div class="skos-group" id="skos-group-${dcId}">
+            <div class="skos-group-header" data-on-click="${dataOn([["call","toggleSkosGroup",[String(((((dcId)))))],0]])}">
+                <span class="skos-group-label">${escHtml(g.label)}</span>
+                <span class="skos-group-count">${validated}/${total} validated</span>
+                <svg class="skos-chevron" width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5l5 5 5-5"/></svg>
+            </div>
+            <div class="skos-group-body" id="skos-body-${dcId}">
+                <table class="skos-table">
+                    <thead><tr>
+                        <th>${_t('Relation')}</th><th>${_t('Enterprise concept')}</th>
+                        <th>${_t('Conf.')}</th><th>${_t('Discount')}</th><th>${_t('Status')}</th>
+                        <th>${_t('Actions')}</th><th>${_t('Rationale')}</th>
+                    </tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+function toggleSkosGroup(dcId) {
+    const body = document.getElementById('skos-body-' + dcId);
+    if (!body) return;
+    const isHidden = body.style.display === 'none';
+    body.style.display = isHidden ? '' : 'none';
+}
+
+async function skosArbitrate(mid, action, relType, notes) {
+    const body = {action};
+    if (relType) body.relation_type = relType;
+    if (notes)   body.notes = notes;
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PID}/skos-mappings/${mid}/arbitrate`, {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(body),
+        });
+        if (r.ok) {
+            const d = await r.json().catch(() => ({}));
+            if (d.panel && window.StradaArbitrate) { window.StradaArbitrate.showConsequences(d.panel); }
+            loadSkosPanel();
+        }
+        else { const d = await r.json(); alert((d.error && d.error.message) || 'Error'); }
+    } catch(e) { alert(_t('Network error')); }
+}
+
+let _amendMid = null;
+function skosAmendOpen(mid, currentRel) {
+    _amendMid = mid;
+    document.getElementById('amend-rel-select').value = currentRel;
+    document.getElementById('amend-notes').value = '';
+    document.getElementById('amend-modal').style.display = 'flex';
+}
+function skosAmendClose() {
+    document.getElementById('amend-modal').style.display = 'none';
+    _amendMid = null;
+}
+async function skosAmendSave() {
+    if (!_amendMid) return;
+    const rel   = document.getElementById('amend-rel-select').value;
+    const notes = document.getElementById('amend-notes').value.trim();
+    await skosArbitrate(_amendMid, 'amend', rel, notes || undefined);
+    skosAmendClose();
+}
+
+async function generateScaffold() {
+    const btn = document.getElementById('btn-scaffold');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.innerHTML = '<span style="opacity:.7">Generating… (a few minutes with a local model)</span>';
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PID}/skos-mappings/scaffold`, {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({phase: 1, dc_ids: []}),
+        });
+        const d = await r.json();
+        if (r.ok) {
+            const info = d.data || {};
+            const more = info.remaining ? ` ${info.remaining} DCs still without mapping: click again to continue.` : '';
+            showToast(`Scaffold: ${info.processed} DCs reviewed — ${info.created} mappings created, ${info.skipped} skipped.${more}`, 'success');
+            loadSkosPanel();
+            loadSkosCoverage();
+        } else {
+            showToast((d.error && d.error.message) || _t('Scaffold failed'), 'error');
+        }
+    } catch(e) {
+        showToast(_t('Network error — check connectivity'), 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 100 80" style="color:var(--strada-accent,#5B4FD3);display:block;flex-shrink:0"><use href="#strada-logo"/></svg> Generate Scaffold';
+    }
+}
+
+async function bulkAcceptHigh() {
+    const r = await apiFetch(`/api/v1/projects/${PID}/skos-mappings/bulk-arbitrate`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action:'accept', min_confidence:0.80, max_confidence:1.0}),
+    });
+    const d = await r.json();
+    if (r.ok) {
+        showToast(`Accepted ${d.data.affected_count} high-confidence mappings.`, 'success');
+        loadSkosPanel();
+        loadSkosCoverage();
+    } else {
+        showToast((d.error && d.error.message) || _t('Bulk accept failed'), 'error');
+    }
+}
+
+async function bulkRejectLow() {
+    if (!confirm('Reject all mappings with confidence < 50%?')) return;
+    const r = await apiFetch(`/api/v1/projects/${PID}/skos-mappings/bulk-arbitrate`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action:'reject', min_confidence:0.0, max_confidence:0.50}),
+    });
+    const d = await r.json();
+    if (r.ok) {
+        showToast(`Rejected ${d.data.affected_count} low-confidence mappings.`, 'success');
+        loadSkosPanel();
+        loadSkosCoverage();
+    } else {
+        showToast((d.error && d.error.message) || _t('Bulk reject failed'), 'error');
+    }
+}
+
+document.addEventListener('click', e => {
+    if (e.target === document.getElementById('amend-modal')) skosAmendClose();
+});
+
+/* ── DC-DC Matrix propagation graph: hierarchy toggle ── */
+function dcmToggleMacro(macroKey, row) {
+    var btn = row.querySelector('.dcm-l1-toggle');
+    var expanding = btn ? btn.textContent.trim() === '+' : false;
+    if (btn) btn.textContent = expanding ? '−' : '+';
+    document.querySelectorAll('.dcm-macro-' + macroKey).forEach(function(r) {
+        r.classList.toggle('visible', expanding);
+    });
+}
+
+function dcmSetMode(mode, btn) {
+    document.getElementById('dcm-anchor-btn').style.background = mode === 'anchor' ? 'var(--strada-accent,#5B4FD3)' : 'var(--surface-2)';
+    document.getElementById('dcm-anchor-btn').style.color = mode === 'anchor' ? '#fff' : 'var(--text-muted)';
+    document.getElementById('dcm-native-btn').style.background = mode === 'native' ? 'var(--strada-accent,#5B4FD3)' : 'var(--surface-2)';
+    document.getElementById('dcm-native-btn').style.color = mode === 'native' ? '#fff' : 'var(--text-muted)';
+    var isNative = mode === 'native';
+    // ORG-05: swap DC Anchor label <-> DC Native label
+    document.querySelectorAll('.dcm-anchor-label').forEach(function(el) {
+        el.style.display = isNative ? 'none' : '';
+    });
+    document.querySelectorAll('.dcm-native-label').forEach(function(el) {
+        el.style.display = isNative ? '' : 'none';
+    });
+    document.querySelectorAll('.dcm-anchor-id').forEach(function(el) {
+        el.style.display = isNative ? 'none' : '';
+    });
+    // Expand all groups in native mode; collapse in anchor mode
+    document.querySelectorAll('.dcm-l0-row').forEach(function(row) {
+        var btn2 = row.querySelector('.dcm-l1-toggle');
+        if (!btn2) return;
+        var isExpanded = btn2.textContent.trim() === '−';
+        if (isNative && !isExpanded) dcmToggleMacro(
+            row.querySelector('td').textContent.trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g,'_'),
+            row
+        );
+        else if (!isNative && isExpanded) dcmToggleMacro(
+            row.querySelector('td').textContent.trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g,'_'),
+            row
+        );
+    });
+}
+
+</script>
+
+<!-- ═══════════ TAB 3: SKOS MAPPING REVIEW (T-10, v0.32) ═══════════ -->
+<style>
+.skos-toolbar { display:flex; align-items:center; gap:0.6rem; margin-bottom:1rem; flex-wrap:wrap; }
+.skos-coverage-wrap { background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.6rem 1rem; flex:1; min-width:200px; }
+.skos-coverage-track { height:6px; background:var(--surface-3); border-radius:3px; margin-top:0.35rem; overflow:hidden; }
+.skos-coverage-fill { height:100%; background:var(--c-dc,#C47B0C); border-radius:3px; transition:width 0.4s; width:0%; }
+.skos-group { border:1px solid var(--border); border-radius:8px; margin-bottom:0.6rem; overflow:hidden; }
+.skos-group-header { display:flex; align-items:center; gap:0.75rem; padding:0.55rem 0.85rem; background:var(--surface-2); cursor:pointer; }
+.skos-group-header:hover { background:var(--surface-3); }
+.skos-group-label { font-size:0.83rem; font-weight:600; color:var(--text); flex:1; }
+.skos-group-count { font-size:0.75rem; color:var(--text-muted); }
+.skos-chevron { color:var(--text-muted); flex-shrink:0; }
+.skos-group-body { border-top:1px solid var(--border); }
+.skos-table { width:100%; border-collapse:collapse; font-size:0.78rem; }
+.skos-table th { background:var(--surface-2); padding:0.3rem 0.6rem; text-align:left;
+    font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; }
+.skos-table td { padding:0.35rem 0.6rem; border-top:1px solid color-mix(in srgb,var(--border) 40%,transparent); vertical-align:middle; }
+.skos-conf { font-size:0.75rem; font-weight:700; padding:0.1rem 0.35rem; border-radius:3px; }
+.skos-conf.high { background:rgba(34,197,94,0.15); color:var(--success,#22c55e); }
+.skos-conf.mid  { background:rgba(251,191,36,0.15); color:var(--warning,#f59e0b); }
+.skos-conf.low  { background:rgba(239,68,68,0.12);  color:var(--danger,#ef4444); }
+.skos-status { font-size:0.75rem; padding:0.1rem 0.35rem; border-radius:3px; }
+.skos-status.validated { background:rgba(34,197,94,0.15); color:var(--success,#22c55e); }
+.skos-status.scaffold  { background:rgba(99,102,241,0.12); color:var(--primary-light,#818cf8); }
+.skos-arb-btns { display:flex; gap:0.25rem; }
+.btn-skos-accept { font-size:0.75rem; padding:0.15rem 0.4rem; border-radius:3px;
+    background:rgba(34,197,94,0.15); color:var(--success,#22c55e);
+    border:1px solid rgba(34,197,94,0.3); cursor:pointer; }
+.btn-skos-accept:hover { background:rgba(34,197,94,0.25); }
+.btn-skos-amend { font-size:0.75rem; padding:0.15rem 0.4rem; border-radius:3px;
+    background:rgba(99,102,241,0.12); color:var(--primary-light,#818cf8);
+    border:1px solid rgba(99,102,241,0.25); cursor:pointer; }
+.btn-skos-amend:hover { background:rgba(99,102,241,0.2); }
+.btn-skos-reject { font-size:0.75rem; padding:0.15rem 0.4rem; border-radius:3px;
+    background:transparent; color:var(--text-muted);
+    border:1px solid var(--border); cursor:pointer; }
+.btn-skos-reject:hover { color:var(--danger,#ef4444); border-color:var(--danger,#ef4444); }
+#amend-modal { display:none; position:fixed; inset:0; z-index:9100;
+    background:rgba(0,0,0,.55); align-items:center; justify-content:center; }
+.amend-box { background:var(--bg); border:1px solid var(--border); border-radius:10px;
+    width:min(94vw,420px); padding:1.5rem; }
+.amend-box h3 { font-size:0.9rem; font-weight:700; margin-bottom:1rem; }
+</style>
+
+<div id="tab-skos" class="dc-panel">
+    <div class="skos-toolbar">
+        <button class="btn btn-secondary btn-small extract-btn" id="btn-scaffold" data-on-click='[["call","generateScaffold",[],0]]'>
+            <svg width="14" height="14" viewBox="0 0 100 80" style="color:var(--strada-accent,#5B4FD3);display:block;flex-shrink:0"><use href="#strada-logo"/></svg>
+            {{ _("Generate Scaffold") }}
+        </button>
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","bulkAcceptHigh",[],0]]'>Accept all ≥ 80%</button>
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","bulkRejectLow",[],0]]'>Reject all &lt; 50%</button>
+        <div class="skos-coverage-wrap">
+            <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">SKOS Mapping Coverage</div>
+            <div class="skos-coverage-track">
+                <div class="skos-coverage-fill" id="skos-coverage-bar"></div>
+            </div>
+            <div id="skos-coverage-label" style="font-size:0.75rem;color:var(--text-muted);margin-top:0.2rem;">{{ _("Loading…") }}</div>
+        </div>
+    </div>
+    <div id="skos-groups"></div>
+</div>
+
+<!-- Amend modal -->
+<div id="amend-modal">
+    <div class="amend-box">
+        <h3>{{ _("Amend Mapping") }}</h3>
+        <div class="edit-field">
+            <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:0.2rem;">{{ _("Relation type") }}</label>
+            <select id="amend-rel-select" style="width:100%;font-size:0.8rem;">
+                <option value="closeMatch">{{ _("closeMatch") }}</option>
+                <option value="exactMatch">{{ _("exactMatch") }}</option>
+                <option value="broadMatch">{{ _("broadMatch") }}</option>
+                <option value="narrowMatch">{{ _("narrowMatch") }}</option>
+                <option value="relatedMatch">{{ _("relatedMatch") }}</option>
+            </select>
+        </div>
+        <div class="edit-field" style="margin-top:0.75rem;">
+            <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:0.2rem;">{{ _("Note (optional)") }}</label>
+            <input type="text" id="amend-notes" placeholder="{{ _('Clarification…') }}" style="width:100%;font-size:0.8rem;">
+        </div>
+        <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;">
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","skosAmendClose",[],0]]'>{{ _("Cancel") }}</button>
+            <button class="btn btn-primary btn-small" data-on-click='[["call","skosAmendSave",[],0]]'>{{ _("Save amendment") }}</button>
+        </div>
+    </div>
+</div>
+
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "dc_matrix" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+
+{% if can_propose_reference %}
+<!-- V75-8: propose a change of the DOM reference -->
+<div id="ref-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:1000;align-items:center;justify-content:center;">
+  <div class="edit-box" style="max-width:560px;width:92%;">
+    <h3>{{ _("Propose to the DOM model") }}</h3>
+    <div class="edit-field" id="rp-object-row"><label for="rp-object">{{ _("What the proposal is about") }}</label>
+      <select id="rp-object">
+        <option value="relation">{{ _("A relation between two DCs") }}</option>
+        <option value="prerequisite">{{ _("A default prerequisite (levels a DC needs from another)") }}</option>
+        <option value="readiness_profile">{{ _("The default readiness profile of a DC") }}</option>
+      </select></div>
+    <div class="edit-field" id="rp-kind-row"><label for="rp-kind">{{ _("Proposal") }}</label>
+      <select id="rp-kind">
+        <option value="does_not_hold">{{ _("This relation does not hold") }}</option>
+        <option value="mistyped">{{ _("This relation has the wrong type") }}</option>
+        <option value="weight">{{ _("This relation has the wrong weight") }}</option>
+        <option value="missing">{{ _("A relation is missing") }}</option>
+      </select></div>
+    <div class="edit-field"><label for="rp-source">{{ _("Source DOM DC") }}</label>
+      <select id="rp-source">{% for dc in dom_dcs %}<option value="{{ dc.id }}">{{ dc.id }} · {{ dc.label_en }}</option>{% endfor %}</select></div>
+    <div class="edit-field" id="rp-target-row"><label for="rp-target">{{ _("Target DOM DC") }}</label>
+      <select id="rp-target">{% for dc in dom_dcs %}<option value="{{ dc.id }}">{{ dc.id }} · {{ dc.label_en }}</option>{% endfor %}</select></div>
+    <div class="edit-field" id="rp-type-row"><label for="rp-type">{{ _("Relation type") }}</label>
+      <select id="rp-type">{% for r in relation_types %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select></div>
+    <div class="edit-field" id="rp-ptype-row"><label for="rp-ptype">{{ _("Type it should have") }}</label>
+      <select id="rp-ptype">{% for r in relation_types %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select></div>
+    <div class="edit-field" id="rp-weight-row"><label for="rp-weight">{{ _("Weight it should have (1–5, % for enabled_by)") }}</label>
+      <input type="number" id="rp-weight" min="1" max="100"></div>
+    <div id="rp-levels-row">
+      <div class="edit-field"><label for="rp-forlevel">{{ _("To reach the readiness level") }}</label>
+        <select id="rp-forlevel"><option value="basic">{{ _("Basic") }}</option><option value="on_par">{{ _("On par") }}</option><option value="leading">{{ _("Leading") }}</option></select></div>
+      <div class="edit-field"><span>{{ _("Level needed on each dimension (— = not required)") }}</span>
+        <div style="display:flex;gap:.5rem;">{% for k, lbl in (('people', _("People")), ('process', _("Process")), ('system', _("System")), ('data', _("Data"))) %}<label style="flex:1;font-size:0.75rem;">{{ lbl }}<select id="rp-lv-{{ k }}" style="width:100%;"><option value="">—</option><option value="basic">{{ _("Basic") }}</option><option value="on_par">{{ _("On par") }}</option><option value="leading">{{ _("Leading") }}</option></select></label>{% endfor %}</div></div>
+    </div>
+    <div class="edit-field"><label for="rp-reason">{{ _("Reason (kept in this installation)") }}</label>
+      <textarea id="rp-reason" rows="3" placeholder="{{ _('What the field shows, at least 15 characters') }}"></textarea></div>
+    <div class="edit-field"><label for="rp-pool">{{ _("Reason for the pool (shared with other installations — no names, no excerpts)") }}</label>
+      <textarea id="rp-pool" rows="2"></textarea></div>
+    <div class="edit-field"><label for="rp-evidence">{{ _("Evidence (quoted excerpts, S5 / S13 sections, signals)") }}</label>
+      <textarea id="rp-evidence" rows="3"></textarea></div>
+    <div id="rp-msg" style="font-size:0.78rem;color:var(--danger,#ef4444);min-height:1rem;"></div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:0.6rem;">
+      <button class="btn btn-ghost" type="button" data-on-click='[["call","closeRefProposal",[],0]]'>{{ _("Cancel") }}</button>
+      <button class="btn btn-primary" type="button" data-on-click='[["call","sendRefProposal",[],0]]'>{{ _("Send the proposal") }}</button>
+    </div>
+  </div>
+</div>
+<script nonce="{{ csp_nonce() }}">
+(function() {
+  const T = {{ {"sent": _("Proposal recorded: it is listed in My vocabulary work, for the author."), "failed": _("Not recorded")} | tojson }};
+  const PROJECT = {{ project.id | tojson }};
+  const $ = id => document.getElementById(id);
+  const DIMS = ['people', 'process', 'system', 'data'];
+  function levels() {
+    const out = {};
+    DIMS.forEach(d => { const v = $('rp-lv-' + d).value; if (v) out[d] = v; });
+    if ($('rp-object').value === 'prerequisite') out.for_level = $('rp-forlevel').value;
+    return out;
+  }
+  function sync() {
+    const k = $('rp-kind').value, o = $('rp-object').value, rel = o === 'relation';
+    const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+    show('rp-object-row', $('ref-modal').dataset.fromRow !== '1');
+    show('rp-kind-row', rel); show('rp-type-row', rel); show('rp-target-row', o !== 'readiness_profile'); show('rp-levels-row', !rel);
+    show('rp-ptype-row', rel && k === 'mistyped');
+    show('rp-weight-row', rel && (k === 'weight' || k === 'missing'));
+    const flag = k !== 'missing';
+    ['rp-source', 'rp-target', 'rp-type'].forEach(id => { $(id).disabled = flag && $('ref-modal').dataset.fromRow === '1'; });
+  }
+  window.openRefProposal = function(src, tgt, typ) {
+    const m = $('ref-modal');
+    m.dataset.fromRow = src ? '1' : '0';
+    $('rp-object').value = 'relation';
+    DIMS.forEach(d => { $('rp-lv-' + d).value = ''; });
+    if (src) { $('rp-source').value = src; $('rp-target').value = tgt; $('rp-type').value = typ; $('rp-kind').value = 'does_not_hold'; }
+    else { $('rp-kind').value = 'missing'; }
+    ['rp-reason', 'rp-pool', 'rp-evidence', 'rp-weight'].forEach(id => { $(id).value = ''; });
+    $('rp-msg').textContent = '';
+    sync();
+    m.style.display = 'flex';
+  };
+  window.closeRefProposal = function() { $('ref-modal').style.display = 'none'; };
+  document.addEventListener('change', e => { if (e.target && (e.target.id === 'rp-kind' || e.target.id === 'rp-object')) sync(); });
+  window.sendRefProposal = async function() {
+    const o = $('rp-object').value, k = o === 'relation' ? $('rp-kind').value : 'missing';
+    const body = {object: o, kind: k, source: $('rp-source').value,
+                  target: o === 'readiness_profile' ? null : $('rp-target').value,
+                  type: o === 'relation' ? $('rp-type').value : (o === 'readiness_profile' ? $('rp-forlevel').value : null),
+                  proposed_level: o === 'relation' ? null : levels(),
+                  proposed_type: k === 'mistyped' ? $('rp-ptype').value : null,
+                  proposed_weight: $('rp-weight').value || null, reason: $('rp-reason').value,
+                  pool_reason: $('rp-pool').value, evidence: $('rp-evidence').value};
+    const r = await apiFetch(`/projects/${PROJECT}/reference-proposals`, {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { window.closeRefProposal(); alert(T.sent); }
+    else { $('rp-msg').textContent = T.failed + ' — ' + (d.error || r.status); }
+  };
+})();
+</script>
+{% endif %}
+{% endblock %}

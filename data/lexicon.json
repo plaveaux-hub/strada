@@ -1,0 +1,332 @@
+{
+  "vocabulary": [
+    {
+      "term": "Access Control",
+      "business_definition": "Policies ensuring that only authorized individuals or roles can access specific data according to business responsibilities and risk levels.",
+      "it_definition": "Authentication and authorization mechanisms such as RBAC, ABAC, and identity management systems."
+    },
+    {
+      "term": "Analytics",
+      "business_definition": "The systematic use of data to generate insight, support decisions, and improve performance.",
+      "it_definition": "Techniques ranging from querying and reporting to statistical modeling and machine learning."
+    },
+    {
+      "term": "API (Application Programming Interface)",
+      "business_definition": "A controlled interface enabling internal or external consumers to access data or services.",
+      "it_definition": "A set of protocols and endpoints allowing system-to-system communication."
+    },
+    {
+      "term": "Archiving",
+      "business_definition": "Long-term storage of inactive data for regulatory, legal, or historical purposes.",
+      "it_definition": "Movement of data to lower-cost storage tiers with controlled retrieval."
+    },
+    {
+      "term": "Artificial Intelligence (AI)",
+      "business_definition": "Technologies enabling automation of cognitive tasks such as prediction, classification, or language understanding.",
+      "it_definition": "Algorithms and models simulating human decision processes using statistical or deep learning techniques."
+    },
+    {
+      "term": "Batch Processing",
+      "business_definition": "Periodic processing of data at scheduled intervals.",
+      "it_definition": "Execution of jobs on accumulated data rather than real-time streams."
+    },
+    {
+      "term": "Business Glossary",
+      "business_definition": "A shared repository of standardized business terms ensuring consistent understanding across the organization.",
+      "it_definition": "A metadata layer linking business definitions to technical assets."
+    },
+    {
+      "term": "Change Data Capture (CDC)",
+      "business_definition": "Mechanism to propagate data changes efficiently between systems.",
+      "it_definition": "Techniques that identify and transmit inserts, updates, and deletes from source systems."
+    },
+    {
+      "term": "Data Architecture",
+      "business_definition": "The structural design ensuring data supports business operations, analytics, and strategic objectives.",
+      "it_definition": "Models, standards, storage technologies, and integration patterns governing data across systems."
+    },
+    {
+      "term": "Data Catalog",
+      "business_definition": "A searchable inventory enabling users to discover and understand available data assets.",
+      "it_definition": "A metadata management platform capturing schemas, lineage, ownership, and usage."
+    },
+    {
+      "term": "Data Classification",
+      "business_definition": "Categorization of data according to sensitivity, criticality, or regulatory exposure.",
+      "it_definition": "Tagging mechanisms driving security controls, encryption, and retention policies."
+    },
+    {
+      "term": "Data Cleansing",
+      "business_definition": "Correction or removal of inaccurate or duplicate data to improve reliability.",
+      "it_definition": "Standardization, deduplication, validation, and enrichment processes."
+    },
+    {
+      "term": "Data Culture",
+      "business_definition": "Organizational behaviors and leadership practices promoting systematic use of data in decision-making.",
+      "it_definition": "Adoption of platforms, governance, and enablement mechanisms supporting widespread data usage."
+    },
+    {
+      "term": "Data Domain",
+      "business_definition": "A logical grouping of data aligned with a business function or capability.",
+      "it_definition": "A bounded data ownership scope within architecture and governance."
+    },
+    {
+      "term": "Data Governance",
+      "business_definition": "The decision framework ensuring data is managed as an enterprise asset.",
+      "it_definition": "Policies, roles, workflows, controls, and monitoring mechanisms."
+    },
+    {
+      "term": "Data Ingestion",
+      "business_definition": "Acquisition of data from internal or external sources.",
+      "it_definition": "Batch or streaming mechanisms that collect and load data into target platforms."
+    },
+    {
+      "term": "Data Integration",
+      "business_definition": "Combining data from multiple sources to provide a unified view.",
+      "it_definition": "ETL, ELT, APIs, virtualization, or streaming pipelines."
+    },
+    {
+      "term": "Data Lake",
+      "business_definition": "Central storage enabling flexible use of large volumes of raw data.",
+      "it_definition": "Distributed object storage supporting structured and unstructured data."
+    },
+    {
+      "term": "Data Lakehouse",
+      "business_definition": "Architecture combining flexibility of a data lake with reliability of a data warehouse.",
+      "it_definition": "Transactional storage layers enabling ACID operations on data lakes."
+    },
+    {
+      "term": "Data Lifecycle",
+      "business_definition": "Management of data from creation to retirement.",
+      "it_definition": "Processes covering ingestion, storage, usage, archiving, and deletion."
+    },
+    {
+      "term": "Data Lineage",
+      "business_definition": "Transparency on data origin and transformations to support trust and compliance.",
+      "it_definition": "End-to-end traceability across pipelines and systems."
+    },
+    {
+      "term": "Data Literacy",
+      "business_definition": "Ability of employees to interpret and use data effectively.",
+      "it_definition": "Training, semantic layers, and self-service tools."
+    },
+    {
+      "term": "Data Mesh",
+      "business_definition": "Decentralized operating model where domains own and manage their data products.",
+      "it_definition": "Domain-oriented architecture with federated governance and self-service infrastructure."
+    },
+    {
+      "term": "Data Model",
+      "business_definition": "Representation of business entities and relationships.",
+      "it_definition": "Conceptual, logical, or physical schema design."
+    },
+    {
+      "term": "Data Observability",
+      "business_definition": "Ability to ensure reliability and trust in data operations.",
+      "it_definition": "Monitoring of freshness, volume, schema changes, and quality metrics."
+    },
+    {
+      "term": "Data Operating Model (DOM)",
+      "business_definition": "Organizational blueprint defining how data capabilities deliver value.",
+      "it_definition": "Integrated set of governance, architecture, platforms, roles, and processes."
+    },
+    {
+      "term": "Data Owner",
+      "business_definition": "Accountable authority for a data domain’s value and risk.",
+      "it_definition": "Governance role approving access and quality expectations."
+    },
+    {
+      "term": "Data Pipeline",
+      "business_definition": "Automated flow delivering data from source to consumption.",
+      "it_definition": "Orchestrated sequence of ingestion, transformation, and delivery tasks."
+    },
+    {
+      "term": "Data Product",
+      "business_definition": "Managed data asset designed to serve a specific user need and deliver measurable value.",
+      "it_definition": "Versioned dataset or service with defined ownership, interfaces, quality, and SLA."
+    },
+    {
+      "term": "Data Profiling",
+      "business_definition": "Assessment of data content to understand structure and quality.",
+      "it_definition": "Statistical analysis of distributions, nulls, patterns, and anomalies."
+    },
+    {
+      "term": "Data Quality",
+      "business_definition": "Degree to which data is fit for its intended purpose.",
+      "it_definition": "Measurement across accuracy, completeness, consistency, timeliness, validity, and uniqueness."
+    },
+    {
+      "term": "Data Retention",
+      "business_definition": "Rules defining how long data must be stored.",
+      "it_definition": "Lifecycle policies controlling archiving and deletion."
+    },
+    {
+      "term": "Data Security",
+      "business_definition": "Protection of data against unauthorized access, loss, or misuse.",
+      "it_definition": "Encryption, access control, monitoring, and incident response."
+    },
+    {
+      "term": "Data Steward",
+      "business_definition": "Operational role responsible for data definition, quality, and issue resolution.",
+      "it_definition": "Metadata management and data quality rule ownership."
+    },
+    {
+      "term": "Data Strategy",
+      "business_definition": "Plan describing how data will support business objectives and create value.",
+      "it_definition": "Target architecture, capability roadmap, and investment priorities."
+    },
+    {
+      "term": "Data Virtualization",
+      "business_definition": "Unified access to data without physical consolidation.",
+      "it_definition": "Query federation across multiple sources."
+    },
+    {
+      "term": "Data Warehouse",
+      "business_definition": "Trusted repository for enterprise reporting and analysis.",
+      "it_definition": "Structured analytical database optimized for query performance."
+    },
+    {
+      "term": "ETL / ELT",
+      "business_definition": "Processes ensuring availability of integrated data.",
+      "it_definition": "Extraction, transformation, and loading pipelines."
+    },
+    {
+      "term": "Feature Engineering",
+      "business_definition": "Preparation of predictive variables improving model performance.",
+      "it_definition": "Transformation and selection of input variables."
+    },
+    {
+      "term": "Feature Store",
+      "business_definition": "Repository enabling reuse and governance of predictive features.",
+      "it_definition": "Versioned storage supporting training and inference."
+    },
+    {
+      "term": "Inference",
+      "business_definition": "Use of a model to generate predictions in operations.",
+      "it_definition": "Execution of trained models in batch or real time."
+    },
+    {
+      "term": "Machine Learning",
+      "business_definition": "Predictive automation based on data patterns.",
+      "it_definition": "Statistical learning algorithms trained on historical data."
+    },
+    {
+      "term": "Metadata",
+      "business_definition": "Information describing meaning, context, and ownership of data.",
+      "it_definition": "Technical, business, and operational descriptors."
+    },
+    {
+      "term": "Model Drift",
+      "business_definition": "Degradation of model performance over time due to changing conditions.",
+      "it_definition": "Statistical divergence between training and production data."
+    },
+    {
+      "term": "Model Governance",
+      "business_definition": "Oversight ensuring models are reliable, explainable, and compliant.",
+      "it_definition": "Monitoring, versioning, validation, and audit controls."
+    },
+    {
+      "term": "Natural Language Processing (NLP)",
+      "business_definition": "Technology enabling understanding and generation of human language.",
+      "it_definition": "Computational linguistics and deep learning for text analysis and generation."
+    },
+    {
+      "term": "Real-Time Processing",
+      "business_definition": "Immediate availability of data for operational decisions.",
+      "it_definition": "Stream processing architectures."
+    },
+    {
+      "term": "Scoring Engine",
+      "business_definition": "Operational system producing risk or propensity scores.",
+      "it_definition": "Service applying trained models to incoming data."
+    },
+    {
+      "term": "Self-Service Analytics",
+      "business_definition": "User autonomy in exploring and analyzing data.",
+      "it_definition": "BI platforms with governed semantic layers."
+    },
+    {
+      "term": "Semantic Layer",
+      "business_definition": "Business-friendly view of data.",
+      "it_definition": "Abstraction translating technical schemas into business terms."
+    }
+  ],
+  "acronyms": [
+    {
+      "abbreviation": "AI",
+      "full_form": "Artificial Intelligence"
+    },
+    {
+      "abbreviation": "BI",
+      "full_form": "Business Intelligence"
+    },
+    {
+      "abbreviation": "CDC",
+      "full_form": "Change Data Capture"
+    },
+    {
+      "abbreviation": "CDO",
+      "full_form": "Chief Data Officer"
+    },
+    {
+      "abbreviation": "CMMI",
+      "full_form": "Capability Maturity Model Integration"
+    },
+    {
+      "abbreviation": "CRO",
+      "full_form": "Chief Risk Officer"
+    },
+    {
+      "abbreviation": "CTO",
+      "full_form": "Chief Technology Officer"
+    },
+    {
+      "abbreviation": "DOM",
+      "full_form": "Data Operating Model"
+    },
+    {
+      "abbreviation": "ETL",
+      "full_form": "Extract, Transform, Load"
+    },
+    {
+      "abbreviation": "GDPR",
+      "full_form": "General Data Protection Regulation"
+    },
+    {
+      "abbreviation": "KPI",
+      "full_form": "Key Performance Indicator"
+    },
+    {
+      "abbreviation": "MDM",
+      "full_form": "Master Data Management"
+    },
+    {
+      "abbreviation": "NLP",
+      "full_form": "Natural Language Processing"
+    },
+    {
+      "abbreviation": "OWL",
+      "full_form": "Web Ontology Language"
+    },
+    {
+      "abbreviation": "RACI",
+      "full_form": "Responsible, Accountable, Consulted, Informed"
+    },
+    {
+      "abbreviation": "RDF",
+      "full_form": "Resource Description Framework"
+    },
+    {
+      "abbreviation": "ROI",
+      "full_form": "Return on Investment"
+    },
+    {
+      "abbreviation": "SLA",
+      "full_form": "Service Level Agreement"
+    },
+    {
+      "abbreviation": "SKOS",
+      "full_form": "Simple Knowledge Organization System"
+    }
+  ]
+}

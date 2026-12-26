@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "diagnosis/_macros.html" import styles, head, banners, kind with context %}
+{% from "readiness/_macros.html" import lv %}
+{% block title %}{{ _("Assessment") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/diagnosis">{{ _("Diagnosis") }}</a> / <strong>{{ _("Assessment") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'assessment') }}
+{{ banners(error, notice) }}
+{% set st_names = {'draft': _('Draft'), 'confirmed': _('Confirmed'), 'superseded': _('Superseded')} %}
+{% set editable = a and a.status == 'draft' and can_write %}
+
+<section class="rd-card">
+  <div style="display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap;align-items:flex-start;">
+    <div>
+      {% if a %}<h2 style="margin:0;">{{ a.name }} <span class="dg-tag">{{ st_names[a.status] }}</span></h2>
+        <p class="rd-muted" style="margin:0.2rem 0 0;">{{ _("Assessed on") }} {{ a.assessed_on.isoformat() }}
+          {% if a.status == 'draft' %}· {{ _("Select the patterns that apply, generate the hypotheses, check them, then confirm.") }}{% endif %}</p>
+      {% else %}<p style="margin:0;">{{ _("No assessment yet.") }}</p>{% endif %}
+      {% if all_a | length > 1 %}<p class="rd-muted" style="margin:0.3rem 0 0;">{{ _("Earlier assessments") }}:
+        {% for x in all_a if not a or x.id != a.id %}<a href="?id={{ x.id }}">{{ x.name }}</a> ({{ st_names[x.status] }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    </div>
+    {% if can_write and not (a and a.status == 'draft') %}
+    <form method="post" action="/projects/{{ project.id }}/diagnosis/assessment/new" class="rd-form">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <label>{{ _("Name") }}<input type="text" name="name" required maxlength="200" placeholder="{{ _('e.g.') }} {{ _('Assessment') }} 2026"></label>
+      <label>{{ _("Date") }}<input type="date" name="assessed_on"></label>
+      <button class="btn btn-primary btn-sm" type="submit">{{ _("New assessment") }}</button>
+    </form>
+    {% endif %}
+    {% if editable %}
+    <form method="post" action="/projects/{{ project.id }}/diagnosis/assessment/{{ a.id }}/confirm">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-primary btn-sm" type="submit">{{ _("Confirm the assessment") }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if can_write and a and a.status != 'draft' %}<p class="rd-muted" style="margin:0.4rem 0 0;">{{ _("A new assessment starts from this one: its patterns and verdicts are copied, then you change what has changed.") }}</p>{% endif %}
+</section>
+
+{% if a %}
+<section class="rd-card">
+  <h2>{{ _("1. Patterns that apply") }}</h2>
+  {% for s in sel %}{% set p = pats.get(s.pattern_id) %}
+  <div class="dg-row dg-inline" style="justify-content:space-between;width:100%;">
+    <span><span class="dg-tag">{{ kind(p.kind) if p else '?' }}</span> <a href="/projects/{{ project.id }}/diagnosis/catalogue/{{ s.pattern_id }}"><strong>{{ p.name if p else s.pattern_id }}</strong></a>
+      <br><span class="rd-muted">{{ _("Why") }}: {{ s.why }}</span></span>
+    {% if editable %}<form method="post" action="/projects/{{ project.id }}/diagnosis/assessment/{{ a.id }}/unselect">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="pattern_id" value="{{ s.pattern_id }}">
+      <button class="btn btn-secondary btn-sm" type="submit" aria-label="{{ _('Remove') }}">✕</button></form>{% endif %}
+  </div>
+  {% else %}<p class="rd-muted">{{ _("No pattern selected.") }}{% if not catalogue %} <a href="/projects/{{ project.id }}/diagnosis/catalogue">{{ _("The catalogue is empty: describe the situations you recognise first.") }}</a>{% endif %}</p>{% endfor %}
+  {% if editable and catalogue %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/assessment/{{ a.id }}/select" class="rd-form dg-form" style="margin-top:0.6rem;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Pattern") }}<select name="pattern_id" required>
+      {% for r in catalogue if r.pattern.id not in sel_ids %}<option value="{{ r.pattern.id }}">{{ kind(r.pattern.kind) }} · {{ r.pattern.name }}</option>{% endfor %}</select></label>
+    <label style="flex:1 1 20rem;">{{ _("Why it applies here") }}<input type="text" name="why" required></label>
+    <button class="btn btn-primary btn-sm" type="submit">{{ _("Select") }}</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="rd-card">
+  <div class="dg-inline" style="justify-content:space-between;width:100%;">
+    <h2 style="margin:0;">{{ _("2. Hypotheses to check") }}</h2>
+    {% if editable %}<form method="post" action="/projects/{{ project.id }}/diagnosis/assessment/{{ a.id }}/hypotheses">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="btn btn-secondary btn-sm" type="submit">{{ _("Generate the hypotheses") }}</button></form>{% endif %}
+  </div>
+  <p class="rd-muted">{{ _("A verdict needs a document or a note. It never sets a level: open the capability to set its levels, with their why.") }}</p>
+  {% for h in hyps %}{% set p = pats.get(h.pattern_id) %}
+  <div class="dg-row" id="h{{ h.id }}">
+    <div><strong>{{ labels.get(h.dc_anchor_id, h.dc_anchor_id) }}</strong> <span class="rd-muted">{{ h.dc_anchor_id }}</span>
+      · {{ _("typically") }} <strong>{{ {'weak': _('weak'), 'solid': _('solid')}[h.expected] }}</strong>
+      <span class="rd-muted">({{ p.name if p else '' }})</span>
+      · <a href="/projects/{{ project.id }}/readiness/dc/{{ h.dc_anchor_id }}">{{ _("levels") }}</a></div>
+    {% if editable %}
+    <form method="post" action="/projects/{{ project.id }}/diagnosis/hypotheses/{{ h.id }}/verdict" class="rd-form dg-form" style="margin-top:0.3rem;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <label>{{ _("Verdict") }}<select name="verdict">{% for v, n in [('unknown', _('Unknown')), ('confirmed', _('Confirmed')), ('refuted', _('Refuted'))] %}<option value="{{ v }}" {% if v == h.verdict %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+      <label>{{ _("Document") }}<select name="document_id"><option value="">—</option>{% for d in docs %}<option value="{{ d.id }}" {% if d.id == h.evidence_document_id %}selected{% endif %}>{{ (d.title or d.filename or d.id) | string | truncate(60) }}</option>{% endfor %}</select></label>
+      <label style="flex:1 1 16rem;">{{ _("Note") }}<input type="text" name="note" value="{{ h.verdict_note or '' }}"></label>
+      <button class="btn btn-secondary btn-sm" type="submit">{{ _("Save") }}</button>
+    </form>
+    {% else %}
+    <div class="rd-muted">{{ {'unknown': _('Unknown'), 'confirmed': _('Confirmed'), 'refuted': _('Refuted')}[h.verdict] }}{% if h.verdict_note %} · {{ h.verdict_note }}{% endif %}</div>
+    {% endif %}
+  </div>
+  {% else %}<p class="rd-muted">{{ _("No hypothesis: select patterns with typically weak or solid capabilities, then generate.") }}</p>{% endfor %}
+</section>
+
+<section class="rd-card">
+  <h2>{{ _("3. Expected outcomes (obligations of the selected external changes)") }}</h2>
+  {% for p, o in obligations %}
+  <div class="dg-row"><strong>{{ o.obligation }}</strong> <span class="rd-muted">({{ p.name }})</span> · {{ lv(o.required_level) }}{% if o.due_date %} · {{ _("due") }} {{ o.due_date.isoformat() }}{% endif %}
+    <div>{% for x in obl_anchors[o.id] %}<span class="dg-tag">{{ labels.get(x, x) }}</span>{% endfor %}</div></div>
+  {% else %}<p class="rd-muted">{{ _("None.") }}</p>{% endfor %}
+  {% if scope %}<p class="rd-muted">{{ _("Added to the scope") }}: {% for x in scope %}<span class="dg-tag">{{ labels.get(x, x) }}</span>{% endfor %}</p>{% endif %}
+  <p class="rd-muted">{{ _("A target with no BP → DC expectation takes the obligation's level as its required readiness in the diagnosis.") }}</p>
+</section>
+{% endif %}
+{% endblock %}

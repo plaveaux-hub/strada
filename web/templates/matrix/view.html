@@ -1,0 +1,2948 @@
+{% extends "base.html" %}
+{% block title %}{{ matrix_def.label }} — {{ project.name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+@keyframes spin        { to { transform: rotate(360deg); } }
+@keyframes blink-badge { 0%,100%{opacity:1} 50%{opacity:.4} }
+@keyframes shimmer     { 0%{transform:translateX(-100%)} 100%{transform:translateX(100%)} }
+</style>
+{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ matrix_def.label }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ matrix_def.label }}</h1>
+    <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        <span class="badge badge-matrix">{{ matrix_def.matrix_type }}</span>
+        {% if active_run %}
+        <span style="font-size:0.75rem;padding:0.15rem 0.5rem;border-radius:5px;
+                     background:rgba(79,140,255,0.12);color:#4f8cff;border:1px solid rgba(79,140,255,0.25);">
+            {{ active_run.period_label }}
+            {% if active_run.is_baseline %}★ {{ _('baseline') }}{% endif %}
+        </span>
+        {% endif %}
+        {% if show_delta %}
+        <span id="delta-toggle-wrap" style="display:flex;align-items:center;gap:0.4rem;">
+            <label style="display:flex;align-items:center;gap:0.35rem;cursor:pointer;font-size:0.75rem;color:var(--text-muted);">
+                <input type="checkbox" id="delta-toggle" checked data-on-change='[["call","toggleDelta",[{"$":"checked"}],0]]'
+                       style="accent-color:var(--primary-light);">
+                {{ _("Show Δ vs") }} <em>{{ baseline_run.period_label }}</em>
+            </label>
+            <span style="font-size:0.75rem;color:var(--text-faint);">
+                {{ _("(%(delta_map)s changed cells)", delta_map=delta_map | length) }}
+            </span>
+        </span>
+        {% endif %}
+    </div>
+</div>
+
+{% if show_delta %}
+<div id="delta-legend" style="display:flex;gap:0.75rem;margin-bottom:0.6rem;flex-wrap:wrap;font-size:0.75rem;align-items:center;">
+    <span style="color:var(--text-faint);">{{ _("Δ legend:") }}</span>
+    <span style="display:flex;align-items:center;gap:0.25rem;">
+        <span style="width:10px;height:10px;border-radius:2px;background:#34d399;opacity:0.7;display:inline-block;"></span> {{ _("new") }}
+    </span>
+    <span style="display:flex;align-items:center;gap:0.25rem;">
+        <span style="width:10px;height:10px;border-radius:2px;background:#f59e42;opacity:0.7;display:inline-block;"></span> {{ _("changed") }}
+    </span>
+    <span style="display:flex;align-items:center;gap:0.25rem;">
+        <span style="width:10px;height:10px;border-radius:2px;background:#ef4444;opacity:0.7;display:inline-block;"></span> {{ _("removed") }}
+    </span>
+</div>
+<script nonce="{{ csp_nonce() }}">
+const DELTA_MAP = {{ delta_map_json | json_script }};
+function toggleDelta(on) {
+    document.querySelectorAll('.delta-indicator').forEach(el => {
+        el.style.display = on ? '' : 'none';
+    });
+    document.getElementById('delta-legend').style.display = on ? '' : 'none';
+}
+function applyDelta() {
+    Object.entries(DELTA_MAP).forEach(([key, d]) => {
+        const [srcId, tgtId] = key.split('|');
+        const cell = document.querySelector(
+            `td[data-src-id="${srcId}"][data-tgt-id="${tgtId}"]`
+        );
+        if (!cell) return;
+        const color = d.delta_status === 'new' ? '#34d399'
+                    : d.delta_status === 'changed' ? '#f59e42'
+                    : '#ef4444';
+        let badge = cell.querySelector('.delta-indicator');
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'delta-indicator';
+            badge.style.cssText = `
+                position:absolute;top:2px;right:2px;
+                font-size:0.75rem;font-weight:700;
+                padding:0.05rem 0.25rem;border-radius:3px;
+                color:${color};background:${color}22;
+                border:1px solid ${color}44;
+                pointer-events:none;line-height:1.2;
+            `;
+            cell.style.position = 'relative';
+            cell.appendChild(badge);
+        }
+        badge.textContent = d.delta_status === 'new' ? '★new'
+                          : d.delta_status === 'changed' ? '↑chg'
+                          : '✕rem';
+        if (d.delta_status === 'changed' && (d.previous_impact || d.previous_current)) {
+            cell.title = `Was: impact=${d.previous_impact || '—'} level=${d.previous_current || '—'}→${d.previous_target || '—'}`;
+        }
+    });
+}
+document.addEventListener('DOMContentLoaded', applyDelta);
+</script>
+{% endif %}
+
+{% if not rows %}
+<div class="empty-state">
+    <div class="empty-state-icon">▦</div>
+    <h3>{{ _("No source items yet") }}</h3>
+    <p>
+    {% if matrix_def.source_level == "dom_node" %}
+        Activate Data Capabilities in the <a href="/projects/{{ project.id }}/capabilities">{{ _("capabilities settings") }}</a>.
+    {% else %}
+        Add items in the <a href="/projects/{{ project.id }}/nodes/{{ matrix_def.source_level }}">{{ matrix_def.source_level | replace('_', ' ') | title }}</a> section.
+    {% endif %}
+    </p>
+</div>
+{% elif not cols %}
+<div class="empty-state">
+    <div class="empty-state-icon">▦</div>
+    <h3>{{ _("No target items yet") }}</h3>
+    <p>
+    {% if matrix_def.target_level == "dom_node" %}
+        Activate Data Capabilities in the <a href="/projects/{{ project.id }}/capabilities">{{ _("capabilities settings") }}</a>.
+    {% else %}
+        Add items in the <a href="/projects/{{ project.id }}/nodes/{{ matrix_def.target_level }}">{{ matrix_def.target_level | replace('_', ' ') | title }}</a> section.
+    {% endif %}
+    </p>
+</div>
+{% else %}
+
+<!-- Toolbar -->
+<div class="matrix-toolbar">
+
+    {# ── Left group: fold + save state ── #}
+    <div style="display:flex;align-items:center;gap:0.35rem;">
+        {% if dc_hierarchy %}
+        <button class="fold-toggle-btn" id="mx-fold-toggle" data-on-click='[["call","mxToggleFold",[],0]]'
+                title="{{ _('Expand / Collapse all groups') }}" aria-label="{{ _('Toggle DC groups') }}">
+            <svg id="mx-fold-icon" width="14" height="14" viewBox="0 0 14 14"
+                 fill="none" stroke="currentColor" stroke-width="1.6"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 4.5l5 5 5-5"/>
+            </svg>
+        </button>
+        {% endif %}
+        {% if is_writer is not defined or is_writer %}
+        <button class="btn btn-primary btn-small" id="btn-save-all"
+                data-on-click='[["call","saveAllChanges",[],0]]' style="display:none;">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                 stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round"
+                 style="display:inline-block;vertical-align:middle;margin-right:4px;">
+                <path d="M2 6.5l2.5 2.5L10 3"/>
+            </svg>
+            {{ _("Save All") }}
+        </button>
+        <button class="btn btn-ghost btn-small" id="btn-discard"
+                data-on-click='[["call","discardChanges",[],0]]' style="display:none;">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"
+                 stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round"
+                 style="display:inline-block;vertical-align:middle;margin-right:4px;">
+                <path d="M3 9L9 3M3 3l6 6"/>
+            </svg>
+            {{ _("Discard") }}
+        </button>
+        {% endif %}
+        <span id="missing-cells-badge"
+              style="font-size:0.75rem;padding:0.15rem 0.5rem;border-radius:4px;
+                     background:rgba(245,158,11,.15);color:var(--warning,#f59e0b);
+                     font-weight:600;display:none;">
+            <span id="missing-cells-count">0</span> {{ _("unscored cell(s)") }}
+        </span>
+    </div>
+
+    {# ── Spacer ── #}
+    <div style="flex:1;"></div>
+
+    {# ── Right group: AI + view controls ── #}
+    <div style="display:flex;align-items:center;gap:0.5rem;">
+
+        {# AI buttons — cc_bp / bp_dc only #}
+        {% if matrix_key in ('bt_cc', 'cc_bp', 'bp_dc') %}
+        <button class="ai-btn" id="btn-ai-suggest" data-on-click='[["call","openAiModal",[],0]]'
+                title="{{ _('AI scoring suggestions for a single row or column') }}"
+                aria-label="{{ _('AI Suggest mapping') }}">
+            <svg width="14" height="14" viewBox="0 0 100 80"
+                 style="color:var(--strada-accent);display:block;flex-shrink:0;" aria-hidden="true">
+                <use href="#strada-logo"/>
+            </svg>
+            {{ _("AI Suggest…") }}
+        </button>
+        <button class="ai-btn" id="btn-ai-suggest-all" data-on-click='[["call","runAiSuggestAll",[],0]]'
+                title="{{ _('Run AI suggestions on all rows at once') }}"
+                aria-label="{{ _('Suggest All Rows') }}">
+            <svg width="14" height="14" viewBox="0 0 100 80"
+                 style="color:var(--strada-accent);display:block;flex-shrink:0;" aria-hidden="true">
+                <use href="#strada-logo"/>
+            </svg>
+            {{ _("Suggest All Rows") }}
+        </button>
+        <button class="ai-btn" id="btn-ai-proposals" data-on-click='[["call","openAiSuggestPanel",[],0]]'
+                title="{{ _('Reopen the proposals sidebar') }}"
+                aria-label="{{ _('Show proposals') }}"
+                style="display:none;">
+            📋 <span id="btn-ai-proposals-count">0</span> {{ _("Proposals") }}
+        </button>
+        <div class="mx-toolbar-sep"></div>
+        {% endif %}
+
+        {# Density toggle #}
+        <div class="mx-toolbar-group" role="group" aria-label="{{ _('Cell density') }}">
+            <span class="mx-toolbar-label">{{ _("Density") }}</span>
+            <div class="mx-segmented">
+                <button id="density-compact" data-on-click='[["call","mxSetDensity",["compact"],0]]'
+                        class="mx-seg-btn mx-seg-active">{{ _("Compact") }}</button>
+                <button id="density-full" data-on-click='[["call","mxSetDensity",["full"],0]]'
+                        class="mx-seg-btn">{{ _("Full") }}</button>
+            </div>
+        </div>
+
+        {# Impact threshold — IMP / ICT only #}
+        {% if matrix_def.matrix_type in ('IMP', 'ICT') %}
+        <div class="mx-toolbar-sep"></div>
+        <div class="mx-toolbar-group">
+            <label for="mx-threshold-select" class="mx-toolbar-label">{{ _("Show impact") }}</label>
+            <select id="mx-threshold-select"
+                    data-on-change='[["call","mxSetThreshold",[{"$":"int"}],0]]'
+                    class="mx-threshold-select">
+                <option value="0">{{ _("All") }}</option>
+                <option value="1">{{ _("Some value and above") }}</option>
+                <option value="2">{{ _("Significant and above") }}</option>
+                <option value="3">{{ _("High and above") }}</option>
+                <option value="4">{{ _("Critical only") }}</option>
+            </select>
+        </div>
+
+        {# Compare mode #}
+        <div class="mx-toolbar-sep"></div>
+        <div class="mx-toolbar-group" id="mx-compare-group">
+            <button class="btn btn-small btn-ghost" id="btn-compare-mode"
+                    data-on-click='[["call","toggleCompareMode",[],0]]'
+                    title="{{ _('Compare with another period') }}">
+                {{ _("⇄ Compare") }}
+            </button>
+            <div id="mx-compare-controls" style="display:none; align-items:center; gap:.4rem;">
+                <select id="mx-compare-period-a" class="mx-threshold-select"
+                        style="max-width:130px;">
+                    <option value="">{{ _("— Baseline —") }}</option>
+                </select>
+                <span style="font-size:0.75rem; color:var(--text-muted);">{{ _("vs") }}</span>
+                <select id="mx-compare-period-b" class="mx-threshold-select"
+                        style="max-width:130px;">
+                    <option value="">{{ _("— Period —") }}</option>
+                </select>
+                <button class="btn btn-small btn-primary"
+                        data-on-click='[["call","runCompare",[],0]]'>{{ _("Apply") }}</button>
+                <button class="btn btn-small btn-ghost"
+                        data-on-click='[["call","clearCompare",[],0]]'>✕</button>
+            </div>
+            <div id="mx-compare-summary" style="display:none; font-size:0.75rem;
+                 color:var(--text-muted); gap:.5rem; align-items:center;">
+            </div>
+        </div>
+        {% endif %}
+
+        {# Save status #}
+        <div class="mx-toolbar-sep"></div>
+        <div class="matrix-save-status saved" id="save-status">
+            <span>{{ _("✓ Saved") }}</span>
+        </div>
+
+    </div>
+</div>
+
+<div class="matrix-wrapper mx-density-compact" id="mx-density-wrapper">
+    <table class="matrix-table" id="matrix-table">
+        <thead>
+            {% if dc_hierarchy %}
+            <!-- ═══ L1 Macro-process group headers ═══ -->
+            <tr class="mx-l1-row">
+                <th class="matrix-corner" rowspan="2"></th>
+                {% set ns = namespace(prev_macro='') %}
+                {% for col in cols %}
+                {% if col.macro_id != ns.prev_macro %}
+                {% set macro_count = cols | selectattr('macro_id', 'equalto', col.macro_id) | list | length %}
+                <th class="mx-l1-header mx-l1-{{ col.macro_name | lower }}"
+                    colspan="{{ macro_count }}"
+                    data-macro-id="{{ col.macro_id }}">
+                    <div class="mx-l1-content">
+                        <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["call","openDomInfo",[{{ (((col.macro_id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('View details') }}" aria-label="{{ _('Info') }}">?</button>
+                        <span class="mx-l1-tag">L1</span>
+                        <span class="mx-l1-name">{{ col.macro_name }}</span>
+                        <input type="checkbox" class="mx-hdr-check mx-l1-check"
+                               data-macro-id="{{ col.macro_id }}"
+                               data-on-change='[["call","onL1CheckChange",[{"$":"el"}],0]]'
+                               title="{{ _('Activate/deactivate entire macro-process') }}"
+                               aria-label="Toggle {{ col.macro_name }}">
+                        <button class="mx-hdr-btn mx-hdr-toggle" data-on-click='[["call","toggleMacro",[{{ (((col.macro_id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('Expand/Collapse') }}" aria-label="{{ _('Toggle columns') }}">−</button>
+                    </div>
+                </th>
+                {% set ns.prev_macro = col.macro_id %}
+                {% endif %}
+                {% endfor %}
+            </tr>
+            <!-- ═══ L2/L3 individual column headers ═══ -->
+            <tr>
+            {% for col in cols %}
+                <th class="matrix-col-header"
+                    data-col-id="{{ col.id }}"
+                    data-macro="{{ col.macro_id }}"
+                    data-l2="{{ col.l2_id }}"
+                    data-level="{{ col.level }}"
+                    data-active="{{ 'true' if col.active else 'false' }}">
+                    <!-- Top bar: ? + checkbox + toggle -->
+                    <div class="mx-col-top">
+                        <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["call","openDomInfo",[{{ (((col.id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('View details') }}" aria-label="{{ _('Info') }}">?</button>
+                        <input type="checkbox" class="mx-hdr-check mx-col-check"
+                               data-col-id="{{ col.id }}"
+                               data-level="{{ col.level }}"
+                               data-l2="{{ col.l2_id }}"
+                               data-macro="{{ col.macro_id }}"
+                               {{ 'checked' if col.active else '' }}
+                               data-on-change='[["call","onColCheckChange",[{"$":"el"}],0]]'
+                               title="Activate {{ col.name }}"
+                               aria-label="Toggle {{ col.name }}">
+                        {% if col.level == 'L2' and col.l3_count is defined and col.l3_count > 0 %}
+                        <button class="mx-hdr-btn mx-hdr-toggle" data-on-click='[["call","toggleL2",[{{ (((col.l2_id)|string))|tojson }},{"$":"event"}],0]]' title="{{ _('Show/hide L3 sub-capabilities') }}" aria-label="{{ _('Toggle L3') }}">+</button>
+                        {% endif %}
+                    </div>
+                    <!-- Centered rotated label -->
+                    <div class="mx-col-label-box">
+                        <div class="mx-col-label-text">
+                            <span class="mx-level-tag">{{ col.level }}</span>
+                            <span class="mx-col-anchor-label">{{ col.name }}</span>
+                            {% if col.native_label %}<span class="mx-col-native-label" style="display:none;">{{ col.native_label }}</span>{% endif %}
+                        </div>
+                    </div>
+                </th>
+            {% endfor %}
+            </tr>
+            {% else %}
+            <!-- Standard (non-DOM) headers -->
+            <tr>
+                <th class="matrix-corner"></th>
+                {% for col in cols %}
+                <th class="matrix-col-header" title="{{ col.name }}" data-col-id="{{ col.id }}">
+                    <div class="mx-col-label-box">
+                        <div class="mx-col-label-text"
+                             style="color:{% if col.status == 'validated' %}#22c55e{% elif col.status == 'draft' %}#f97316{% else %}inherit{% endif %};
+                                    font-weight:{% if col.status in ('validated','draft') %}700{% else %}500{% endif %};{% if col.dummy %}font-style:italic;{% endif %}">
+                            {{ col.name }}{% if col.dummy %} ◌{% endif %}</div>
+                    </div>
+                </th>
+                {% endfor %}
+            </tr>
+            {% endif %}
+        </thead>
+        <tbody>
+            {#- Per-column constants of the cell loop, rendered once. -#}
+            {%- set mx_impact_cls = {'critical':'cell-critical','highly_significant':'cell-highly','significant':'cell-significant','some_value':'cell-some','no_value':'cell-none'} -%}
+            {%- set mx_impact_lbl = {'critical':'Critical','highly_significant':'High','significant':'Signif.','some_value':'Some','no_value':'None'} -%}
+            {%- set mx_mat_short = {'leading':'L','on_par':'O','basic':'B','absent':'—','na':'—'} -%}
+            {%- set mx_has_levels = "current_level" in matrix_def.fields -%}
+            {%- set mx_has_fulfillment = "fulfillment" in matrix_def.fields -%}
+            {%- set mx_t_pending = _('AI proposal pending') -%}
+            {%- set mx_t_pending_unscored = _('AI proposal pending — cell unscored') -%}
+            {%- set mx_col_attrs = [] -%}
+            {%- set mx_col_keys = [] -%}
+            {%- for col in cols -%}
+            {%- set _ca %}data-tgt-type="{{ col.type }}" data-tgt-id="{{ col.id }}" data-tgt-name="{{ col.name }}" data-col-id="{{ col.id }}"{% if col.macro_id is defined %} data-macro="{{ col.macro_id }}"{% endif %}{% if col.l2_id is defined %} data-l2="{{ col.l2_id }}"{% endif %} data-level="{{ col.level | default('') }}"{% endset -%}
+            {%- set _ = mx_col_attrs.append(_ca) -%}
+            {%- set _ = mx_col_keys.append(col.type ~ ":" ~ col.id) -%}
+            {%- endfor %}
+            {% set mx_ns = namespace(cur_macro='', cur_l2='') %}
+            {% for row in rows %}
+            {# ── L0 macro group header when macro changes ── #}
+            {% set _row_macro = row.macro | replace('L0.', '') if row.macro is defined else '' %}
+            {% if _row_macro and _row_macro != mx_ns.cur_macro %}
+            {% set mx_ns.cur_macro = _row_macro %}
+            {% set mx_ns.cur_l2 = '' %}
+            <tr class="mx-l0-group-row" style="background:var(--surface-2);">
+                <th colspan="{{ (cols | length) + 1 }}"
+                    style="padding:0.35rem 0.75rem;font-weight:700;font-size:0.75rem;
+                           letter-spacing:0.08em;color:var(--text);border-bottom:2px solid var(--border);
+                           text-align:left;position:sticky;left:0;z-index:2;">
+                    <button data-on-click='[["call","mxToggleMacroRows",[{{ (((_row_macro)|string))|tojson }},{"$":"el"}],0]]'
+                            style="background:none;border:1px solid var(--border);border-radius:3px;
+                                   width:16px;height:16px;cursor:pointer;font-size:0.75rem;
+                                   color:var(--text-muted);display:inline-flex;align-items:center;
+                                   justify-content:center;margin-right:5px;vertical-align:middle;">−</button>
+                    {{ _row_macro }}
+                </th>
+            </tr>
+            {% endif %}
+            {# ── L2 parent sub-header when L3 rows change parent ── #}
+            {% if row.level is defined and row.level == 'L3' and row.parent_id != mx_ns.cur_l2 %}
+            {% set mx_ns.cur_l2 = row.parent_id %}
+            <tr class="mx-l2-parent-row mx-macro-{{ _row_macro }}"
+                style="background:var(--surface);">
+                <th colspan="{{ (cols | length) + 1 }}"
+                    style="padding:0.25rem 0.75rem 0.25rem 1.5rem;font-size:0.75rem;
+                           font-weight:600;color:var(--text);border-bottom:1px solid var(--border);
+                           text-align:left;position:sticky;left:0;z-index:2;">
+                    {% if is_writer %}<button class="mx-hdr-btn mx-hdr-toggle" data-on-click='[["call","setRowDrill",[{{ (((row.parent_id)|string))|tojson }},false,{"$":"event"}],0]]'
+                            title="{{ _('Collapse to the L2 capability') }}" aria-label="{{ _('Collapse L3 rows') }}">−</button>{% endif %}
+                    {{ row.parent }}
+                    <button data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((row.parent_id)|string))|tojson }},{"$":"event"}],0]]]]'
+                            style="background:none;border:1px solid var(--border);border-radius:50%;
+                                   width:15px;height:15px;cursor:pointer;font-size:0.75rem;
+                                   color:var(--text-muted);display:inline-flex;align-items:center;
+                                   justify-content:center;margin-left:3px;vertical-align:middle;"
+                            title="{{ _('DOM details') }}">?</button>
+                </th>
+            </tr>
+            {% endif %}
+            <tr class="mx-macro-{{ _row_macro }}
+                        {% if row.level is defined and row.level == 'L3' %}mx-l3-row{% endif %}">
+                <th class="matrix-row-header" title="{{ row.name }}"
+                    style="color:{% if row.status is defined and row.status == 'validated' %}#22c55e{% elif row.status is defined and row.status == 'draft' %}#f97316{% else %}inherit{% endif %};
+                           font-weight:500;
+                           {% if row.level is defined and row.level == 'L3' %}padding-left:2rem;{% endif %}">
+                    <div style="display:flex;align-items:center;gap:0.3rem;">
+                        {% if is_writer and row.type == 'dom_node' and row.level is defined and row.level == 'L2' and row.has_l3 %}<button class="mx-hdr-btn mx-hdr-toggle" data-on-click='[["call","setRowDrill",[{{ (((row.id)|string))|tojson }},true,{"$":"event"}],0]]'
+                                title="{{ _('Show L3 sub-capabilities as rows') }}" aria-label="{{ _('Expand L3 rows') }}">+</button>{% endif %}
+                        <span{% if row.dummy %} style="font-style:italic;"{% endif %}>{{ row.name }}</span>{% if row.dummy %}<span title="{{ _('Stands for elements not modelled yet') }}" style="font-size:0.75rem;border:1px dashed #b45309;color:#b45309;border-radius:3px;padding:0 .25rem;">{{ _("dummy") }}</span>{% endif %}
+                        <button data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((row.id)|string))|tojson }},{"$":"event"}],0]]]]'
+                                style="background:none;border:1px solid var(--border);border-radius:50%;
+                                       width:15px;height:15px;cursor:pointer;font-size:0.75rem;
+                                       color:var(--text-muted);display:inline-flex;align-items:center;
+                                       justify-content:center;flex-shrink:0;"
+                                title="{{ _('DOM details') }}">?</button>
+                    </div>
+                </th>
+                {#- Cell loop: this is the hot path of the page (rows x columns). The attributes that
+                    only depend on the row or on the column are rendered once (_row_attrs, mx_col_attrs),
+                    and whitespace is trimmed, so a cell costs a few template operations and ~250 bytes
+                    instead of ~40 operations and ~620 bytes. The emitted attributes are unchanged. -#}
+                {%- set _row_attrs %}data-src-type="{{ row.type }}" data-src-id="{{ row.id }}" data-src-name="{{ row.name }}"{% endset -%}
+                {%- set _row_key = row.type ~ ":" ~ row.id ~ "|" -%}
+                {%- for col in cols -%}
+                {%- set edge_key = _row_key ~ mx_col_keys[loop.index0] -%}
+                {%- set edge = edge_map.get(edge_key) -%}
+                {%- set pending = pending_map.get(edge_key) -%}
+                <td class="matrix-cell {{ mx_impact_cls.get(edge.impact, '') if edge and edge.impact else '' }}{% if pending %} cell-pending{% endif %}{% if edge and edge.stale %} cell-stale{% endif %}" {{ _row_attrs }} {{ mx_col_attrs[loop.index0] }}{% if pending %} data-pending="1" data-proposal-id="{{ pending.proposal_id }}"{% endif %}>
+                    {%- if edge and edge.impact -%}
+                    <div class="cell-content"><div class="cell-impact">{{ mx_impact_lbl.get(edge.impact, '') }}</div>
+                        {%- if edge.current_level and edge.target_level -%}
+                        <div class="cell-levels"><span class="cell-mat-label {{ edge.current_level }}">{{ mx_mat_short.get(edge.current_level, '?') }}</span><span style="color:var(--text-faint)">→</span><span class="cell-mat-label {{ edge.target_level }}">{{ mx_mat_short.get(edge.target_level, '?') }}</span></div>
+                        {%- elif mx_has_levels -%}
+                        <div class="cell-missing">?</div>
+                        {%- endif -%}
+                        {%- if edge.fulfillment -%}
+                        <div class="cell-fulfillment">{{ edge.fulfillment }}%</div>
+                        {%- elif mx_has_fulfillment -%}
+                        <div class="cell-missing">?</div>
+                        {%- endif -%}
+                        {%- if pending %}<div class="cell-ai-badge" title="{{ mx_t_pending }}"><svg width="8" height="8" viewBox="0 0 26 26" style="display:block"><circle cx="19.5" cy="7" r="4" fill="#FAC775"/></svg></div>{% endif -%}
+                    </div>
+                    {%- else -%}
+                    <div class="cell-missing">{% if pending %}<span class="cell-ai-badge" title="{{ mx_t_pending_unscored }}"><svg width="8" height="8" viewBox="0 0 26 26" style="display:inline-block;vertical-align:middle"><circle cx="19.5" cy="7" r="4" fill="#FAC775"/></svg></span>{% else %}?{% endif %}</div>
+                    {%- endif -%}
+                </td>
+                {%- endfor %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Scoring dialog -->
+<div id="score-dialog" class="dialog-overlay hidden">
+    <div class="dialog">
+        <div class="dialog-header">
+            <h3>{{ _("Score Relationship") }}</h3>
+            <button data-on-click='[["call","closeScoreDialog",[],0]]' class="dialog-close">{{ _("&times;") }}</button>
+        </div>
+        <div class="dialog-subheader">
+            <span id="dlg-source"></span> → <span id="dlg-target"></span>
+        </div>
+        <div id="score-form-content">
+            <input type="hidden" id="f-source-type">
+            <input type="hidden" id="f-source-id">
+            <input type="hidden" id="f-target-type">
+            <input type="hidden" id="f-target-id">
+            <div class="form-group">
+                <label>{{ _("Impact") }}</label>
+                <select id="f-impact">
+                    <option value="">{{ _("— Select —") }}</option>
+                    {% for val, label, score in impact_options %}
+                    <option value="{{ val }}">{{ score }} — {{ label }}</option>
+                    {% endfor %}
+                </select>
+                <div class="ann-rtf-wrap" style="flex:1; margin-top:6px;">
+                    <div class="ann-rtf-toolbar">
+                        <button class="ann-rtf-btn" title="{{ _('Bold') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["bold"],0]]'><b>B</b></button>
+                        <button class="ann-rtf-btn" title="{{ _('Italic') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["italic"],0]]'><i>I</i></button>
+                        <button class="ann-rtf-btn" title="{{ _('Underline') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["underline"],0]]'><u>U</u></button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Bullet list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertUnorderedList"],0]]'>≡</button>
+                        <button class="ann-rtf-btn" title="{{ _('Numbered list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertOrderedList"],0]]'>№</button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Clear formatting') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["removeFormat"],0]]' style="font-size:0.75rem;">{{ _("Tx") }}</button>
+                    </div>
+                    <div class="ann-rtf-body" id="f-impact-note"
+                         contenteditable="true"
+                         data-placeholder="{{ _('Impact note — rationale for this score…') }}"
+                         data-on-mouseup='[["call","_dlgRtfSync",[{"$":"el"}],0]]' data-on-keyup='[["call","_dlgRtfSync",[{"$":"el"}],0]]'></div>
+                </div>
+            </div>
+            {% if "current_level" in matrix_def.fields %}
+            <div class="form-group">
+                <label title="{{ _('Where the organisation stands today on this link, as assessed by the analyst') }}">{{ _("Current level") }}</label>
+                <select id="f-current">
+                    <option value="">{{ _("— Select —") }}</option>
+                    {% for val, label, short in commitment_options %}
+                    <option value="{{ val }}">{% if val == 'leading' %}▲{% elif val == 'on_par' %}■{% else %}●{% endif %} {{ label }}</option>
+                    {% endfor %}
+                </select>
+                <div class="ann-rtf-wrap" style="flex:1; margin-top:6px;">
+                    <div class="ann-rtf-toolbar">
+                        <button class="ann-rtf-btn" title="{{ _('Bold') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["bold"],0]]'><b>B</b></button>
+                        <button class="ann-rtf-btn" title="{{ _('Italic') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["italic"],0]]'><i>I</i></button>
+                        <button class="ann-rtf-btn" title="{{ _('Underline') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["underline"],0]]'><u>U</u></button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Bullet list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertUnorderedList"],0]]'>≡</button>
+                        <button class="ann-rtf-btn" title="{{ _('Numbered list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertOrderedList"],0]]'>№</button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Clear formatting') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["removeFormat"],0]]' style="font-size:0.75rem;">{{ _("Tx") }}</button>
+                    </div>
+                    <div class="ann-rtf-body" id="f-current-note"
+                         contenteditable="true"
+                         data-placeholder="{{ _('Current level note…') }}"
+                         data-on-mouseup='[["call","_dlgRtfSync",[{"$":"el"}],0]]' data-on-keyup='[["call","_dlgRtfSync",[{"$":"el"}],0]]'></div>
+                </div>
+            </div>
+            <div class="form-group">
+                <label title="{{ _('The level wanted by management for the future') }}">{{ _("Target level") }}</label>
+                <select id="f-target-lvl">
+                    <option value="">{{ _("— Select —") }}</option>
+                    {% for val, label, short in commitment_options %}
+                    <option value="{{ val }}">{% if val == 'leading' %}▲{% elif val == 'on_par' %}■{% else %}●{% endif %} {{ label }}</option>
+                    {% endfor %}
+                </select>
+                <div class="ann-rtf-wrap" style="flex:1; margin-top:6px;">
+                    <div class="ann-rtf-toolbar">
+                        <button class="ann-rtf-btn" title="{{ _('Bold') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["bold"],0]]'><b>B</b></button>
+                        <button class="ann-rtf-btn" title="{{ _('Italic') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["italic"],0]]'><i>I</i></button>
+                        <button class="ann-rtf-btn" title="{{ _('Underline') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["underline"],0]]'><u>U</u></button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Bullet list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertUnorderedList"],0]]'>≡</button>
+                        <button class="ann-rtf-btn" title="{{ _('Numbered list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertOrderedList"],0]]'>№</button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Clear formatting') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["removeFormat"],0]]' style="font-size:0.75rem;">{{ _("Tx") }}</button>
+                    </div>
+                    <div class="ann-rtf-body" id="f-target-note"
+                         contenteditable="true"
+                         data-placeholder="{{ _('Target level note…') }}"
+                         data-on-mouseup='[["call","_dlgRtfSync",[{"$":"el"}],0]]' data-on-keyup='[["call","_dlgRtfSync",[{"$":"el"}],0]]'></div>
+                </div>
+            </div>
+            {% endif %}
+            {% if "fulfillment" in matrix_def.fields %}
+            <div class="form-group">
+                <label>{{ _("Degree of Fulfillment") }}</label>
+                <select id="f-fulfillment">
+                    <option value="">{{ _("— Select —") }}</option>
+                    {% for val, label, score in fulfillment_options %}
+                    <option value="{{ val }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <div class="ann-rtf-wrap" style="flex:1; margin-top:6px;">
+                    <div class="ann-rtf-toolbar">
+                        <button class="ann-rtf-btn" title="{{ _('Bold') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["bold"],0]]'><b>B</b></button>
+                        <button class="ann-rtf-btn" title="{{ _('Italic') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["italic"],0]]'><i>I</i></button>
+                        <button class="ann-rtf-btn" title="{{ _('Underline') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["underline"],0]]'><u>U</u></button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Bullet list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertUnorderedList"],0]]'>≡</button>
+                        <button class="ann-rtf-btn" title="{{ _('Numbered list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertOrderedList"],0]]'>№</button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Clear formatting') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["removeFormat"],0]]' style="font-size:0.75rem;">{{ _("Tx") }}</button>
+                    </div>
+                    <div class="ann-rtf-body" id="f-fulfillment-note"
+                         contenteditable="true"
+                         data-placeholder="{{ _('Fulfillment note…') }}"
+                         data-on-mouseup='[["call","_dlgRtfSync",[{"$":"el"}],0]]' data-on-keyup='[["call","_dlgRtfSync",[{"$":"el"}],0]]'></div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if matrix_key == 'dc_re' %}
+            <!-- DC↔RE link (m085): what the RE needs from the DC, what it does to it, who carries it -->
+            <div id="dcre-qualify-section" style="border-top:1px solid var(--border,#2a3250); margin-top:1rem; padding-top:1rem;">
+                <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--text-muted); margin-bottom:.75rem;">
+                    {{ _("DC ↔ Realization link") }}
+                    <span id="dcre-link-status" style="margin-left:.5rem; font-size:0.75rem; color:var(--text-faint); font-style:italic;"></span>
+                </div>
+                <div class="form-group">
+                    <label>{{ _("What the RE needs from this DC") }} <span style="color:var(--text-faint);font-weight:normal;">(DC → RE)</span></label>
+                    <select id="f-dcre-reliance" data-on-change='[["call","dcreSyncCriticality",[],0]]'>
+                        <option value="">— {{ _("None — the RE does not rely on this DC") }} —</option>
+                        <option value="required">{{ _("Required — the RE cannot deliver without this DC as it is") }}</option>
+                        <option value="helpful">{{ _("Helpful — improves the outcome, not blocking") }}</option>
+                    </select>
+                </div>
+                <div class="form-group" id="dcre-crit-row" style="display:none;">
+                    <label>{{ _("Criticality of the dependency") }}</label>
+                    <select id="f-dcre-criticality">
+                        <option value="standard">{{ _("Standard — managed in programme governance") }}</option>
+                        <option value="critical_path">{{ _("Critical path — DC delay = RE delay") }}</option>
+                    </select>
+                </div>
+                <div class="form-group" id="dcre-need-row" style="display:none;">
+                    <label for="f-dcre-need">{{ _("Level the RE needs from this DC") }}</label>
+                    <select id="f-dcre-need">
+                        <option value="">{{ _("Basic (default)") }}</option>
+                        <option value="basic">{{ _("Basic") }}</option>
+                        <option value="on_par">{{ _("On Par") }}</option>
+                        <option value="leading">{{ _("Leading") }}</option>
+                    </select>
+                    <div style="font-size:0.75rem;color:var(--text-faint);margin-top:0.2rem;">{{ _("Used by the critical path: the RE can start once the DC holds this level.") }}</div>
+                </div>
+                <div class="form-group">
+                    <label>{{ _("What the RE does to this DC") }} <span style="color:var(--text-faint);font-weight:normal;">(RE → DC)</span></label>
+                    <select id="f-dcre-action" data-on-change='[["call","dcreSyncShare",[],0]]'>
+                        <option value="">— {{ _("None — the DC is used as it is") }} —</option>
+                        <option value="creation">{{ _("Creation — this RE instantiates a new DC") }}</option>
+                        <option value="rescoping">{{ _("Rescoping — this RE changes the DC perimeter") }}</option>
+                        <option value="evolution">{{ _("Evolution — this RE raises the commitment level delivered on the DC, within its perimeter") }}</option>
+                        <option value="decommission">{{ _("Decommission — this RE retires the DC") }}</option>
+                    </select>
+                </div>
+                <div class="form-group" id="dcre-share-row" style="display:none;">
+                    <label for="f-dcre-share">{{ _("Share of the RE's budget for this DC, in percent") }}</label>
+                    <input type="number" id="f-dcre-share" min="0" max="100" step="0.01" placeholder="{{ _('empty = equal split') }}">
+                    <div style="font-size:0.75rem;color:var(--text-faint);margin-top:0.2rem;">
+                        {{ _("Applies to its build budget and running cost. The DCs the RE changes without a share split equally what the others leave.") }}
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>{{ _("Who carries this DC for the RE") }}</label>
+                    <select id="f-dcre-ownership">
+                        <option value="">— {{ _("Not specified") }} —</option>
+                        <option value="data_office">{{ _("Data Office alone") }}</option>
+                        <option value="shared">{{ _("Shared with another entity") }}</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>{{ _("Notes") }}</label>
+                    <div class="ann-rtf-wrap" style="flex:1; margin-top:6px;">
+                    <div class="ann-rtf-toolbar">
+                        <button class="ann-rtf-btn" title="{{ _('Bold') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["bold"],0]]'><b>B</b></button>
+                        <button class="ann-rtf-btn" title="{{ _('Italic') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["italic"],0]]'><i>I</i></button>
+                        <button class="ann-rtf-btn" title="{{ _('Underline') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["underline"],0]]'><u>U</u></button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Bullet list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertUnorderedList"],0]]'>≡</button>
+                        <button class="ann-rtf-btn" title="{{ _('Numbered list') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["insertOrderedList"],0]]'>№</button>
+                        <div class="ann-rtf-sep"></div>
+                        <button class="ann-rtf-btn" title="{{ _('Clear formatting') }}" data-on-mousedown='[["prevent"],["call","document.execCommand",["removeFormat"],0]]' style="font-size:0.75rem;">{{ _("Tx") }}</button>
+                    </div>
+                    <div class="ann-rtf-body" id="f-dcre-notes"
+                         contenteditable="true"
+                         data-placeholder="{{ _('Analyst note on this DC→RE relationship…') }}"
+                         data-on-mouseup='[["call","_dlgRtfSync",[{"$":"el"}],0]]' data-on-keyup='[["call","_dlgRtfSync",[{"$":"el"}],0]]'></div>
+                </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="form-actions">
+                <button type="button" class="btn btn-primary" data-on-click='[["call","applyScore",[],0]]'>{{ _("Apply") }}</button>
+                <button type="button" data-on-click='[["call","closeScoreDialog",[],0]]' class="btn btn-secondary">{{ _("Cancel") }}</button>
+                <button type="button" class="ann-trigger-btn" id="dlg-ann-btn"
+                        style="margin-left:auto;font-size:0.75rem;"
+                        data-on-click='[["call","openAnnotationFromDialog",[],0]]'
+                        title="{{ _('Annotate this relationship') }}">
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+                    {{ _("Annotate") }}
+                    <span class="ann-trigger-count" data-count="0"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════════
+     AI SUGGEST — Modal (config + progress) + Sidecar (proposals)
+     Modal: centred, launcher + progress bar
+     Sidecar: right-hand panel, proposals as they arrive
+════════════════════════════════════════════════════════════════ -->
+{% if matrix_key in ('bt_cc', 'cc_bp', 'bp_dc') %}
+
+<!-- ── Overlay shared ─────────────────────────────────────────────── -->
+<div id="ai-suggest-overlay"
+     style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:900;"
+     data-on-click='[["call","_onOverlayClick",[],0]]'></div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     MODAL — Configuration + Progression
+     Centred, compact, disappears as soon as proposals arrive
+══════════════════════════════════════════════════════════════════ -->
+<div id="ai-modal"
+     style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-56%);
+            width:520px; max-width:calc(100vw - 2rem);
+            background:var(--surface,#151b2c); border:1px solid var(--border,#2a3250);
+            border-radius:14px; z-index:1000; box-shadow:0 20px 60px rgba(0,0,0,.55);
+            flex-direction:column; overflow:hidden;">
+
+    <!-- Header modal -->
+    <div style="padding:.9rem 1.1rem; border-bottom:1px solid var(--border,#2a3250);
+                display:flex; align-items:center; gap:.65rem;">
+        <span style="font-size:1.15rem; line-height:1;">🤖</span>
+        <div style="flex:1;">
+            <div style="font-weight:700; font-size:.92rem; color:var(--text);
+                        display:flex; align-items:center; gap:.45rem;">
+                {{ _("AI Mapping Suggestions") }}
+                <span id="ai-modal-live-badge"
+                      style="display:none; font-size:0.75rem; font-weight:700;
+                             background:var(--strada-accent,#5B4FD3); color:#fff;
+                             padding:.08rem .4rem; border-radius:3px; letter-spacing:.04em;
+                             animation:blink-badge 1.5s ease-in-out infinite;">{{ _("LIVE") }}</span>
+            </div>
+            <div style="font-size:0.75rem; color:var(--text-muted);">{{ matrix_def.label }}</div>
+        </div>
+        <button data-on-click='[["call","closeAiModal",[],0]]'
+                style="background:none; border:none; color:var(--text-muted); font-size:1.25rem;
+                       cursor:pointer; padding:.15rem .4rem; line-height:1;"
+                title="{{ _('Close') }}">{{ _("&times;") }}</button>
+    </div>
+
+    <!-- Config section (direction + selector) -->
+    <div id="ai-modal-config" style="padding:.85rem 1.1rem; border-bottom:1px solid var(--border,#2a3250);">
+
+        <!-- Direction toggle -->
+        <div style="display:flex; gap:0; margin-bottom:.6rem; border:1px solid var(--border,#2a3250);
+                    border-radius:5px; overflow:hidden; width:fit-content;">
+            <button id="ai-dir-row" data-on-click='[["call","setAiDirection",["row"],0]]'
+                style="padding:.28rem .8rem; font-size:.76rem; font-weight:600; border:none; cursor:pointer;
+                       background:var(--strada-accent,#5B4FD3); color:#fff; transition:background .15s;">{{ _("↔ Row") }}</button>
+            <button id="ai-dir-col" data-on-click='[["call","setAiDirection",["column"],0]]'
+                style="padding:.28rem .8rem; font-size:.76rem; font-weight:600; border:none; cursor:pointer;
+                       background:var(--surface-2,#1e2433); color:var(--text-muted); transition:background .15s;">{{ _("↕ Column") }}</button>
+        </div>
+
+        <!-- Row selector -->
+        <div id="ai-row-selector-wrap">
+            <label style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase;
+                          letter-spacing:.05em; display:block; margin-bottom:.35rem;">
+                {% if matrix_key == "bt_cc" %}Select a Business Target to analyse
+                {% else %}Select a validated BP / CC to analyse{% endif %}
+            </label>
+            <div style="display:flex; gap:.45rem; align-items:center;">
+                <select id="ai-suggest-row-select"
+                        style="flex:1; padding:.38rem .55rem; background:var(--surface-2,#1e2433);
+                               border:1px solid var(--border,#2a3250); border-radius:4px;
+                               color:var(--text); font-size:.83rem;">
+                    <option value="">{{ _("— choose a row —") }}</option>
+                    {% for row in rows %}{% if row.status == "validated" or row.type == "dom_node" %}
+                    <option value="{{ row.id }}" data-type="{{ row.type }}">{{ row.name }}</option>
+                    {% endif %}{% endfor %}
+                </select>
+                <button data-on-click='[["call","runAiSuggest",[],0]]' class="btn btn-primary btn-small"
+                        id="ai-suggest-run-btn">{{ _("Analyse") }}</button>
+            </div>
+        </div>
+
+        <!-- Column selector -->
+        <div id="ai-col-selector-wrap" style="display:none;">
+            <label style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase;
+                          letter-spacing:.05em; display:block; margin-bottom:.35rem;">
+                {% if matrix_key == "bt_cc" %}Select a Critical Capability to analyse
+                {% elif matrix_key == "cc_bp" %}Select a validated BP to analyse
+                {% else %}Select an active DC to analyse{% endif %}
+            </label>
+            <div style="display:flex; gap:.45rem; align-items:center;">
+                <select id="ai-suggest-col-select"
+                        style="flex:1; padding:.38rem .55rem; background:var(--surface-2,#1e2433);
+                               border:1px solid var(--border,#2a3250); border-radius:4px;
+                               color:var(--text); font-size:.83rem;">
+                    <option value="">{{ _("— choose a column —") }}</option>
+                    {% if matrix_key == "bt_cc" or matrix_key == "cc_bp" %}
+                        {% for col in cols %}{% if col.status == "validated" or col.get("status") == "validated" %}
+                        <option value="{{ col.id }}" data-type="project_node"
+                                data-label="{{ col.name }}">{{ col.name }}</option>
+                        {% endif %}{% endfor %}
+                    {% endif %}
+                </select>
+                <button data-on-click='[["call","runAiSuggest",[],0]]' class="btn btn-primary btn-small"
+                        id="ai-suggest-run-btn-col">{{ _("Analyse") }}</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Progress section (hidden until job starts) -->
+    <div id="ai-progress-block"
+         style="display:none; padding:.85rem 1.1rem; background:rgba(91,79,211,.04);">
+
+        <!-- Current item -->
+        <div style="display:flex; align-items:center; gap:.55rem; margin-bottom:.7rem;">
+            <span style="font-size:.95rem; animation:spin 1.2s linear infinite;
+                         display:inline-block; flex-shrink:0; line-height:1;">⚙</span>
+            <div style="min-width:0; flex:1;">
+                <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase;
+                             letter-spacing:.05em; margin-bottom:.12rem;">{{ _("Analysing now") }}</div>
+                <div id="ai-current-item"
+                     style="font-size:.8rem; font-weight:600; color:var(--text);
+                            white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ _("Starting…") }}</div>
+            </div>
+            <button data-on-click='[["call","cancelBatchJob",[],0]]' id="ai-stop-btn"
+                    style="flex-shrink:0; padding:.22rem .6rem; border-radius:5px;
+                           border:1px solid rgba(239,68,68,.4); background:rgba(239,68,68,.08);
+                           color:#ef4444; font-size:0.75rem; font-weight:600; cursor:pointer;">{{ _("■ Stop") }}</button>
+        </div>
+
+        <!-- Main bar: rows -->
+        <div style="margin-bottom:.4rem;">
+            <div style="display:flex; justify-content:space-between; margin-bottom:.25rem;">
+                <span style="font-size:0.75rem; color:var(--text-muted);" id="ai-prog-label-rows">{{ _("0 / 0 rows") }}</span>
+                <span style="font-size:0.75rem; font-weight:700; color:var(--strada-accent,#5B4FD3);"
+                      id="ai-prog-pct-rows">0%</span>
+            </div>
+            <div style="height:10px; border-radius:5px; background:var(--surface-3,#1e2433);
+                        overflow:hidden; border:1px solid var(--border,#2a3250);">
+                <div id="ai-prog-bar-rows"
+                     style="height:100%; width:0%; border-radius:5px;
+                            background:linear-gradient(90deg,var(--strada-accent,#5B4FD3),#8b7ef8);
+                            transition:width .5s ease; position:relative; overflow:hidden;">
+                    <div style="position:absolute;inset:0;
+                                background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);
+                                animation:shimmer 1.8s infinite;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Secondary bar: cells -->
+        <div id="ai-prog-cells-wrap" style="margin-bottom:.55rem; display:none;">
+            <div style="display:flex; justify-content:space-between; margin-bottom:.2rem;">
+                <span style="font-size:0.75rem; color:var(--text-muted);" id="ai-prog-label-cells">{{ _("0 / 0 cells") }}</span>
+                <span style="font-size:0.75rem; color:var(--text-muted);" id="ai-prog-pct-cells">0%</span>
+            </div>
+            <div style="height:5px; border-radius:3px; background:var(--surface-3,#1e2433); overflow:hidden;">
+                <div id="ai-prog-bar-cells"
+                     style="height:100%; width:0%; border-radius:3px;
+                            background:rgba(91,79,211,.45); transition:width .3s ease;"></div>
+            </div>
+        </div>
+
+        <!-- Stats row -->
+        <div style="display:flex; gap:1rem; align-items:center; font-size:0.75rem; flex-wrap:wrap;">
+            <span style="color:var(--success,#22c55e);">
+                <span id="ai-stat-proposals" style="font-weight:700;">0</span> {{ _("proposals") }}
+                <span style="color:var(--text-muted); font-weight:400;"
+                      id="ai-sidecar-hint" style="display:none;"> {{ _("— see sidecar →") }}</span>
+            </span>
+            <span id="ai-stat-errors-wrap" style="color:var(--danger,#ef4444); display:none;">
+                ⚠ <span id="ai-stat-errors">0</span> {{ _("errors") }}
+            </span>
+            <span style="color:var(--text-muted); margin-left:auto;">
+                {{ _("⏱ ETA&nbsp;") }}<span id="ai-stat-eta" style="font-weight:600; color:var(--text);">—</span>
+            </span>
+        </div>
+    </div>
+
+    <!-- Modal footer -->
+    <div style="padding:.65rem 1.1rem; border-top:1px solid var(--border,#2a3250);
+                display:flex; align-items:center; justify-content:flex-end; gap:.5rem;">
+        <span id="ai-modal-status" style="font-size:0.75rem; color:var(--text-muted); flex:1;"></span>
+        <button data-on-click='[["call","closeAiModal",[],0]]' class="btn btn-small btn-ghost">{{ _("Close") }}</button>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     SIDECAR — Proposals as they arrive
+     Slides in from the right, stays open during the analysis
+══════════════════════════════════════════════════════════════════ -->
+<div id="ai-suggest-panel"
+     style="position:fixed; top:var(--topbar-h,44px); right:-540px; width:520px;
+            height:calc(100vh - var(--topbar-h,44px));
+            background:var(--surface,#151b2c); border-left:1px solid var(--border,#2a3250);
+            z-index:950; display:flex; flex-direction:column;
+            transition:right .28s cubic-bezier(.4,0,.2,1); box-shadow:-4px 0 24px rgba(0,0,0,.35);">
+
+    <!-- Sidecar header -->
+    <div style="padding:.85rem 1rem; border-bottom:1px solid var(--border,#2a3250);
+                display:flex; align-items:center; gap:.6rem; flex-shrink:0;">
+        <span style="font-size:1rem; line-height:1;">📋</span>
+        <div style="flex:1; min-width:0;">
+            <div style="font-weight:600; font-size:.88rem; color:var(--text);
+                        display:flex; align-items:center; gap:.4rem;">
+                {{ _("Proposals") }}
+                <span id="ai-panel-live-badge"
+                      style="display:none; font-size:0.75rem; font-weight:700;
+                             background:var(--strada-accent,#5B4FD3); color:#fff;
+                             padding:.08rem .38rem; border-radius:3px; letter-spacing:.04em;
+                             animation:blink-badge 1.5s ease-in-out infinite;">{{ _("LIVE") }}</span>
+            </div>
+            <div style="font-size:0.75rem; color:var(--text-muted); white-space:nowrap;
+                        overflow:hidden; text-overflow:ellipsis;" id="ai-sidecar-subtitle">
+                {{ _("Waiting for analysis…") }}
+            </div>
+        </div>
+        <!-- Re-open modal button -->
+        <button data-on-click='[["call","openAiModal",[],0]]'
+                style="font-size:0.75rem; padding:.2rem .55rem; border-radius:5px;
+                       border:1px solid var(--border,#2a3250); background:var(--surface-2,#1e2433);
+                       color:var(--text-muted); cursor:pointer; white-space:nowrap;"
+                id="ai-sidecar-open-modal" title="{{ _('Open config / progress') }}">{{ _("⚙ Config") }}</button>
+        <button data-on-click='[["call","closeAiSuggestPanel",[],0]]'
+                style="background:none; border:none; color:var(--text-muted);
+                       font-size:1.2rem; cursor:pointer; padding:.15rem .35rem; line-height:1;"
+                title="{{ _('Close') }}">{{ _("&times;") }}</button>
+    </div>
+
+    <!-- Filter bar -->
+    <div id="ai-suggest-filter-bar"
+         style="display:none; padding:.5rem 1rem; border-bottom:1px solid var(--border,#2a3250);
+                gap:.5rem; align-items:center; flex-wrap:wrap; flex-shrink:0;">
+        <label style="font-size:.75rem; color:var(--text); display:flex; align-items:center;
+                      gap:.25rem; cursor:pointer;">
+            <input type="checkbox" id="filter-changes-only" data-on-change='[["call","applyAiFilter",[],0]]' checked>
+            {{ _("Changes only") }}
+        </label>
+        <label style="font-size:.75rem; color:var(--text); display:flex; align-items:center;
+                      gap:.25rem; cursor:pointer;">
+            <input type="checkbox" id="filter-high-conf" data-on-change='[["call","applyAiFilter",[],0]]'>
+            {{ _("High confidence") }}
+        </label>
+        <span id="ai-suggest-count"
+              style="margin-left:auto; font-size:0.75rem; color:var(--text-muted);"></span>
+    </div>
+
+    <!-- Proposal list -->
+    <div id="ai-suggest-results" style="flex:1; overflow-y:auto; padding:.4rem 0;">
+        <div id="ai-suggest-empty"
+             style="padding:3rem 1.25rem; text-align:center; color:var(--text-muted);
+                    font-size:.85rem; line-height:1.7;">
+            <div style="font-size:2rem; margin-bottom:.6rem; opacity:.4;">📋</div>
+            {{ _("Proposals will appear here") }}<br>{{ _("as the analysis progresses.") }}
+        </div>
+        <div id="ai-suggest-loading"
+             style="display:none; padding:.75rem 1rem; text-align:center;
+                    color:var(--text-muted); font-size:.8rem;">
+            {{ _("Preparing analysis…") }}
+        </div>
+        <div id="ai-suggest-list"></div>
+    </div>
+
+    <!-- Sidecar footer -->
+    <div style="padding:.65rem 1rem; border-top:1px solid var(--border,#2a3250);
+                flex-shrink:0; display:flex; align-items:center; gap:.5rem;">
+        <button data-on-click='[["call","acceptAllVisible",[],0]]' class="btn btn-small btn-primary"
+                id="ai-suggest-accept-all" style="display:none;">{{ _("✓ Accept all visible") }}</button>
+        <span id="ai-suggest-footer-status"
+              style="font-size:0.75rem; color:var(--text-muted); flex:1;"></span>
+        <button data-on-click='[["call","closeAiSuggestPanel",[],0]]' class="btn btn-small btn-ghost">{{ _("Close") }}</button>
+    </div>
+</div>
+
+<!-- Floating toast (when both modal and sidecar are closed) -->
+<div id="ai-float-toast"
+     style="display:none; position:fixed; bottom:1.25rem; right:1.25rem; z-index:1100;
+            background:var(--surface,#151b2c); border:1px solid var(--strada-accent,#5B4FD3);
+            border-radius:10px; padding:.6rem .9rem; box-shadow:0 4px 20px rgba(0,0,0,.45);
+            align-items:center; gap:.7rem; min-width:240px; max-width:320px; cursor:pointer;"
+     data-on-click='[["call","_onToastClick",[],0]]'>
+    <span style="font-size:.95rem; animation:spin 1.2s linear infinite;
+                 display:inline-block; flex-shrink:0; line-height:1;">⚙</span>
+    <div style="flex:1; min-width:0;">
+        <div style="font-size:0.75rem; font-weight:700; color:var(--strada-accent,#5B4FD3);
+                    margin-bottom:.18rem;">{{ _("AI Analysis running…") }}</div>
+        <div id="ai-float-label" style="font-size:0.75rem; color:var(--text-muted);">{{ _("0 / 0 · ETA —") }}</div>
+        <div style="height:3px; border-radius:2px; background:var(--surface-3,#1e2433);
+                    margin-top:.3rem; overflow:hidden;">
+            <div id="ai-float-bar"
+                 style="height:100%; width:0%; background:var(--strada-accent,#5B4FD3);
+                        transition:width .5s; border-radius:2px;"></div>
+        </div>
+    </div>
+    <span style="font-size:0.75rem; color:var(--text-muted); flex-shrink:0;">{{ _("↗ open") }}</span>
+</div>
+
+
+<!-- Suggestion card template -->
+<template id="ai-card-tpl">
+    <div class="ai-card" style="margin:0.35rem 0.75rem; border-radius:8px; border:1px solid var(--border,#2a3250); background:var(--surface-2,#1a2035); transition:opacity 0.25s, transform 0.25s;">
+        <div style="padding:0.7rem 0.9rem;">
+            <div style="font-weight:600; font-size:0.88rem; color:var(--text); margin-bottom:0.45rem;" data-f="name"></div>
+            <!-- Before → After -->
+            <div style="display:flex; align-items:center; gap:0.45rem; margin-bottom:0.5rem;">
+                <span data-f="before" style="font-size:0.75rem; padding:0.15rem 0.5rem; border-radius:10px; background:var(--surface,#151b2c); border:1px solid var(--border,#2a3250); color:var(--text-muted);"></span>
+                <span style="color:var(--text-muted); font-size:0.85rem;">→</span>
+                <span data-f="after" style="font-size:0.75rem; padding:0.15rem 0.5rem; border-radius:10px; font-weight:600;"></span>
+                <span data-f="conf-dot" style="width:7px;height:7px;border-radius:50%;margin-left:0.15rem;flex-shrink:0;"></span>
+                <span data-f="conf-label" style="font-size:0.75rem; color:var(--text-muted);"></span>
+                <span data-f="no-change" style="font-size:0.75rem; color:var(--text-muted); font-style:italic; margin-left:0.5rem; display:none;">{{ _("no change") }}</span>
+                <div style="flex:1;"></div>
+            </div>
+            <!-- Reasoning -->
+            <div data-f="reasoning" style="font-size:0.78rem; color:var(--text-muted); line-height:1.5; padding:0.4rem 0.6rem; background:var(--surface,#151b2c); border-radius:4px; border-left:2px solid var(--primary-light,#6ea8fe); margin-bottom:0.6rem;"></div>
+            <!-- Actions -->
+            <div style="display:flex; gap:0.35rem; justify-content:flex-end;">
+                <button class="btn btn-small btn-ghost" data-action="skip" style="font-size:0.75rem;">{{ _("Skip") }}</button>
+                <button class="btn btn-small btn-primary" data-action="accept" style="font-size:0.75rem;">{{ _("✓ Accept") }}</button>
+            </div>
+        </div>
+        <div data-f="accepted" style="display:none; padding:0.45rem 0.9rem; background:rgba(34,197,94,0.08); border-top:1px solid rgba(34,197,94,0.2); font-size:0.78rem; color:var(--success,#22c55e); text-align:center;">{{ _("✓ Applied to matrix") }}</div>
+    </div>
+</template>
+{% endif %}
+
+<!-- ═══════════════════════════════════════════════════════════════
+     Score Bridge — Arbitration Panel  (Design Doc v1.1 §11)
+     Opens when analyst clicks a cell with a 🔍 pending proposal
+════════════════════════════════════════════════════════════════ -->
+<div id="arbitration-dialog" class="dialog-overlay hidden">
+    <div class="dialog" style="max-width:600px">
+        <div class="dialog-header">
+            <h3><svg width="14" height="14" viewBox="0 0 26 26" style="display:inline-block;vertical-align:middle;margin-right:4px"><text x="12" y="20" text-anchor="middle" font-family="'Inter',sans-serif" font-size="18" font-weight="900" fill="var(--strada-accent)">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg> {{ _("AI Score Proposal") }}</h3>
+            <button data-on-click='[["call","closeArbitrationDialog",[],0]]' class="dialog-close">{{ _("&times;") }}</button>
+        </div>
+        <div class="dialog-subheader">
+            <span id="arb-source"></span> → <span id="arb-target"></span>
+        </div>
+
+        <!-- Current vs Proposed -->
+        <div class="arb-comparison" style="display:flex;gap:1rem;padding:1rem;background:var(--surface-raised,#1e2433);border-radius:6px;margin:1rem 0;">
+            <div style="flex:1;text-align:center;">
+                <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.4rem;">{{ _("Current Score") }}</div>
+                <div id="arb-current-score" style="font-size:1.4rem;font-weight:700;color:var(--text);">—</div>
+                <div id="arb-current-source" style="font-size:0.75rem;color:var(--text-muted);margin-top:0.2rem;"></div>
+            </div>
+            <div style="display:flex;align-items:center;color:var(--text-muted);font-size:1.2rem;">→</div>
+            <div style="flex:1;text-align:center;">
+                <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.4rem;">{{ _("AI Proposal") }}</div>
+                <div id="arb-proposed-score" style="font-size:1.4rem;font-weight:700;color:var(--primary-light,#6ea8fe);"></div>
+                <div id="arb-confidence" style="font-size:0.75rem;color:var(--text-muted);margin-top:0.2rem;"></div>
+            </div>
+        </div>
+
+        <!-- AI Reasoning -->
+        <div style="margin-bottom:1rem;">
+            <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.4rem;">{{ _("AI Reasoning") }}</div>
+            <div id="arb-reasoning" style="font-size:0.85rem;color:var(--text);background:var(--surface-raised,#1e2433);padding:0.75rem;border-radius:4px;border-left:3px solid var(--primary-light,#6ea8fe);max-height:120px;overflow-y:auto;"></div>
+        </div>
+
+        <!-- Run info -->
+        <div id="arb-run-info" style="font-size:0.75rem;color:var(--text-muted);margin-bottom:1rem;"></div>
+
+        <!-- Merge score input (shown only when merge selected) -->
+        <div id="arb-merge-section" class="hidden" style="margin-bottom:1rem;">
+            <label style="font-size:0.8rem;color:var(--text-muted);">{{ _("Merged Score (0–4)") }}</label>
+            <div style="display:flex;gap:0.5rem;align-items:center;margin-top:0.4rem;">
+                <select id="arb-merge-score" style="width:auto;">
+                    <option value="">{{ _("— Select —") }}</option>
+                    <option value="4">{{ _("4 — Critical") }}</option>
+                    <option value="3">{{ _("3 — Highly Significant") }}</option>
+                    <option value="2">{{ _("2 — Significant") }}</option>
+                    <option value="1">{{ _("1 — Some Value") }}</option>
+                    <option value="0">{{ _("0 — No Value") }}</option>
+                </select>
+            </div>
+            <textarea id="arb-merge-comment" rows="2" placeholder="{{ _('Comment (required for merge)...') }}"
+                style="width:100%;margin-top:0.5rem;padding:0.5rem;background:var(--surface-raised,#1e2433);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:0.85rem;resize:vertical;"></textarea>
+        </div>
+
+        <!-- Actions -->
+        <div class="form-actions" style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <button class="ai-btn" data-on-click='[["call","arbAction",["apply"],0]]' title="{{ _('Apply AI score proposal') }}" aria-label="{{ _('Apply AI Score') }}">
+                <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+                {{ _("Apply AI Score") }}
+            </button>
+            <button class="btn btn-secondary" data-on-click='[["call","arbAction",["keep"],0]]'><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;margin-right:4px"><path d="M9 3H5a3 3 0 0 0 0 6h1"/><path d="M3 5L1 3l2-2"/></svg> {{ _("Keep Current") }}</button>
+            <button class="btn" style="background:var(--surface-raised);border:1px solid var(--border);" data-on-click='[["call","toggleMerge",[],0]]'>{{ _("✏ Merge…") }}</button>
+            <button id="arb-merge-confirm" class="btn btn-primary hidden" data-on-click='[["call","arbAction",["merge"],0]]'>{{ _("✓ Confirm Merge") }}</button>
+            <div style="flex:1"></div>
+            <button id="arb-rollback-btn" class="btn hidden" style="background:transparent;border:1px solid var(--warning,#f0a500);color:var(--warning,#f0a500);font-size:0.8rem;" data-on-click='[["call","arbAction",["rollback"],0]]'>{{ _("⟲ Rollback") }}</button>
+        </div>
+        <div id="arb-error" style="color:var(--danger,#f55);font-size:0.8rem;margin-top:0.5rem;display:none;"></div>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"\u26a0 Score to review \u2014 the catalogue changed or the link was moved": _("\u26a0 Score to review \u2014 the catalogue changed or the link was moved")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"No closed periods available for comparison": _("No closed periods available for comparison"), "Could not load periods": _("Could not load periods"), "Select two different periods": _("Select two different periods"), "Compare failed": _("Compare failed"), "Compare error": _("Compare error"), "No reasoning provided.": _("No reasoning provided."), "Please select a merge score.": _("Please select a merge score."), "A comment is required for merge.": _("A comment is required for merge."), "Matrix saved successfully": _("Matrix saved successfully"), "Save failed": _("Save failed"), "Discard all unsaved changes?": _("Discard all unsaved changes?"), "Changes discarded": _("Changes discarded"), "Reconnecting to running batch\u2026": _("Reconnecting to running batch\u2026"), "Starting\u2026": _("Starting\u2026"), "Analyse All": _("Analyse All"), "Analysing\u2026": _("Analysing\u2026"), "Failed to start batch": _("Failed to start batch"), "Suggest All Rows": _("Suggest All Rows")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const _IS_DC_RE     = {{ 'true' if matrix_key == 'dc_re'                       else 'false' }};
+const _IS_HIER      = {{ 'true' if dc_hierarchy                                else 'false' }};
+const _IS_ALIGNMENT = {{ 'true' if matrix_key in ('bt_cc','cc_bp','bp_dc')    else 'false' }};
+const ORIGINAL = {{ edge_map_json | tojson }};
+const EDGES = {};
+
+// ── Rich cell tooltip ─────────────────────────────────────────────────────────
+const _tt = document.createElement('div');
+_tt.id = 'cell-tooltip';
+_tt.style.cssText = `position:fixed;z-index:9999;background:var(--surface,#151b2c);
+    border:1px solid var(--border,#2a3250);border-radius:8px;padding:.6rem .8rem;
+    font-size:0.75rem;color:var(--text);box-shadow:0 4px 16px rgba(0,0,0,.4);
+    pointer-events:none;display:none;max-width:260px;line-height:1.5;`;
+document.body.appendChild(_tt);
+
+function _showCellTooltip(td, e) {
+    const edge = EDGES[`${td.dataset.srcType}:${td.dataset.srcId}|${td.dataset.tgtType}:${td.dataset.tgtId}`] || {};
+    const lines = [];
+    lines.push(`<strong>${escHtml(td.dataset.srcName || '?')} → ${escHtml(td.dataset.tgtName || '?')}</strong>`);
+    if (edge.impact)        lines.push(`Impact: <strong>${edge.impact}</strong>`);
+    if (edge.current_level) lines.push(`Current: ${edge.current_level}`);
+    if (edge.target_level)  lines.push(`Target:  ${edge.target_level}`);
+    if (edge.fulfillment)   lines.push(`Fulfillment: ${edge.fulfillment}`);
+    if (td.classList.contains('cell-stale'))
+        lines.push(`<span style="color:#f59e0b;">${_t('⚠ Score to review — the catalogue changed or the link was moved')}</span>`);
+    if (td.dataset.pending === '1')
+        lines.push(`<span style="color:#4f8cff;">● AI proposal pending</span>`);
+    _tt.innerHTML = lines.join('<br>');
+    _tt.style.display = 'block';
+    _moveCellTooltip(e);
+}
+function _moveCellTooltip(e) {
+    const x = e.clientX + 12, y = e.clientY + 12;
+    const w = _tt.offsetWidth, h = _tt.offsetHeight;
+    _tt.style.left = (x + w > window.innerWidth  ? x - w - 24 : x) + 'px';
+    _tt.style.top  = (y + h > window.innerHeight ? y - h - 24 : y) + 'px';
+}
+function _hideCellTooltip() { _tt.style.display = 'none'; }
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('td.matrix-cell').forEach(td => {
+        td.addEventListener('mouseenter', e => _showCellTooltip(td, e));
+        td.addEventListener('mousemove',  e => _moveCellTooltip(e));
+        td.addEventListener('mouseleave', _hideCellTooltip);
+    });
+});
+const COMPARE_URL         = `/projects/{{ project.id }}/matrix/{{ matrix_key }}/compare`;
+const COMPARE_PERIODS_URL = COMPARE_URL + '/periods';
+let   _compareActive      = false;
+let   _compareDeltas      = {};   // {source_id:target_id → delta}
+
+async function toggleCompareMode() {
+    const controls = document.getElementById('mx-compare-controls');
+    const btn      = document.getElementById('btn-compare-mode');
+    if (_compareActive) {
+        clearCompare();
+        return;
+    }
+    controls.style.display = 'flex';
+    btn.textContent = '⇄ Compare ▲';
+    // Load available periods
+    try {
+        const r = await apiFetch(COMPARE_PERIODS_URL);
+        const d = await r.json();
+        if (d.ok && d.periods.length > 0) {
+            const selA = document.getElementById('mx-compare-period-a');
+            const selB = document.getElementById('mx-compare-period-b');
+            [selA, selB].forEach(sel => {
+                sel.innerHTML = '<option value="">— Select period —</option>';
+                d.periods.forEach(p => {
+                    const opt = document.createElement('option');
+                    opt.value = p.id;
+                    opt.textContent = p.period_label + (p.is_baseline ? ' (baseline)' : '');
+                    sel.appendChild(opt);
+                });
+            });
+            // Pre-select: A = oldest, B = newest
+            if (d.periods.length >= 2) {
+                selA.value = d.periods[d.periods.length - 1].id;
+                selB.value = d.periods[0].id;
+            }
+        } else {
+            _showToast(_t('No closed periods available for comparison'), 'warn');
+            clearCompare();
+        }
+    } catch(e) {
+        _showToast(_t('Could not load periods'), 'error');
+        clearCompare();
+    }
+}
+
+async function runCompare() {
+    const runA = document.getElementById('mx-compare-period-a').value;
+    const runB = document.getElementById('mx-compare-period-b').value;
+    if (!runA || !runB || runA === runB) {
+        _showToast(_t('Select two different periods'), 'warn');
+        return;
+    }
+    try {
+        const r = await apiFetch(`${COMPARE_URL}?run_a=${runA}&run_b=${runB}`);
+        const d = await r.json();
+        if (!d.ok) { _showToast(_t('Compare failed'), 'error'); return; }
+
+        // Index deltas
+        _compareDeltas = {};
+        d.deltas.forEach(delta => {
+            _compareDeltas[`${delta.source_id}:${delta.target_id}`] = delta;
+        });
+        _compareActive = true;
+
+        // Apply visual overlay
+        _applyCompareOverlay();
+
+        // Show summary
+        const summary = document.getElementById('mx-compare-summary');
+        summary.style.display = 'flex';
+        summary.innerHTML = `
+            <span style="color:#22c55e;">▲ ${d.summary.changed} changed</span>
+            <span style="color:#4f8cff;">+ ${d.summary.new} new</span>
+            <span style="color:#ef4444;">− ${d.summary.removed} removed</span>
+        `;
+        document.getElementById('mx-compare-controls').style.display = 'none';
+    } catch(e) {
+        _showToast(_t('Compare error'), 'error');
+    }
+}
+
+function _applyCompareOverlay() {
+    document.querySelectorAll('td.matrix-cell').forEach(td => {
+        const key = `${td.dataset.srcId}:${td.dataset.tgtId}`;
+        const delta = _compareDeltas[key];
+        // Remove previous overlay
+        td.classList.remove('cell-compare-changed', 'cell-compare-new', 'cell-compare-removed');
+        const badge = td.querySelector('.cell-compare-badge');
+        if (badge) badge.remove();
+
+        if (!delta) return;
+        if (delta.delta_status === 'changed') {
+            td.classList.add('cell-compare-changed');
+            const prev = delta.previous_impact || '—';
+            const curr = delta.impact || '—';
+            _addCompareBadge(td, `${prev}→${curr}`, '#f59e0b');
+        } else if (delta.delta_status === 'new') {
+            td.classList.add('cell-compare-new');
+            _addCompareBadge(td, 'NEW', '#22c55e');
+        } else if (delta.delta_status === 'removed') {
+            td.classList.add('cell-compare-removed');
+            _addCompareBadge(td, 'DEL', '#ef4444');
+        }
+    });
+}
+
+function _addCompareBadge(td, text, color) {
+    const badge = document.createElement('div');
+    badge.className = 'cell-compare-badge';
+    badge.textContent = text;
+    badge.style.cssText = `position:absolute;bottom:1px;left:0;right:0;
+        font-size:0.75rem;text-align:center;font-weight:700;
+        color:${color};line-height:1;pointer-events:none;letter-spacing:.02em;`;
+    td.appendChild(badge);
+}
+
+function clearCompare() {
+    _compareActive = false;
+    _compareDeltas = {};
+    document.getElementById('mx-compare-controls').style.display = 'none';
+    document.getElementById('mx-compare-summary').style.display  = 'none';
+    document.getElementById('btn-compare-mode').textContent = '⇄ Compare';
+    document.querySelectorAll('td.matrix-cell').forEach(td => {
+        td.classList.remove('cell-compare-changed','cell-compare-new','cell-compare-removed');
+        const b = td.querySelector('.cell-compare-badge');
+        if (b) b.remove();
+    });
+}
+Object.keys(ORIGINAL).forEach(k => EDGES[k] = {...ORIGINAL[k]});
+
+// Counter of unscored cells
+function updateMissingCellsBadge() {
+    const missing = document.querySelectorAll('.cell-missing').length;
+    const badge = document.getElementById('missing-cells-badge');
+    const cnt   = document.getElementById('missing-cells-count');
+    if (badge && cnt) { cnt.textContent = missing; badge.style.display = missing > 0 ? 'inline-flex' : 'none'; }
+}
+document.addEventListener('DOMContentLoaded', function() { setTimeout(updateMissingCellsBadge, 400); });
+
+// DC→RE Link qualification map  key: "dc_node_id|project_node:re_node_id"
+const DCRE_LINKS = {{ dc_re_links_json | json_script }};
+
+// ── Score Bridge: pending proposals map ────────────────────────────
+const PENDING_MAP = {{ pending_map_json | json_script }};
+/* ═══ Cell click → score dialog OR arbitration dialog ═══ */
+document.querySelector('.matrix-table').addEventListener('click', function(ev) {
+    if (!document.getElementById('score-dialog').classList.contains('hidden')) return;
+    if (!document.getElementById('arbitration-dialog').classList.contains('hidden')) return;
+    const td = ev.target.closest('td.matrix-cell');
+    if (!td) return;
+    ev.stopPropagation();
+    // If cell has a pending proposal → open arbitration panel
+    if (td.dataset.pending === '1') {
+        openArbitrationDialog(td);
+    } else {
+        openDialog(td.dataset.srcType, td.dataset.srcId, td.dataset.tgtType, td.dataset.tgtId, td.dataset.srcName, td.dataset.tgtName);
+    }
+});
+
+function gv(id) {
+    const el = document.getElementById(id);
+    if (!el) return '';
+    if (el.contentEditable === 'true') return el.innerHTML.trim();
+    return el.value || '';
+}
+function sv(id, val) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el.contentEditable === 'true') { el.innerHTML = val || ''; return; }
+    el.value = val || '';
+}
+function _dlgRtfSync(el) {
+    const toolbar = el.closest('.ann-rtf-wrap');
+    if (!toolbar) return;
+    toolbar.querySelectorAll('.ann-rtf-btn[title="Bold"]').forEach(b =>
+        b.classList.toggle('active', document.queryCommandState('bold')));
+    toolbar.querySelectorAll('.ann-rtf-btn[title="Italic"]').forEach(b =>
+        b.classList.toggle('active', document.queryCommandState('italic')));
+}
+
+function openDialog(st, si, tt, ti, sn, tn) {
+    sv('f-source-type', st); sv('f-source-id', si); sv('f-target-type', tt); sv('f-target-id', ti);
+    document.getElementById('dlg-source').textContent = sn;
+    document.getElementById('dlg-target').textContent = tn;
+    const k = st + ':' + si + '|' + tt + ':' + ti;
+    const e = EDGES[k] || {};
+    sv('f-impact', e.impact); sv('f-impact-note', e.impact_note);
+    sv('f-current', e.current_level); sv('f-current-note', e.current_note);
+    sv('f-target-lvl', e.target_level); sv('f-target-note', e.target_note);
+    sv('f-fulfillment', e.fulfillment); sv('f-fulfillment-note', e.fulfillment_note);
+    document.getElementById('score-dialog').classList.remove('hidden');
+    if (_IS_DC_RE) { loadDCRELink(si, parseInt(ti)); }
+}
+function openScoreDialog(td) {
+    const srcType = td.dataset.srcType, srcId = td.dataset.srcId;
+    const tgtType = td.dataset.tgtType, tgtId = td.dataset.tgtId;
+    const key = srcType + ':' + srcId + '|' + tgtType + ':' + tgtId;
+
+    if (td.dataset.pending === '1' && typeof openArbitrationDialog === 'function') {
+        openArbitrationDialog(td); return;
+    }
+    sv('f-source-type', srcType); sv('f-source-id', srcId);
+    sv('f-target-type', tgtType); sv('f-target-id', tgtId);
+    document.getElementById('dlg-source').textContent = td.dataset.srcName || srcId;
+    document.getElementById('dlg-target').textContent = td.dataset.tgtName || tgtId;
+
+    const e = EDGES[key] || {};
+    sv('f-impact', e.impact || ''); sv('f-impact-note', e.impact_note || '');
+    sv('f-current', e.current_level || ''); sv('f-current-note', e.current_note || '');
+    sv('f-target-lvl', e.target_level || ''); sv('f-target-note', e.target_note || '');
+    sv('f-fulfillment', e.fulfillment || ''); sv('f-fulfillment-note', e.fulfillment_note || '');
+
+    if (typeof loadDCRELink === 'function' && _IS_DC_RE)
+        loadDCRELink(srcId, parseInt(tgtId));
+
+    document.getElementById('score-dialog').classList.remove('hidden');
+}
+function closeScoreDialog() { document.getElementById('score-dialog').classList.add('hidden'); }
+
+// v0.38 — open annotation drawer from score dialog, using current edge source+target as object_id
+function openAnnotationFromDialog() {
+    const srcId  = document.getElementById('f-source-id').value;
+    const tgtId  = document.getElementById('f-target-id').value;
+    const srcName = document.getElementById('dlg-source').textContent || srcId;
+    const tgtName = document.getElementById('dlg-target').textContent || tgtId;
+    if (srcId && tgtId) {
+        const label = 'Edge: ' + srcName + ' → ' + tgtName;
+        openAnnotationDrawer('edge', srcId + '__' + tgtId, label);
+    }
+}
+document.getElementById('score-dialog').addEventListener('click', function(ev) { if (ev.target === this) closeScoreDialog(); });
+document.addEventListener('keydown', function(ev) { if (ev.key === 'Escape') { closeScoreDialog(); closeArbitrationDialog(); } });
+
+/* ═══════════════════════════════════════════════════════════
+   Score Bridge — Arbitration Panel JS  (Design Doc v1.1 §11)
+════════════════════════════════════════════════════════════ */
+let ARB_CELL = null;  // currently open cell td element
+
+const IMPACT_LABELS = {
+    critical:'Critical (4)', highly_significant:'High (3)',
+    significant:'Significant (2)', some_value:'Some Value (1)', no_value:'No Value (0)'
+};
+const SCORE_TO_IMPACT = {4:'critical',3:'highly_significant',2:'significant',1:'some_value',0:'no_value'};
+
+function openArbitrationDialog(td) {
+    ARB_CELL = td;
+    const key = td.dataset.srcType+':'+td.dataset.srcId+'|'+td.dataset.tgtType+':'+td.dataset.tgtId;
+    const p = PENDING_MAP[key];
+    if (!p) return;
+
+    document.getElementById('arb-source').textContent = td.dataset.srcName;
+    document.getElementById('arb-target').textContent = td.dataset.tgtName;
+
+    // Current score
+    const curEdge = EDGES[key] || {};
+    const curLabel = curEdge.impact ? (IMPACT_LABELS[curEdge.impact] || curEdge.impact) : 'Not scored';
+    document.getElementById('arb-current-score').textContent = curLabel;
+    const srcText = {'ai_applied':'AI applied','merged':'Merged','manual':'Manual','none':''}[EDGES[key]?.score_source||''] || '';
+    document.getElementById('arb-current-source').textContent = srcText;
+
+    // Proposed score
+    const propLabel = p.proposed_impact ? (IMPACT_LABELS[p.proposed_impact] || p.proposed_impact) : '—';
+    document.getElementById('arb-proposed-score').textContent = propLabel;
+    const confLabels = {high:'High confidence',medium:'Medium confidence',low:'Low confidence'};
+    document.getElementById('arb-confidence').textContent = confLabels[p.confidence_level] || p.confidence_level || '';
+
+    // Reasoning
+    document.getElementById('arb-reasoning').textContent = p.reasoning || _t('No reasoning provided.');
+
+    // Run info
+    document.getElementById('arb-run-info').textContent = p.run_label ? `Analysis run: ${p.run_label}` : '';
+
+    // Reset merge section
+    document.getElementById('arb-merge-section').classList.add('hidden');
+    document.getElementById('arb-merge-confirm').classList.add('hidden');
+    document.getElementById('arb-merge-score').value = '';
+    document.getElementById('arb-merge-comment').value = '';
+    document.getElementById('arb-error').style.display = 'none';
+
+    // Rollback button — check if rollback is available (we'll just show it always; server will error if not)
+    document.getElementById('arb-rollback-btn').classList.remove('hidden');
+
+    document.getElementById('arbitration-dialog').classList.remove('hidden');
+}
+
+function closeArbitrationDialog() {
+    document.getElementById('arbitration-dialog').classList.add('hidden');
+    ARB_CELL = null;
+}
+document.getElementById('arbitration-dialog').addEventListener('click', function(ev) {
+    if (ev.target === this) closeArbitrationDialog();
+});
+
+function toggleMerge() {
+    const sec = document.getElementById('arb-merge-section');
+    const btn = document.getElementById('arb-merge-confirm');
+    const hidden = sec.classList.contains('hidden');
+    sec.classList.toggle('hidden', !hidden);
+    btn.classList.toggle('hidden', !hidden);
+}
+
+async function arbAction(action) {
+    if (!ARB_CELL) return;
+    const errEl = document.getElementById('arb-error');
+    errEl.style.display = 'none';
+
+    const srcType = ARB_CELL.dataset.srcType;
+    const srcId   = ARB_CELL.dataset.srcId;
+    const tgtType = ARB_CELL.dataset.tgtType;
+    const tgtId   = ARB_CELL.dataset.tgtId;
+
+    const body = { action, source_type: srcType, source_id: srcId, target_type: tgtType, target_id: tgtId };
+
+    if (action === 'merge') {
+        const ms = document.getElementById('arb-merge-score').value;
+        const mc = document.getElementById('arb-merge-comment').value.trim();
+        if (ms === '') { errEl.textContent = _t('Please select a merge score.'); errEl.style.display='block'; return; }
+        if (!mc) { errEl.textContent = _t('A comment is required for merge.'); errEl.style.display='block'; return; }
+        body.merge_score = parseInt(ms);
+        body.comment = mc;
+    }
+
+    try {
+        const resp = await apiFetch(`/projects/{{ project.id }}/matrix/{{ matrix_key }}/arbitrate`, {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify(body)
+        });
+        const data = await resp.json();
+        if (!data.ok) { errEl.textContent = data.error || 'Error'; errEl.style.display='block'; return; }
+
+        // Update cell visually
+        const key = srcType+':'+srcId+'|'+tgtType+':'+tgtId;
+        if (action !== 'keep') {
+            EDGES[key] = {...(EDGES[key]||{}), impact: data.impact, score_source: data.source};
+        }
+        // Remove pending state from DOM
+        ARB_CELL.dataset.pending = '';
+        ARB_CELL.classList.remove('cell-pending');
+        // Re-render cell
+        refreshCell(srcType, srcId, tgtType, tgtId);
+        // Remove from pending map
+        delete PENDING_MAP[key];
+
+        closeArbitrationDialog();
+        showPending();
+    } catch(err) {
+        errEl.textContent = 'Network error: ' + err.message;
+        errEl.style.display = 'block';
+    }
+}
+
+function applyScore() {
+    try {
+        const k = gv('f-source-type') + ':' + gv('f-source-id') + '|' + gv('f-target-type') + ':' + gv('f-target-id');
+        EDGES[k] = { impact:gv('f-impact'), impact_note:gv('f-impact-note'), current_level:gv('f-current'), current_note:gv('f-current-note'), target_level:gv('f-target-lvl'), target_note:gv('f-target-note'), fulfillment:gv('f-fulfillment'), fulfillment_note:gv('f-fulfillment-note') };
+        refreshCell(gv('f-source-type'), gv('f-source-id'), gv('f-target-type'), gv('f-target-id'));
+        showPending();
+        if (_IS_DC_RE) { saveDCRELink(gv('f-source-id'), parseInt(gv('f-target-id'))); }
+    } catch(err) { console.error(err); } finally { closeScoreDialog(); }
+}
+
+/* ── DC↔RE Link — load / save / badge (m085) ─────────────────────────── */
+const DCRE_LINK_URL = '/api/v1/projects/{{ project.id }}/matrix/dc_re/link';
+let _dcreLinkExists = false;
+
+function dcreSyncCriticality() {
+    const row = document.getElementById('dcre-crit-row');
+    if (row) row.style.display = (gv('f-dcre-reliance') === 'required') ? '' : 'none';
+    const need = document.getElementById('dcre-need-row');
+    if (need) need.style.display = gv('f-dcre-reliance') ? '' : 'none';
+}
+
+const DCRE_ACTION_SYMBOL = {creation:'＋', rescoping:'↔', evolution:'↑', decommission:'✕'};
+const DCRE_LABELS = {
+    required:'Requires the DC as it is', helpful:'Benefits from the DC as it is',
+    critical_path:'critical path', creation:'Creates the DC', rescoping:'Changes the DC perimeter',
+    evolution:'Raises the commitment level delivered on the DC', decommission:'Retires the DC', shared:'DC shared with another entity'
+};
+
+function dcreBadge(l) {
+    const parts = [], tips = [];
+    if (l.reliance === 'required') { parts.push(l.criticality === 'critical_path' ? '⚠R' : 'R'); tips.push(DCRE_LABELS.required + (l.criticality === 'critical_path' ? ' (' + DCRE_LABELS.critical_path + ')' : '')); }
+    else if (l.reliance === 'helpful') { parts.push('H'); tips.push(DCRE_LABELS.helpful); }
+    if (l.dc_action) { parts.push(DCRE_ACTION_SYMBOL[l.dc_action] || ''); tips.push(DCRE_LABELS[l.dc_action] || l.dc_action); }
+    if (l.ownership === 'shared') { parts.push('◐'); tips.push(DCRE_LABELS.shared); }
+    return {text: parts.join(' '), title: tips.join(' · ')};
+}
+
+function dcreRenderBadge(cell) {
+    if (!cell) return;
+    const old = cell.querySelector('.cell-dcre-badge');
+    if (old) old.remove();
+    const l = DCRE_LINKS[cell.dataset.srcId + '|project_node:' + cell.dataset.tgtId];
+    if (!l) return;
+    const b = dcreBadge(l);
+    if (!b.text) return;
+    const el = document.createElement('div');
+    el.className = 'cell-dcre-badge';
+    el.style.cssText = 'font-size:12px;line-height:1;margin-top:2px;opacity:.85;white-space:nowrap;';
+    el.title = b.title;
+    el.textContent = b.text;
+    cell.appendChild(el);
+}
+
+function dcreSyncShare() {
+    const row = document.getElementById('dcre-share-row');
+    if (row) row.style.display = gv('f-dcre-action') ? '' : 'none';
+}
+function dcreRenderAllBadges() {
+    if (!_IS_DC_RE) return;
+    document.querySelectorAll('td.matrix-cell[data-src-id]').forEach(dcreRenderBadge);
+}
+document.addEventListener('DOMContentLoaded', dcreRenderAllBadges);
+
+async function loadDCRELink(dcNodeId, reNodeId) {
+    const status = document.getElementById('dcre-link-status');
+    sv('f-dcre-reliance', ''); sv('f-dcre-criticality', 'standard');
+    sv('f-dcre-action', ''); sv('f-dcre-ownership', ''); sv('f-dcre-notes', ''); sv('f-dcre-share', ''); sv('f-dcre-need', '');
+    dcreSyncCriticality(); dcreSyncShare();
+    _dcreLinkExists = false;
+    if (status) status.textContent = '';
+    try {
+        const r = await apiFetch(`${DCRE_LINK_URL}?dc_node_id=${encodeURIComponent(dcNodeId)}&re_node_id=${reNodeId}`, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const json = await r.json();
+        const d = json.data;
+        if (d) {
+            _dcreLinkExists = true;
+            sv('f-dcre-reliance', d.reliance || '');
+            sv('f-dcre-criticality', d.criticality || 'standard');
+            sv('f-dcre-action', d.dc_action || '');
+            sv('f-dcre-ownership', d.ownership || '');
+            sv('f-dcre-notes', d.notes || '');
+            sv('f-dcre-share', d.budget_share == null ? '' : d.budget_share);
+            sv('f-dcre-need', d.required_level || '');
+            dcreSyncCriticality(); dcreSyncShare();
+            if (status) status.textContent = '✓ qualified';
+        } else {
+            if (status) status.textContent = 'not yet qualified';
+        }
+    } catch(e) { console.warn('DCRELink load failed', e); }
+}
+
+async function saveDCRELink(dcNodeId, reNodeId) {
+    const reliance  = gv('f-dcre-reliance');
+    const action    = gv('f-dcre-action');
+    const ownership = gv('f-dcre-ownership');
+    const key = dcNodeId + '|project_node:' + reNodeId;
+    const cell = document.querySelector('td.matrix-cell[data-src-id="' + dcNodeId + '"][data-tgt-id="' + reNodeId + '"]');
+    try {
+        if (!reliance && !action && !ownership) {
+            // Nothing qualified any more: remove an existing link, otherwise nothing to do.
+            if (!_dcreLinkExists) return;
+            await apiFetch(`${DCRE_LINK_URL}?dc_node_id=${encodeURIComponent(dcNodeId)}&re_node_id=${reNodeId}`, {
+                method: 'DELETE', headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            delete DCRE_LINKS[key];
+            _dcreLinkExists = false;
+        } else {
+            const body = {
+                dc_node_id: dcNodeId, re_node_id: reNodeId,
+                reliance: reliance || null,
+                criticality: reliance === 'required' ? (gv('f-dcre-criticality') || 'standard') : null,
+                dc_action: action || null, ownership: ownership || null,
+                notes: gv('f-dcre-notes') || null,
+                budget_share: (action && gv('f-dcre-share') !== '') ? parseFloat(gv('f-dcre-share')) : null,
+                required_level: reliance ? (gv('f-dcre-need') || null) : null,
+            };
+            const r = await apiFetch(DCRE_LINK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify(body)
+            });
+            const json = await r.json();
+            if (!r.ok && json.error) { alert(json.error.message || json.error); return; }
+            if (json.data) { DCRE_LINKS[key] = {reliance: json.data.reliance, criticality: json.data.criticality,
+                                                dc_action: json.data.dc_action, ownership: json.data.ownership};
+                             _dcreLinkExists = true; }
+        }
+        dcreRenderBadge(cell);
+    } catch(e) { console.warn('DCRELink save failed', e); }
+}
+function refreshCell(st, si, tt, ti) {
+    const cell = document.querySelector('td[data-src-type="'+st+'"][data-src-id="'+si+'"][data-tgt-type="'+tt+'"][data-tgt-id="'+ti+'"]');
+    if (!cell) return;
+    const e = EDGES[st+':'+si+'|'+tt+':'+ti] || {};
+    cell.className = 'matrix-cell';
+    const cls = {critical:'cell-critical',highly_significant:'cell-highly',significant:'cell-significant',some_value:'cell-some',no_value:'cell-none'};
+    if (cls[e.impact]) cell.classList.add(cls[e.impact]);
+    const labels = {critical:'Critical',highly_significant:'High',significant:'Signif.',some_value:'Some',no_value:'None'};
+    let h = '';
+    const matShort = {leading:'L', on_par:'O', basic:'B', absent:'—', na:'—'};
+    if (e.impact) {
+        h = '<div class="cell-content"><div class="cell-impact">'+(labels[e.impact]||'')+'</div>';
+        if ({{ 'true' if "current_level" in matrix_def.fields else 'false' }}) {
+            if (e.current_level && e.target_level) {
+                const cur = matShort[e.current_level] || '?';
+                const tgt = matShort[e.target_level] || '?';
+                h += '<div class="cell-levels"><span class="cell-mat-label '+e.current_level+'">'+cur+'</span>'
+                   + '<span style="color:var(--text-faint)">→</span>'
+                   + '<span class="cell-mat-label '+e.target_level+'">'+tgt+'</span></div>';
+            } else {
+                h += '<div class="cell-missing">?</div>';
+            }
+        }
+        if ({{ 'true' if "fulfillment" in matrix_def.fields else 'false' }}) {
+            h += e.fulfillment ? '<div class="cell-fulfillment">'+e.fulfillment+'%</div>' : '<div class="cell-missing">?</div>';
+        }
+        h += '</div>';
+    } else { h = '<div class="cell-missing">?</div>'; }
+    cell.innerHTML = h;
+    if (typeof dcreRenderBadge === 'function' && _IS_DC_RE) dcreRenderBadge(cell);
+    // Re-apply threshold filter after cell content update
+    if (typeof mxReapplyThreshold === 'function') mxReapplyThreshold(cell);
+}
+/* ═══ Activation Checkboxes — Cascade Logic ═══ */
+const ACTIVATION_CHANGES = {};
+
+function onL1CheckChange(cb) {
+    const macroId = cb.dataset.macroId;
+    const checked = cb.checked;
+    // Cascade: check/uncheck ALL L2 and L3 of this macro
+    document.querySelectorAll('.mx-col-check[data-macro="' + macroId + '"]').forEach(c => {
+        c.checked = checked;
+        ACTIVATION_CHANGES[c.dataset.colId] = checked;
+    });
+    showPending();
+}
+
+function onColCheckChange(cb) {
+    const colId = cb.dataset.colId;
+    const level = cb.dataset.level;
+    const checked = cb.checked;
+    ACTIVATION_CHANGES[colId] = checked;
+
+    if (level === 'L2') {
+        // Uncheck L2 → uncheck all its L3
+        if (!checked) {
+            document.querySelectorAll('.mx-col-check[data-level="L3"][data-l2="' + colId + '"]').forEach(c => {
+                c.checked = false;
+                ACTIVATION_CHANGES[c.dataset.colId] = false;
+            });
+        }
+        // Check if parent L1 should be auto-checked/unchecked
+        syncL1Check(cb.dataset.macro);
+    } else if (level === 'L3') {
+        // Check L3 → auto-check its L2 parent
+        if (checked) {
+            const l2Id = cb.dataset.l2;
+            const l2cb = document.querySelector('.mx-col-check[data-col-id="' + l2Id + '"]');
+            if (l2cb && !l2cb.checked) {
+                l2cb.checked = true;
+                ACTIVATION_CHANGES[l2Id] = true;
+            }
+        }
+        // Sync parent L2's parent L1
+        const l2Id = cb.dataset.l2;
+        const l2cb = document.querySelector('.mx-col-check[data-col-id="' + l2Id + '"]');
+        if (l2cb) syncL1Check(l2cb.dataset.macro);
+    }
+    showPending();
+}
+
+function syncL1Check(macroId) {
+    const l2cbs = document.querySelectorAll('.mx-col-check[data-level="L2"][data-macro="' + macroId + '"]');
+    const anyChecked = [...l2cbs].some(c => c.checked);
+    const l1cb = document.querySelector('.mx-l1-check[data-macro-id="' + macroId + '"]');
+    if (l1cb) l1cb.checked = anyChecked;
+}
+
+/* ═══ Update save to also save activations ═══ */
+async function saveAllChanges() {
+    const btn = document.getElementById('btn-save-all');
+    const status = document.getElementById('save-status');
+    btn.textContent = 'Saving...'; btn.disabled = true;
+    status.className = 'matrix-save-status saving';
+    status.innerHTML = '<span>● Saving…</span>';
+    try {
+        // Save scores
+        const r1 = await apiFetch('/projects/{{ project.id }}/matrix/{{ matrix_key }}/batch-score', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(EDGES)
+        });
+        // Save activations if any changed
+        if (Object.keys(ACTIVATION_CHANGES).length > 0) {
+            await apiFetch('/projects/{{ project.id }}/matrix/{{ matrix_key }}/batch-activations', {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({activations: ACTIVATION_CHANGES})
+            });
+            // Clear changes after save
+            Object.keys(ACTIVATION_CHANGES).forEach(k => delete ACTIVATION_CHANGES[k]);
+        }
+        if (r1.ok) {
+            Object.keys(EDGES).forEach(k => ORIGINAL[k] = {...EDGES[k]});
+            showPending();
+            showToast(_t('Matrix saved successfully'), 'success');
+        } else {
+            showToast(_t('Save failed'), 'error');
+        }
+    } catch(e) { showToast('Error: '+e, 'error'); }
+    btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;margin-right:4px"><path d="M2 6.5l2.5 2.5L10 3"/></svg> Save All'; btn.disabled = false;
+}
+
+function showPending() {
+    let n = 0;
+    const all = new Set([...Object.keys(EDGES), ...Object.keys(ORIGINAL)]);
+    all.forEach(k => { if (JSON.stringify(EDGES[k]||{}) !== JSON.stringify(ORIGINAL[k]||{})) n++; });
+    n += Object.keys(ACTIVATION_CHANGES).length;
+    ['btn-save-all','btn-discard'].forEach(id => {
+        document.getElementById(id).style.display = n > 0 ? 'inline-flex' : 'none';
+    });
+    const status = document.getElementById('save-status');
+    if (n > 0) {
+        status.className = 'matrix-save-status unsaved';
+        status.innerHTML = '<span>● ' + n + ' unsaved</span>';
+    } else {
+        status.className = 'matrix-save-status saved';
+        status.innerHTML = '<span>✓ Saved</span>';
+    }
+}
+
+function discardChanges() {
+    if (confirm(_t('Discard all unsaved changes?'))) {
+        Object.keys(EDGES).forEach(k => delete EDGES[k]);
+        Object.keys(ORIGINAL).forEach(k => EDGES[k] = {...ORIGINAL[k]});
+        // Reset activation checkboxes
+        Object.keys(ACTIVATION_CHANGES).forEach(k => delete ACTIVATION_CHANGES[k]);
+        document.querySelectorAll('.mx-col-check').forEach(cb => {
+            const th = cb.closest('th');
+            cb.checked = th && th.dataset.active === 'true';
+        });
+        // Sync L1 checkboxes
+        document.querySelectorAll('.mx-l1-check').forEach(cb => syncL1Check(cb.dataset.macroId));
+        // Re-render cells
+        document.querySelectorAll('td.matrix-cell').forEach(td => {
+            refreshCell(td.dataset.srcType, td.dataset.srcId, td.dataset.tgtType, td.dataset.tgtId);
+        });
+        showPending();
+        showToast(_t('Changes discarded'), 'info');
+    }
+}
+
+/* Initialize L1 checkboxes on load */
+(function() {
+    document.querySelectorAll('.mx-l1-check').forEach(cb => syncL1Check(cb.dataset.macroId));
+})();
+
+/* ═══ Collapsible columns: +/− in header cells — dc_re only ═══ */
+
+function setColVisible(colId, show) {
+    const d = show ? '' : 'none';
+    const th = document.querySelector('th[data-col-id="' + colId + '"]');
+    if (th) th.style.display = d;
+    document.querySelectorAll('td[data-col-id="' + colId + '"]').forEach(td => td.style.display = d);
+}
+
+function toggleMacro(macroId, ev) {
+    ev.stopPropagation();
+    const btn = ev.currentTarget;
+    const expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+
+    if (expanding) {
+        // + on L1: show L2 columns only (NOT L3)
+        document.querySelectorAll('th[data-macro="' + macroId + '"][data-level="L2"]').forEach(th => {
+            setColVisible(th.dataset.colId, true);
+        });
+        // L3 stay hidden — don't touch them
+    } else {
+        // − on L1: hide ALL L2 AND L3 columns
+        document.querySelectorAll('th[data-macro="' + macroId + '"][data-level="L2"]').forEach(th => {
+            setColVisible(th.dataset.colId, false);
+        });
+        document.querySelectorAll('th[data-macro="' + macroId + '"][data-level="L3"]').forEach(th => {
+            setColVisible(th.dataset.colId, false);
+        });
+    }
+
+    updateL1Colspan(macroId);
+}
+
+// Row axis: switch one L2 capability between a single row and its L3 rows (DOMActivation.drill_down).
+// The server owns the row list, so the page is reloaded once the switch is saved.
+function setRowDrill(nodeId, drill, ev) {
+    ev.stopPropagation();
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    apiFetch('/projects/{{ project.id }}/matrix/row-drilldown', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({node_id: nodeId, drill_down: drill})
+    }).then(r => r.json().then(j => ({ok: r.ok, j})))
+      .then(({ok, j}) => { if (ok) { location.reload(); } else { btn.disabled = false; alert(j.error || 'Error'); } })
+      .catch(() => { btn.disabled = false; });
+}
+
+function toggleL2(l2Id, ev) {
+    ev.stopPropagation();
+    const btn = ev.currentTarget;
+    const expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+
+    // Show/hide all L3 columns under this L2
+    document.querySelectorAll('th[data-l2="' + l2Id + '"][data-level="L3"]').forEach(th => {
+        setColVisible(th.dataset.colId, expanding);
+    });
+
+    // Update L1 colspan for the parent macro
+    const l2Th = document.querySelector('th[data-col-id="' + l2Id + '"]');
+    if (l2Th) updateL1Colspan(l2Th.dataset.macro);
+}
+
+function updateL1Colspan(macroId) {
+    const visibleCols = document.querySelectorAll('th[data-macro="' + macroId + '"]:not(.mx-l1-header)');
+    let count = 0;
+    visibleCols.forEach(th => { if (th.style.display !== 'none') count++; });
+    const l1Th = document.querySelector('.mx-l1-header[data-macro-id="' + macroId + '"]');
+    if (l1Th) {
+        if (count === 0) {
+            l1Th.setAttribute('colspan', '1');
+            l1Th.style.display = '';
+        } else {
+            l1Th.setAttribute('colspan', count);
+            l1Th.style.display = '';
+        }
+    }
+}
+
+function mxExpandAll() {
+    // Show all columns
+    document.querySelectorAll('th[data-col-id]').forEach(th => th.style.display = '');
+    document.querySelectorAll('td[data-col-id]').forEach(td => td.style.display = '');
+    // Set all toggles to −
+    document.querySelectorAll('.mx-hdr-toggle').forEach(b => b.textContent = '−');
+    // Reset colspans
+    document.querySelectorAll('.mx-l1-header').forEach(th => {
+        const macroId = th.dataset.macroId;
+        const total = document.querySelectorAll('th[data-macro="' + macroId + '"]:not(.mx-l1-header)').length;
+        th.setAttribute('colspan', total);
+    });
+}
+
+function mxCollapseAll() {
+    // Hide all L2 and L3
+    document.querySelectorAll('th[data-level="L2"], th[data-level="L3"]').forEach(th => {
+        setColVisible(th.dataset.colId, false);
+    });
+    // Set all toggles to +
+    document.querySelectorAll('.mx-hdr-toggle').forEach(b => b.textContent = '+');
+    // Set L1 colspans to 1 (collapsed placeholder)
+    document.querySelectorAll('.mx-l1-header').forEach(th => th.setAttribute('colspan', '1'));
+}
+
+/* On page load: show L1+L2, hide L3 */
+(function() {
+    // L3 columns hidden by default
+    document.querySelectorAll('th[data-level="L3"]').forEach(th => {
+        setColVisible(th.dataset.colId, false);
+    });
+    // Update L1 colspans to count only visible columns
+    document.querySelectorAll('.mx-l1-header').forEach(th => {
+        updateL1Colspan(th.dataset.macroId);
+    });
+    // L1 toggles = − (L2 visible), L2 toggles = + (L3 hidden)
+    document.querySelectorAll('.mx-l1-header .mx-hdr-toggle').forEach(b => b.textContent = '−');
+    document.querySelectorAll('.mx-col-top .mx-hdr-toggle').forEach(b => b.textContent = '+');
+})();
+
+/* Global fold toggle of the toolbar: expand everything, or fold back to the top level. */
+let _mxAllOpen = false;
+function mxToggleFold() {
+    _mxAllOpen = !_mxAllOpen;
+    if (_mxAllOpen) mxExpandAll(); else mxCollapseAll();
+    const icon = document.getElementById('mx-fold-icon');
+    if (icon) icon.style.transform = _mxAllOpen ? 'rotate(180deg)' : '';
+    const btn = document.getElementById('mx-fold-toggle');
+    if (btn) btn.setAttribute('aria-expanded', _mxAllOpen ? 'true' : 'false');
+}
+
+/* Matrix row macro group toggle */
+function mxToggleMacroRows(macroKey, btn) {
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+    document.querySelectorAll('tr.mx-macro-' + macroKey).forEach(function(r) {
+        r.style.display = expanding ? '' : 'none';
+    });
+}
+
+/* DC Anchor / DC Native mode toggle */
+function mxSetAnchorMode(mode, btn) {
+    document.getElementById('mx-anchor-btn').style.background = mode === 'anchor' ? 'var(--strada-accent,#5B4FD3)' : 'var(--surface-2)';
+    document.getElementById('mx-anchor-btn').style.color = mode === 'anchor' ? '#fff' : 'var(--text-muted)';
+    document.getElementById('mx-native-btn').style.background = mode === 'native' ? 'var(--strada-accent,#5B4FD3)' : 'var(--surface-2)';
+    document.getElementById('mx-native-btn').style.color = mode === 'native' ? '#fff' : 'var(--text-muted)';
+    document.getElementById('mx-native-hint').style.display = mode === 'native' ? '' : 'none';
+    // ORG-05: swap column header labels between DC Anchor and DC Native
+    const isNative = mode === 'native';
+    document.querySelectorAll('.mx-col-anchor-label').forEach(function(el) {
+        el.style.display = isNative ? 'none' : '';
+    });
+    document.querySelectorAll('.mx-col-native-label').forEach(function(el) {
+        el.style.display = isNative ? '' : 'none';
+    });
+    // Expand L3 sub-cols in native mode (existing behaviour preserved)
+    if (isNative) {
+        document.querySelectorAll('.mx-hdr-btn.mx-hdr-toggle').forEach(function(b) {
+            if (b.textContent.trim() === '+') b.click();
+        });
+    } else {
+        document.querySelectorAll('.mx-hdr-btn.mx-hdr-toggle').forEach(function(b) {
+            if (b.textContent.trim() === '−') b.click();
+        });
+    }
+}
+
+// ══════════════════════════════════════════════
+// AI SUGGEST PANEL
+// ══════════════════════════════════════════════
+
+const AI_SUGGEST_URL  = `/projects/{{ project.id }}/matrix/{{ matrix_key }}/ai-suggest`;
+const AI_BATCH_URL    = `/projects/{{ project.id }}/matrix/{{ matrix_key }}/ai-suggest/batch`;
+const AI_BATCH_START  = AI_BATCH_URL + '/start';  // returns {task_id} via HTTP 202
+let _currentJobId = null;   // active batch job ID
+let _pollInterval  = null;  // setInterval handle
+const AI_ACCEPT_URL   = `/projects/{{ project.id }}/matrix/{{ matrix_key }}/ai-suggest/accept`;
+
+// DC hierarchy from server — used to build hierarchical column selector
+const DC_HIERARCHY = {{ dc_hierarchy_json | default('null') | json_script }};
+
+// Impact display config
+const IMPACT_META = {
+    'critical':           { label: 'Critical',  color: '#ef4444' },
+    'highly_significant': { label: 'High',      color: '#f97316' },
+    'significant':        { label: 'Signif.',   color: '#eab308' },
+    'some_value':         { label: 'Some',      color: '#22c55e' },
+    'no_value':           { label: 'None',      color: '#6b7280' },
+    null:                 { label: '—',         color: '#4b5563' },
+    undefined:            { label: '—',         color: '#4b5563' },
+};
+const CONF_COLORS = { high: '#22c55e', medium: '#eab308', low: '#ef4444' };
+
+let AI_RESULTS   = [];   // raw results from last API call
+let AI_DIRECTION = 'row'; // current direction: "row" | "column"
+
+// ── Direction toggle ──────────────────────────────────────────────────────────
+
+function setAiDirection(dir) {
+    AI_DIRECTION = dir;
+    const rowBtn = document.getElementById('ai-dir-row');
+    const colBtn = document.getElementById('ai-dir-col');
+    const rowWrap = document.getElementById('ai-row-selector-wrap');
+    const colWrap = document.getElementById('ai-col-selector-wrap');
+    const accent  = 'var(--strada-accent,#5B4FD3)';
+    const dimBg   = 'var(--surface-2,#1e2433)';
+    const dimText = 'var(--text-muted)';
+
+    if (dir === 'row') {
+        rowBtn.style.background = accent;   rowBtn.style.color = '#fff';
+        colBtn.style.background = dimBg;    colBtn.style.color = dimText;
+        rowWrap.style.display = 'block';
+        colWrap.style.display = 'none';
+    } else {
+        colBtn.style.background = accent;   colBtn.style.color = '#fff';
+        rowBtn.style.background = dimBg;    rowBtn.style.color = dimText;
+        rowWrap.style.display = 'none';
+        colWrap.style.display = 'block';
+        _buildColSelector();
+    }
+    // Reset results
+    document.getElementById('ai-suggest-empty').style.display = 'block';
+    document.getElementById('ai-suggest-list').innerHTML = '';
+    document.getElementById('ai-suggest-filter-bar').style.display = 'none';
+    document.getElementById('ai-suggest-accept-all').style.display = 'none';
+    document.getElementById('ai-suggest-footer-status').textContent = '';
+    AI_RESULTS = [];
+}
+
+// ── Hierarchical DC column selector ──────────────────────────────────────────
+// Builds a <select> with L1/L2/L3 grouping and indentation.
+// Selection rules:
+//   L1 selected → expand to all active L2 and L3 children
+//   L2 selected → use L2 itself (or its active L3 children if drill-down)
+//   L3 selected → use L3 only
+// The select stores a JSON-encoded array of {id, type} in value for multi-DC support.
+
+function _buildColSelector() {
+    const sel = document.getElementById('ai-suggest-col-select');
+    // Already built
+    if (sel.options.length > 1) return;
+
+    // cc_bp: BP options are already rendered server-side in the HTML
+    // bp_dc: build DC hierarchy from DC_HIERARCHY JSON
+    if (!DC_HIERARCHY) return;
+
+    sel.innerHTML = '<option value="">— choose a column —</option>';
+
+    DC_HIERARCHY.forEach(macro => {
+        // L1 group header (optgroup-style option, selectable → selects all active L2+L3 under it)
+        const activeL2s = macro.l2s.filter(l2 => l2.active);
+        if (!activeL2s.length) return;
+
+        // L1 option (indented 0) — selecting this picks all active L2s (and their L3s)
+        const l1Ids = JSON.stringify(
+            activeL2s.flatMap(l2 =>
+                l2.l3s.length > 0
+                    ? l2.l3s.filter(l3 => l3.active).map(l3 => ({id: l3.id, type: 'dom_node'}))
+                    : [{id: l2.id, type: 'dom_node'}]
+            )
+        );
+        const optL1 = document.createElement('option');
+        optL1.value = l1Ids;
+        optL1.dataset.level = 'L1';
+        optL1.dataset.label = macro.name;
+        optL1.text = '▶ ' + macro.name;
+        optL1.style.fontWeight = '700';
+        optL1.style.color = 'var(--c-dc,#C47B0C)';
+        sel.appendChild(optL1);
+
+        activeL2s.forEach(l2 => {
+            // L2 option (indented 1 level)
+            const l2Ids = l2.l3s.length > 0
+                ? JSON.stringify(l2.l3s.filter(l3 => l3.active).map(l3 => ({id: l3.id, type: 'dom_node'})))
+                : JSON.stringify([{id: l2.id, type: 'dom_node'}]);
+
+            const optL2 = document.createElement('option');
+            optL2.value = l2Ids;
+            optL2.dataset.level = 'L2';
+            optL2.dataset.label = l2.name;
+            optL2.text = '\u00A0\u00A0\u00A0' + l2.name; // 3 nbsp indent
+            sel.appendChild(optL2);
+
+            // L3 options (indented 2 levels), only if active
+            l2.l3s.filter(l3 => l3.active).forEach(l3 => {
+                const l3Val = JSON.stringify([{id: l3.id, type: 'dom_node'}]);
+                const optL3 = document.createElement('option');
+                optL3.value = l3Val;
+                optL3.dataset.level = 'L3';
+                optL3.dataset.label = l3.name;
+                optL3.text = '\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0' + l3.name; // 6 nbsp
+                optL3.style.fontSize = '0.82rem';
+                optL3.style.color = 'var(--text-muted)';
+                sel.appendChild(optL3);
+            });
+        });
+    });
+}
+
+// ── Panel open/close ──────────────────────────────────────────────────────────
+
+// ── Modal (config + progress) ────────────────────────────────────────────────
+
+function openAiModal() {
+    const modal = document.getElementById('ai-modal');
+    modal.style.display = 'flex';
+    document.getElementById('ai-suggest-overlay').style.display = 'block';
+    _reconnectIfNeeded();
+}
+
+function closeAiModal() {
+    document.getElementById('ai-modal').style.display = 'none';
+    // Only hide overlay if sidecar is also closed
+    const sidecar = document.getElementById('ai-suggest-panel');
+    if (!sidecar || sidecar.style.right !== '0px') {
+        document.getElementById('ai-suggest-overlay').style.display = 'none';
+    }
+    _syncToast();
+}
+
+// ── Sidecar (proposals) ───────────────────────────────────────────────────────
+
+function openAiSuggestPanel() {
+    document.getElementById('ai-suggest-panel').style.right = '0';
+    document.getElementById('ai-suggest-overlay').style.display = 'block';
+    _syncToast();
+    _reconnectIfNeeded();
+}
+
+function closeAiSuggestPanel() {
+    document.getElementById('ai-suggest-panel').style.right = '-540px';
+    setTimeout(() => {
+        // Only hide overlay if modal is also closed
+        const modal = document.getElementById('ai-modal');
+        if (!modal || modal.style.display !== 'flex') {
+            document.getElementById('ai-suggest-overlay').style.display = 'none';
+        }
+    }, 280);
+    _syncToast();
+}
+
+function _onOverlayClick() {
+    // Click on overlay closes modal if open, otherwise closes sidecar
+    const modal = document.getElementById('ai-modal');
+    if (modal && modal.style.display === 'flex') {
+        closeAiModal();
+    } else {
+        closeAiSuggestPanel();
+    }
+}
+
+function _onToastClick() {
+    // Toast: open sidecar if there are results, otherwise open modal
+    if (AI_RESULTS.length > 0) {
+        openAiSuggestPanel();
+    } else {
+        openAiModal();
+    }
+}
+
+function _syncToast() {
+    const toast   = document.getElementById('ai-float-toast');
+    if (!toast || !_currentJobId) { if (toast) toast.style.display = 'none'; return; }
+    const modal   = document.getElementById('ai-modal');
+    const sidecar = document.getElementById('ai-suggest-panel');
+    const modalOpen   = modal   && modal.style.display === 'flex';
+    const sidecarOpen = sidecar && sidecar.style.right === '0px';
+    toast.style.display = (modalOpen || sidecarOpen) ? 'none' : 'flex';
+}
+
+// ── Session persistence ───────────────────────────────────────────────────────
+const _SESSION_KEY = 'strada_ai_batch_{{ project.id }}_{{ matrix_key }}';
+
+function _persistJob(jobId) {
+    try { sessionStorage.setItem(_SESSION_KEY, jobId); } catch(e) {}
+}
+
+function _clearPersistedJob() {
+    try { sessionStorage.removeItem(_SESSION_KEY); } catch(e) {}
+}
+
+function _getPersistedJob() {
+    try { return sessionStorage.getItem(_SESSION_KEY); } catch(e) { return null; }
+}
+
+// Auto-reconnect on page load — restores panel if a batch was running when user navigated away
+document.addEventListener('DOMContentLoaded', function() {
+    setTimeout(async function() {
+        if (_getPersistedJob()) {
+            await _reconnectIfNeeded();
+        }
+    }, 600);  // slight delay so DOM is fully rendered
+});
+
+async function _reconnectIfNeeded() {
+    // Already polling — nothing to do
+    if (_pollInterval || _currentJobId) return;
+
+    const savedJobId = _getPersistedJob();
+    if (!savedJobId) return;
+
+    // Ask server if this job still exists and is running
+    try {
+        const r = await apiFetch(`${AI_BATCH_URL}/${savedJobId}`);
+        if (!r.ok) { _clearPersistedJob(); return; }
+        const d = await r.json();
+        if (!d.ok) { _clearPersistedJob(); return; }
+
+        if (d.status === 'running' || d.status === 'pending') {
+            // Job is still live — reconnect and reopen panel automatically
+            _currentJobId  = savedJobId;
+            AI_RESULTS     = d.results || [];
+            const entityLabel = 'row';
+
+            // Direct DOM manipulation — avoids re-triggering _reconnectIfNeeded
+            document.getElementById('ai-suggest-overlay').style.display = 'block';
+            document.getElementById('ai-suggest-panel').style.right = '0';
+            document.getElementById('ai-modal').style.display = 'flex';
+
+            _showProgress(_t('Reconnecting to running batch…'));
+            if (AI_RESULTS.length) renderAiCards(AI_RESULTS);
+
+            _setLiveBadge(true);
+            _startPolling(entityLabel);
+        } else {
+            // Job finished (or interrupted by server restart) — show whatever results exist
+            _clearPersistedJob();
+            AI_RESULTS = d.results || [];
+            const isInterrupted = d.status === 'interrupted';
+            if (AI_RESULTS.length) {
+                renderAiCards(AI_RESULTS);
+                document.getElementById('ai-suggest-filter-bar').style.display = 'flex';
+                document.getElementById('ai-suggest-accept-all').style.display = 'inline-flex';
+            }
+            const label = d.status === 'completed'
+                ? `Batch completed — ${(d.results||[]).length} proposals ready`
+                : isInterrupted
+                    ? `Server restarted — ${(d.results||[]).length} partial proposals`
+                    : `Batch ${d.status} — ${(d.results||[]).length} proposals`;
+            document.getElementById('ai-suggest-footer-status').textContent = label;
+        }
+    } catch(e) {
+        _clearPersistedJob();
+    }
+}
+
+function _setLiveBadge(show) {
+    ['ai-panel-live-badge', 'ai-modal-live-badge'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.style.display = show ? 'inline-block' : 'none';
+    });
+    // Also pulse the toolbar button
+    const allBtn = document.getElementById('btn-ai-suggest-all');
+    if (allBtn) {
+        allBtn.style.boxShadow = show ? '0 0 0 2px var(--strada-accent,#5B4FD3)' : '';
+    }
+    // And the single-suggest button
+    const sBtn = document.getElementById('btn-ai-suggest');
+    if (sBtn) {
+        sBtn.style.boxShadow = show ? '0 0 0 2px var(--strada-accent,#5B4FD3)' : '';
+    }
+}
+
+function _fmtEta(secs) {
+    if (!secs || secs < 5) return '< 5s';
+    if (secs < 60) return Math.round(secs) + 's';
+    const m = Math.floor(secs / 60), s = Math.round(secs % 60);
+    return s > 0 ? `${m}m ${s}s` : `${m}m`;
+}
+
+// Central UI updater — called on every poll tick
+function _updateProgress(d, entityLabel, startTime) {
+    const total     = d.total     || 1;
+    const processed = d.processed || 0;
+    const pct       = Math.round((processed / total) * 100);
+
+    // Main bar
+    document.getElementById('ai-prog-bar-rows').style.width  = pct + '%';
+    document.getElementById('ai-prog-pct-rows').textContent  = pct + '%';
+    document.getElementById('ai-prog-label-rows').textContent =
+        `${processed} / ${total} ${entityLabel}s`;
+
+    // Cell-level bar
+    if (d.inner_total > 0) {
+        const cellPct = Math.round((d.inner_scored / d.inner_total) * 100);
+        document.getElementById('ai-prog-cells-wrap').style.display = '';
+        document.getElementById('ai-prog-bar-cells').style.width   = cellPct + '%';
+        document.getElementById('ai-prog-pct-cells').textContent   = cellPct + '%';
+        document.getElementById('ai-prog-label-cells').textContent =
+            `${d.inner_scored} / ${d.inner_total} cells`;
+    } else {
+        document.getElementById('ai-prog-cells-wrap').style.display = 'none';
+    }
+
+    // Proposals counter
+    document.getElementById('ai-stat-proposals').textContent = d.results ? d.results.length : 0;
+
+    // Errors
+    const errWrap = document.getElementById('ai-stat-errors-wrap');
+    if (d.errors > 0) {
+        errWrap.style.display = '';
+        document.getElementById('ai-stat-errors').textContent = d.errors;
+    } else {
+        errWrap.style.display = 'none';
+    }
+
+    // ETA — use inner_scored for single-target jobs (processed stays 0 until done)
+    const eta = document.getElementById('ai-stat-eta');
+    const prog     = processed > 0 ? processed : d.inner_scored;
+    const progTotal= processed > 0 ? total     : (d.inner_total || 1);
+    if (prog > 0 && startTime) {
+        const elapsed = (Date.now() - startTime) / 1000;
+        const rate    = prog / elapsed;
+        const rem     = (progTotal - prog) / rate;
+        eta.textContent = _fmtEta(rem);
+    } else {
+        eta.textContent = '—';
+    }
+
+    // Sidecar subtitle
+    const subtitle = document.getElementById('ai-sidecar-subtitle');
+    if (subtitle) subtitle.textContent =
+        `${processed} / ${total} ${entityLabel}s · ${(d.results||[]).length} proposals`;
+
+    // Float toast + sync
+    document.getElementById('ai-float-bar').style.width = pct + '%';
+    const etaTxt = eta ? eta.textContent : '—';
+    document.getElementById('ai-float-label').textContent =
+        `${processed} / ${total} · ETA ${etaTxt}`;
+    _syncToast();
+}
+
+function _hideProgress() {
+    document.getElementById('ai-progress-block').style.display = 'none';
+    document.getElementById('ai-suggest-loading').style.display = 'none';
+    _syncToast();
+}
+
+function _showProgress(label) {
+    // UI only — does NOT open modal or sidecar (caller's responsibility)
+    document.getElementById('ai-suggest-empty').style.display = 'none';
+    document.getElementById('ai-suggest-loading').style.display = 'none';
+    document.getElementById('ai-progress-block').style.display = '';
+    document.getElementById('ai-current-item').textContent = label || _t('Starting…');
+    document.getElementById('ai-stop-btn').style.display = '';
+    document.getElementById('ai-prog-bar-rows').style.width = '0%';
+    document.getElementById('ai-prog-pct-rows').textContent = '0%';
+    document.getElementById('ai-prog-label-rows').textContent = '0 / 0 rows';
+    document.getElementById('ai-stat-proposals').textContent = '0';
+    document.getElementById('ai-stat-eta').textContent = '—';
+    document.getElementById('ai-prog-cells-wrap').style.display = 'none';
+    document.getElementById('ai-stat-errors-wrap').style.display = 'none';
+}
+
+function _startPolling(entityLabel) {
+    if (_pollInterval) { clearInterval(_pollInterval); _pollInterval = null; }
+    let lastResultCount = AI_RESULTS.length;
+    const startTime = Date.now();
+
+    _pollInterval = setInterval(async () => {
+        if (!_currentJobId) { clearInterval(_pollInterval); _pollInterval = null; return; }
+        try {
+            const r = await apiFetch(`${AI_BATCH_URL}/${_currentJobId}`);
+            const d = await r.json();
+            if (!r.ok || !d.ok) return;
+
+            // Update current item from backend (current_label = cell being scored right now)
+            if (d.current_label) {
+                document.getElementById('ai-current-item').textContent = d.current_label;
+            } else if (d.results && d.results.length > 0) {
+                const last = d.results[d.results.length - 1];
+                const name = last.source_label || last.target_label || '';
+                if (name) document.getElementById('ai-current-item').textContent = name;
+            }
+
+            // Update progress UI
+            if (d.status === 'running' || d.status === 'pending') {
+                _updateProgress(d, entityLabel, startTime);
+            }
+
+            // Render new result cards progressively — always append, never reset
+            if (d.results.length > lastResultCount) {
+                const newResults = d.results.slice(lastResultCount);
+                lastResultCount  = d.results.length;
+                AI_RESULTS       = d.results;
+                const list = document.getElementById('ai-suggest-list');
+                if (newResults.length > 0) {
+                    document.getElementById('ai-suggest-empty').style.display = 'none';
+                    document.getElementById('ai-suggest-loading').style.display = 'none';
+                }
+                newResults.forEach(res => {
+                    const card = _makeCard(res);
+                    if (card) list.appendChild(card);
+                });
+                _updateFilterBar(AI_RESULTS);
+            }
+
+            if (d.status === 'completed' || d.status === 'cancelled' || d.status === 'error' || d.status === 'interrupted') {
+                clearInterval(_pollInterval);
+                _pollInterval = null;
+                _currentJobId = null;
+                _clearPersistedJob();
+                _setLiveBadge(false);
+                _hideProgress();
+                const elapsed = Math.round((Date.now() - startTime) / 1000);
+                const label = d.status === 'completed'
+                    ? `✓ ${d.total} ${entityLabel}s · ${(d.results||[]).length} proposals · ${_fmtEta(elapsed)}`
+                    : d.status === 'cancelled'
+                    ? `Stopped — ${d.processed}/${d.total} · ${(d.results||[]).length} proposals`
+                    : `Error: ${d.error_msg}`;
+                document.getElementById('ai-suggest-footer-status').textContent = label;
+                // Update modal status then auto-close modal — sidecar stays open
+                document.getElementById('ai-modal-status').textContent = label;
+                setTimeout(() => closeAiModal(), 1200);
+                const allBtn = document.getElementById('btn-ai-suggest-all');
+                if (allBtn) { allBtn.textContent = _t('Analyse All'); allBtn.disabled = false; }
+                if (AI_RESULTS.length) {
+                    document.getElementById('ai-suggest-accept-all').style.display = 'inline-flex';
+                    document.getElementById('ai-suggest-filter-bar').style.display = 'flex';
+                }
+                // Ensure sidecar is visible for the analyst to work proposals
+                openAiSuggestPanel();
+                // Update sidecar subtitle
+                const sub = document.getElementById('ai-sidecar-subtitle');
+                if (sub) sub.textContent = label;
+            }
+        } catch(e) {
+            console.warn('ai_batch poll error:', e);
+        }
+    }, 2000);
+}
+
+// ── runAiSuggest ──────────────────────────────────────────────────────────────
+
+window.__PANEL_KEY__ = 'matrix_{{ project.id }}_{{ matrix_key }}';
+
+async function runAiSuggest() {
+    let sourceId, sourceType, direction, labelText;
+    let targets = [];  // for column group mode
+
+    if (AI_DIRECTION === 'row') {
+        const sel = document.getElementById('ai-suggest-row-select');
+        if (!sel.value || isNaN(parseInt(sel.value, 10))) {
+            sel.focus();
+            sel.style.outline = '2px solid var(--danger, #ef4444)';
+            setTimeout(() => sel.style.outline = '', 1500);
+            return;
+        }
+        sourceId   = sel.value;
+        sourceType = sel.options[sel.selectedIndex].dataset.type || 'project_node';
+        direction  = 'row';
+        labelText  = sel.options[sel.selectedIndex].text.trim();
+        targets    = [{source_id: sourceId, source_type: sourceType, label: labelText}];
+    } else {
+        const sel = document.getElementById('ai-suggest-col-select');
+        if (!sel.value) { sel.focus(); return; }
+        direction  = 'column';
+        labelText  = sel.options[sel.selectedIndex].dataset.label
+                     || sel.options[sel.selectedIndex].text.trim();
+        const selType = sel.options[sel.selectedIndex].dataset.type || 'dom_node';
+
+        if (selType === 'project_node') {
+            sourceId   = sel.value;
+            sourceType = 'project_node';
+            targets    = [{source_id: sourceId, source_type: sourceType, label: labelText}];
+        } else {
+            // bp_dc column mode: value is a JSON array of {id, type} for DC(s)
+            const dcTargets = JSON.parse(sel.value);
+            if (!dcTargets.length) return;
+            targets = dcTargets.map(t => ({source_id: t.id, source_type: 'dom_node', label: t.id}));
+        }
+    }
+
+    // Launch as background job — returns job_id immediately
+    try {
+        const resp = await apiFetch(AI_SUGGEST_URL, {
+            method:  'POST',
+            headers: {'Content-Type': 'application/json'},
+            body:    JSON.stringify({
+                source_id:   targets[0].source_id,
+                source_type: targets[0].source_type,
+                direction,
+                targets,
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+            alert('AI Suggest error: ' + (data.error || 'unknown'));
+            return;
+        }
+        _currentJobId = data.job_id || data.task_id;
+        _persistJob(_currentJobId);
+        _setLiveBadge(true);
+        _showProgress(labelText || _t('Analysing…'));
+        // Open modal (shows progress) and sidecar (receives results)
+        // Use direct DOM manipulation to avoid triggering _reconnectIfNeeded
+        document.getElementById('ai-modal').style.display = 'flex';
+        document.getElementById('ai-suggest-panel').style.right = '0';
+        document.getElementById('ai-suggest-overlay').style.display = 'block';
+        _startPolling(AI_DIRECTION === 'row' ? 'row' : 'column');
+    } catch(err) {
+        alert('AI Suggest failed: ' + err.message);
+    }
+}
+
+// _runColumnGroup is now handled by the batch system (targets array)
+async function _runColumnGroup(targets, groupLabel) {
+    // Kept for backward compat — routes to runAiSuggest with multiple targets
+    await runAiSuggest();
+}
+
+// ── runAiSuggestAll ───────────────────────────────────────────────────────────
+
+// AbortController for in-progress batch — cancelled on page unload
+
+// ── runAiSuggestAll — batch background version ───────────────────────────────
+
+async function runAiSuggestAll() {
+    const btn = document.getElementById('btn-ai-suggest-all');
+    btn.disabled = true;
+
+    // Collect targets from the select
+    let targets = [], direction, entityLabel;
+    if (AI_DIRECTION === 'row') {
+        entityLabel = 'row';
+        direction   = 'row';
+        const sel   = document.getElementById('ai-suggest-row-select');
+        targets     = [...sel.options].filter(o => o.value && !isNaN(parseInt(o.value)))
+                        .map(o => ({source_id: o.value, source_type: 'project_node',
+                                    label: o.dataset.label || o.text.trim()}));
+    } else {
+        entityLabel = 'column';
+        direction   = 'column';
+        const sel   = document.getElementById('ai-suggest-col-select');
+        const ptype = sel.options[0]?.dataset.type || 'dom_node';
+        if (ptype === 'project_node') {
+            targets = [...sel.options].filter(o => o.value)
+                        .map(o => ({source_id: o.value, source_type: 'project_node',
+                                    label: o.dataset.label || o.text.trim()}));
+        } else {
+            // bp_dc: each option value is a JSON array of {id, type} — unpack all,
+            // deduplicate by id so L1/L2 groups don't re-add their children.
+            const seen = new Set();
+            targets = [];
+            [...sel.options].forEach(o => {
+                if (!o.value) return;
+                try {
+                    JSON.parse(o.value).forEach(dc => {
+                        if (!seen.has(dc.id)) {
+                            seen.add(dc.id);
+                            targets.push({source_id: dc.id, source_type: 'dom_node',
+                                          label: dc.id});
+                        }
+                    });
+                } catch(e) {}
+            });
+        }
+    }
+
+    if (!targets.length) { btn.disabled = false; return; }
+
+    // Pre-count unscored cells across all target rows — sent to backend so
+    // inner_total is stable from the start (no accumulation drift during run)
+    const _unscoredCells = document.querySelectorAll('td.matrix-cell.cell-missing').length;
+
+    try {
+        const r = await apiFetch(AI_BATCH_START, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({direction, targets, skip_scored: true,
+                                  total_cells: _unscoredCells || null}),
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || _t('Failed to start batch'));
+
+        const jobId = d.job_id || d.task_id;
+        btn.textContent = '⏳ Running…';
+        // Clear previous results before starting a new batch
+        AI_RESULTS = [];
+        document.getElementById('ai-suggest-list').innerHTML = '';
+        document.getElementById('ai-suggest-empty').style.display = 'block';
+        document.getElementById('ai-suggest-filter-bar').style.display = 'none';
+        document.getElementById('ai-suggest-accept-all').style.display = 'none';
+        document.getElementById('ai-suggest-footer-status').textContent = '';
+        const _pb = document.getElementById('btn-ai-proposals');
+        if (_pb) _pb.style.display = 'none';
+        _currentJobId = jobId;
+        _persistJob(jobId);
+        _setLiveBadge(true);
+        _showProgress(`Analysing ${targets.length} ${entityLabel}s…`);
+        document.getElementById('ai-modal').style.display = 'flex';
+        document.getElementById('ai-suggest-panel').style.right = '0';
+        document.getElementById('ai-suggest-overlay').style.display = 'block';
+        _startPolling(entityLabel);
+    } catch(e) {
+        alert('Batch AI failed: ' + e.message);
+        btn.textContent = _t('Suggest All Rows');
+        btn.disabled = false;
+    }
+}
+
+
+function _showStopButton(show) {
+    // Stop button is now inside #ai-progress-block — no dynamic injection needed
+    const btn = document.getElementById('ai-stop-btn');
+    if (btn) btn.style.display = show ? '' : 'none';
+}
+
+async function cancelBatchJob() {
+    if (!_currentJobId) return;
+    try {
+        await apiFetch(`${AI_BATCH_URL}/${_currentJobId}/cancel`, { method: 'POST' });
+    } catch(e) {}
+    // UI update happens on next poll
+}
+
+function _makeCard(r) {
+    const tpl = document.getElementById('ai-card-tpl');
+    if (!tpl) return null;
+    const card = tpl.content.cloneNode(true).querySelector('.ai-card');
+    if (!card) return null;
+
+    card.dataset.targetId   = r.target_id;
+    card.dataset.targetType = r.target_type;
+    card.dataset.sourceId   = r.source_id;
+    card.dataset.sourceType = r.source_type;
+
+    card.querySelector('[data-f="name"]').textContent = r.target_name || r.source_name || '';
+
+    const beforeMeta = IMPACT_META[r.current_impact]  || IMPACT_META[null];
+    const afterMeta  = IMPACT_META[r.proposed_impact] || IMPACT_META[null];
+
+    const beforeEl = card.querySelector('[data-f="before"]');
+    if (beforeEl) { beforeEl.textContent = beforeMeta.label; beforeEl.style.color = beforeMeta.color; }
+
+    const afterEl = card.querySelector('[data-f="after"]');
+    if (afterEl) {
+        afterEl.textContent = afterMeta.label;
+        afterEl.style.background = afterMeta.color + '22';
+        afterEl.style.color = afterMeta.color;
+        afterEl.style.border = `1px solid ${afterMeta.color}55`;
+    }
+
+    const noChange = card.querySelector('[data-f="no-change"]');
+    if (noChange) noChange.style.display = r.is_change ? 'none' : '';
+    const acceptBtn = card.querySelector('[data-action="accept"]');
+    if (acceptBtn && !r.is_change) acceptBtn.style.opacity = '0.5';
+
+    const confColor = CONF_COLORS[r.confidence] || '#6b7280';
+    const confDot = card.querySelector('[data-f="conf-dot"]');
+    if (confDot) confDot.style.background = confColor;
+    const confLabel = card.querySelector('[data-f="conf-label"]');
+    if (confLabel) { confLabel.textContent = r.confidence; confLabel.style.color = confColor; }
+    const reasoning = card.querySelector('[data-f="reasoning"]');
+    if (reasoning) reasoning.textContent = r.reasoning || '';
+
+    const skipBtn = card.querySelector('[data-action="skip"]');
+    if (skipBtn) skipBtn.addEventListener('click', () => skipCard(card, r));
+    if (acceptBtn) acceptBtn.addEventListener('click', () => acceptCard(card, r));
+
+    return card;
+}
+
+function _updateFilterBar(results) {
+    const bar   = document.getElementById('ai-suggest-filter-bar');
+    const count = document.getElementById('ai-suggest-count');
+    if (bar)   bar.style.display   = 'flex';
+    if (count) count.textContent   = `${results.length} proposals`;
+
+    // Show/update the toolbar "Proposals" button
+    const btn = document.getElementById('btn-ai-proposals');
+    const btnCount = document.getElementById('btn-ai-proposals-count');
+    if (btn) {
+        btn.style.display = results.length > 0 ? '' : 'none';
+        if (btnCount) btnCount.textContent = results.length;
+    }
+}
+
+
+// ── Shared UI helpers ─────────────────────────────────────────────────────────
+
+function _showLoading(msg) {
+    // Delegate to _showProgress — keeps progress block as single source of truth
+    _showProgress(msg);
+    document.getElementById('ai-suggest-list').innerHTML = '';
+    document.getElementById('ai-suggest-filter-bar').style.display = 'none';
+    document.getElementById('ai-suggest-accept-all').style.display = 'none';
+    document.getElementById('ai-suggest-footer-status').textContent = '';
+}
+
+
+function renderAiCards(results) {
+    document.getElementById('ai-suggest-loading').style.display = 'none';
+
+    const changesOnly = document.getElementById('filter-changes-only').checked;
+    const highConfOnly = document.getElementById('filter-high-conf').checked;
+
+    const filtered = results.filter(r => {
+        if (r._accepted || r._skipped) return false;
+        if (changesOnly && !r.is_change) return false;
+        if (highConfOnly && r.confidence !== 'high') return false;
+        return true;
+    });
+
+    const tpl = document.getElementById('ai-card-tpl');
+    const list = document.getElementById('ai-suggest-list');
+    list.innerHTML = '';
+
+    if (filtered.length === 0) {
+        list.innerHTML = `<div style="padding:2rem 1.25rem; text-align:center; color:var(--text-muted); font-size:0.85rem;">
+            No suggestions match the current filters.</div>`;
+    }
+
+    filtered.forEach(r => {
+        const card = tpl.content.cloneNode(true).querySelector('.ai-card');
+        card.dataset.targetId = r.target_id;
+        card.dataset.targetType = r.target_type;
+        card.dataset.sourceId = r.source_id;
+        card.dataset.sourceType = r.source_type;
+
+        // Fill fields
+        card.querySelector('[data-f="name"]').textContent = r.target_name;
+
+        const beforeMeta = IMPACT_META[r.current_impact] || IMPACT_META[null];
+        const afterMeta  = IMPACT_META[r.proposed_impact] || IMPACT_META[null];
+
+        const beforeEl = card.querySelector('[data-f="before"]');
+        beforeEl.textContent = beforeMeta.label;
+        beforeEl.style.color = beforeMeta.color;
+
+        const afterEl = card.querySelector('[data-f="after"]');
+        afterEl.textContent = afterMeta.label;
+        afterEl.style.background = afterMeta.color + '22';
+        afterEl.style.color = afterMeta.color;
+        afterEl.style.border = `1px solid ${afterMeta.color}55`;
+
+        if (!r.is_change) {
+            card.querySelector('[data-f="no-change"]').style.display = '';
+            card.querySelector('[data-action="accept"]').style.opacity = '0.5';
+        }
+
+        const confColor = CONF_COLORS[r.confidence] || '#6b7280';
+        card.querySelector('[data-f="conf-dot"]').style.background = confColor;
+        card.querySelector('[data-f="conf-label"]').textContent = r.confidence;
+        card.querySelector('[data-f="conf-label"]').style.color = confColor;
+        card.querySelector('[data-f="reasoning"]').textContent = r.reasoning;
+
+        // Button handlers
+        card.querySelector('[data-action="skip"]').addEventListener('click', () => skipCard(card, r));
+        card.querySelector('[data-action="accept"]').addEventListener('click', () => acceptCard(card, r));
+
+        list.appendChild(card);
+    });
+
+    // Update filter bar & footer
+    document.getElementById('ai-suggest-filter-bar').style.display = 'flex';
+    document.getElementById('ai-suggest-count').textContent = `${filtered.length} suggestion${filtered.length !== 1 ? 's' : ''}`;
+    document.getElementById('ai-suggest-accept-all').style.display = filtered.length > 0 ? '' : 'none';
+
+    const pending = results.filter(r => !r._accepted && !r._skipped).length;
+    document.getElementById('ai-suggest-footer-status').textContent =
+        `${results.filter(r => r._accepted).length} accepted · ${results.filter(r => r._skipped).length} skipped · ${pending} pending`;
+}
+
+function applyAiFilter() {
+    renderAiCards(AI_RESULTS);
+}
+
+function skipCard(card, result) {
+    result._skipped = true;
+    card.style.opacity = '0.35';
+    card.style.transform = 'translateX(8px)';
+    setTimeout(() => { card.style.display = 'none'; updateFooterStatus(); }, 220);
+    // Record skip for LLM calibration (fire-and-forget)
+    try {
+        apiFetch(`/projects/{{ project.id }}/matrix/{{ matrix_key }}/ai-suggest/skip`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                source_id: result.source_id, source_type: result.source_type,
+                target_id: result.target_id, target_type: result.target_type,
+                confidence: result.confidence, proposed_score: result.proposed_score,
+            }),
+        }).catch(() => {});  // silent fail
+    } catch(_) {}
+}
+
+async function acceptCard(card, result) {
+    const btn = card.querySelector('[data-action="accept"]');
+    btn.disabled = true;
+    btn.textContent = '…';
+
+    try {
+        const resp = await apiFetch(AI_ACCEPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                source_type: result.source_type,
+                source_id: result.source_id,
+                target_type: result.target_type,
+                target_id: result.target_id,
+                proposed_score: result.proposed_score,
+                reasoning: result.reasoning,
+                confidence: result.confidence,
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) throw new Error(data.error || 'Failed');
+
+        // Mark result accepted
+        result._accepted = true;
+
+        // Show accepted state on card
+        card.querySelector('[data-action="skip"]').style.display = 'none';
+        btn.style.display = 'none';
+        card.querySelector('[data-f="accepted"]').style.display = 'block';
+        card.style.opacity = '0.7';
+
+        // Update matrix cell in the background
+        updateMatrixCell(data);
+
+        setTimeout(() => { card.style.display = 'none'; updateFooterStatus(); }, 1800);
+
+    } catch(err) {
+        btn.disabled = false;
+        btn.textContent = '✓ Accept';
+        card.querySelector('[data-f="reasoning"]').style.borderLeftColor = '#ef4444';
+        card.querySelector('[data-f="reasoning"]').textContent = `Error: ${err.message}`;
+    }
+}
+
+async function acceptAllVisible() {
+    const cards = document.querySelectorAll('#ai-suggest-list .ai-card');
+    for (const card of cards) {
+        if (card.style.display === 'none') continue;
+        const btn = card.querySelector('[data-action="accept"]');
+        if (!btn || btn.disabled) continue;
+        btn.click();
+        await new Promise(r => setTimeout(r, 300)); // stagger
+    }
+    // If no job is running (polling already finished), reset the toolbar button now.
+    // If the job is still running, the poll completion handler will reset it.
+    if (!_currentJobId && !_pollInterval) {
+        const allBtn = document.getElementById('btn-ai-suggest-all');
+        if (allBtn && allBtn.textContent.includes('Running')) {
+            allBtn.textContent = _t('Suggest All Rows');
+            allBtn.disabled = false;
+        }
+        _showStopButton(false);
+        _setLiveBadge(false);
+    }
+}
+
+function updateMatrixCell(data) {
+    // Find the cell in the matrix and update its visual state
+    const td = document.querySelector(
+        `td[data-src-id="${data.source_id}"][data-tgt-id="${data.target_id}"]`
+    );
+
+    // ── Sync EDGES so Save All / discard are aware of this cell ──────────────
+    // The cell key mirrors the format used by batch-score: "srcType:srcId|tgtType:tgtId"
+    const cellKey = `${data.source_type}:${data.source_id}|${data.target_type}:${data.target_id}`;
+    EDGES[cellKey]    = { ...(EDGES[cellKey] || {}), impact: data.impact, score_source: data.source, impact_note: data.impact_note || (EDGES[cellKey] || {}).impact_note || '' };
+    ORIGINAL[cellKey] = { ...(ORIGINAL[cellKey] || {}), impact: data.impact, score_source: data.source, impact_note: data.impact_note || (ORIGINAL[cellKey] || {}).impact_note || '' };
+    // Both EDGES and ORIGINAL are set to the same value: the cell is already
+    // persisted server-side by accept_ai_suggestion, so it should NOT appear
+    // in the "unsaved" counter — but it will survive a Save All without being wiped.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    if (!td) return;
+
+    // Remove old impact class
+    td.className = td.className.replace(/cell-(critical|highly|significant|some|none)/g, '').trim();
+
+    const classMap = {
+        critical: 'cell-critical', highly_significant: 'cell-highly',
+        significant: 'cell-significant', some_value: 'cell-some', no_value: 'cell-none',
+    };
+    if (data.impact && classMap[data.impact]) {
+        td.classList.add(classMap[data.impact]);
+    }
+
+    // Update content
+    const labelMap = {
+        critical: 'Critical', highly_significant: 'High',
+        significant: 'Signif.', some_value: 'Some', no_value: 'None',
+    };
+    td.innerHTML = `<div class="cell-content"><div class="cell-impact">${labelMap[data.impact] || ''}</div></div>`;
+
+    // Re-apply threshold filter
+    if (typeof mxReapplyThreshold === 'function') mxReapplyThreshold(td);
+
+    // Flash
+    td.style.outline = '2px solid var(--success,#22c55e)';
+    setTimeout(() => { td.style.outline = ''; }, 1500);
+}
+
+function updateFooterStatus() {
+    const accepted = AI_RESULTS.filter(r => r._accepted).length;
+    const skipped  = AI_RESULTS.filter(r => r._skipped).length;
+    const pending  = AI_RESULTS.filter(r => !r._accepted && !r._skipped).length;
+    document.getElementById('ai-suggest-footer-status').textContent =
+        `${accepted} accepted · ${skipped} skipped · ${pending} pending`;
+    document.getElementById('ai-suggest-accept-all').style.display = pending > 0 ? '' : 'none';
+}
+
+function mxSetDensity(mode) {
+    const wrapper = document.getElementById('mx-density-wrapper');
+    wrapper.classList.remove('mx-density-compact', 'mx-density-full');
+    wrapper.classList.add('mx-density-' + mode);
+    document.querySelectorAll('.mx-seg-btn').forEach(btn => {
+        btn.classList.toggle('mx-seg-active', btn.id === 'density-' + mode);
+    });
+}
+
+const _IMPACT_TO_SCORE = {
+    critical: 4, highly_significant: 3, significant: 2, some_value: 1, no_value: 0
+};
+let _mxThreshold = 0;
+
+function mxSetThreshold(score) {
+    _mxThreshold = score;
+
+    // Sync select value (in case called programmatically)
+    const sel = document.getElementById('mx-threshold-select');
+    if (sel) sel.value = score;
+
+    // Apply / remove cell-below-threshold on every data cell
+    document.querySelectorAll('.matrix-cell').forEach(td => {
+        let cellScore = null;
+        if (td.classList.contains('cell-critical'))         cellScore = 4;
+        else if (td.classList.contains('cell-highly'))      cellScore = 3;
+        else if (td.classList.contains('cell-significant')) cellScore = 2;
+        else if (td.classList.contains('cell-some'))        cellScore = 1;
+        else if (td.classList.contains('cell-none'))        cellScore = 0;
+        // Unscored (null): hide when threshold > 0, show when threshold = 0
+        const below = (cellScore === null) ? (score > 0) : (cellScore < score);
+        td.classList.toggle('cell-below-threshold', below);
+    });
+}
+
+// Re-apply threshold after a cell is saved (called from updateCellUI)
+function mxReapplyThreshold(td) {
+    if (_mxThreshold === 0) {
+        td.classList.remove('cell-below-threshold');
+        return;
+    }
+    let cellScore = null;
+    if (td.classList.contains('cell-critical'))         cellScore = 4;
+    else if (td.classList.contains('cell-highly'))      cellScore = 3;
+    else if (td.classList.contains('cell-significant')) cellScore = 2;
+    else if (td.classList.contains('cell-some'))        cellScore = 1;
+    else if (td.classList.contains('cell-none'))        cellScore = 0;
+    const below = (cellScore === null) ? true : (cellScore < _mxThreshold);
+    td.classList.toggle('cell-below-threshold', below);
+}
+</script>
+{% endif %}
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "edge" %}
+{% set ann_object_id        = 0 %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

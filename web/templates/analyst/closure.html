@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "analyst/_macros.html" import styles, level %}
+{% block title %}{{ _("What the run changed") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+  <a href="/projects/{{ project.id }}/documents/analysis/{{ C.run.id }}/review">{{ C.run.label or ('#' ~ C.run.run_number) }}</a> / <strong>{{ _("What the run changed") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{% set kinds = {'contradiction': _('contradictions'), 'rupture': _('ruptures'), 'rupture_exposure': _('realizations exposed'), 'recovery': _('recoveries'), 'enablement': _('realizations enabled'), 'expired_promise': _('expired promises')} %}
+<div class="page-header"><div>
+  <h1>{{ _("What the run changed") }} — {{ C.run.label or ('#' ~ C.run.run_number) }}</h1>
+  <p class="aj-muted" style="margin:0.2rem 0 0;">{% if C.left %}{{ _("%(n)s signals still wait for arbitration: this report is provisional.", n=C.left) }}{% else %}{{ _("Every signal of this run has been arbitrated.") }}{% endif %}</p>
+</div></div>
+<div class="aj-grid">
+  <div class="aj-tile"><div class="aj-num">{{ (C.counts.validated or 0) + (C.counts.reformulated or 0) }}</div><div class="aj-lbl">{{ _("signals kept as evidence") }}</div>
+    <div class="aj-sub">{{ _("%(r)s rejected · %(d)s deferred · %(s)s set aside", r=C.counts.rejected or 0, d=C.counts.deferred or 0, s=C.counts.set_aside or 0) }}</div></div>
+  <div class="aj-tile"><div class="aj-num">{{ C.units | length }}</div><div class="aj-lbl">{{ _("capabilities informed") }}</div></div>
+  <div class="aj-tile"><div class="aj-num">{{ C.levels | length }}</div><div class="aj-lbl">{{ _("levels moved") }}</div></div>
+  <a class="aj-tile" href="/projects/{{ project.id }}/documents/tensions"><div class="aj-num">{{ C.tensions.values() | map('length') | sum }}</div><div class="aj-lbl">{{ _("tensions raised") }}</div>
+    <div class="aj-sub">{% for k, v in C.tensions | dictsort %}{{ v | length }} {{ kinds.get(k, k) }}{% if not loop.last %} · {% endif %}{% endfor %}</div></a>
+  <div class="aj-tile"><div class="aj-num">{{ C.lead_days if C.lead_days is not none else '—' }}</div><div class="aj-lbl">{{ _("median days from a document's arrival to the arbitration of its signals") }}</div></div>
+</div>
+<section class="aj-section"><h2>{{ _("Business targets") }}</h2>
+  <p style="margin:0 0 0.3rem;"><strong class="aj-down">{{ _("More exposed") }}</strong> <span class="aj-muted">{{ _("(degradations on the capabilities they rely on)") }}</span></p>
+  {% if C.bt_more_exposed %}<ul class="aj-list">{% for b in C.bt_more_exposed %}<li>{{ b }}</li>{% endfor %}</ul>{% else %}<p class="aj-muted">—</p>{% endif %}
+  <p style="margin:0.6rem 0 0.3rem;"><strong class="aj-up">{{ _("Better covered") }}</strong> <span class="aj-muted">{{ _("(reinforcements only)") }}</span></p>
+  {% if C.bt_better_covered %}<ul class="aj-list">{% for b in C.bt_better_covered %}<li>{{ b }}</li>{% endfor %}</ul>{% else %}<p class="aj-muted">—</p>{% endif %}
+</section>
+<section class="aj-section"><h2>{{ _("Levels moved by this run") }}</h2>
+{% if C.levels %}<table class="data-table" style="font-size:0.8rem;"><thead><tr><th>{{ _("Capability") }}</th><th>{{ _("Component") }}</th><th>{{ _("Before") }}</th><th>{{ _("After") }}</th></tr></thead><tbody>
+{% for h in C.levels %}<tr><td>{{ h.label }}</td><td>{{ h.component or '—' }}</td><td>{{ level(h.before) }}</td><td class="{{ 'aj-up' if h.up else 'aj-down' }}">{{ level(h.after) }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="aj-muted">{{ _("No level was changed by the signals of this run.") }}</p>{% endif %}
+</section>
+<section class="aj-section"><h2>{{ _("Capabilities informed") }}</h2>
+{% if C.units %}<ul class="aj-list">{% for u in C.units %}<li><a href="/projects/{{ project.id }}/{{ ('readiness/dc/' ~ u.key) if u.key.startswith('n:') else ('dc-dashboard/' ~ u.key) }}">{{ u.label }}</a> <span class="aj-muted">· {{ _("%(n)s signals", n=u.n) }}</span></li>{% endfor %}</ul>
+{% else %}<p class="aj-muted">—</p>{% endif %}
+</section>
+<section class="aj-section"><h2>{{ _("What next") }}</h2><p style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+  {% if C.left %}<a class="btn btn-primary btn-sm" href="/projects/{{ project.id }}/documents/analysis/{{ C.run.id }}/review">{{ _("Finish the arbitration") }}</a>{% endif %}
+  {% if C.tensions.values() | map('length') | sum %}<a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/documents/tensions">{{ _("Settle the tensions or open a decision case") }}</a>{% endif %}
+  <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/my-workspace">{{ _("Back to my work") }}</a></p></section>
+{% endblock %}

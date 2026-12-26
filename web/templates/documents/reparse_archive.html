@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>{{ _("Re-parse archive — %(filename)s", filename=meta.document.title or meta.document.filename) }}</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;color:#1a1c2e;margin:2rem auto;max-width:1100px;padding:0 1rem;font-size:13px}
+h1{font-size:20px;margin:0 0 .3rem}h2{font-size:15px;margin:1.6rem 0 .4rem;border-bottom:2px solid #5B4FD3;padding-bottom:.2rem}
+.meta{color:#555;margin-bottom:1rem}.kpis{display:flex;gap:.6rem;flex-wrap:wrap;margin:.8rem 0}
+.kpi{border:1px solid #ccc;border-radius:6px;padding:.4rem .7rem}.kpi b{display:block;font-size:17px}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:.3rem}th,td{border-bottom:1px solid #ddd;padding:.3rem .4rem;text-align:left;vertical-align:top}
+th{background:#f3f2fb}tr.human td:first-child{border-left:3px solid #f59e0b}.badge{display:inline-block;border:1px solid #f59e0b;background:#fff4e0;border-radius:99px;padding:0 .4rem;margin:0 .2rem .2rem 0;font-size:12px}
+.muted{color:#666}.quote{color:#555;font-style:italic}.note{background:#f7f7fb;border:1px solid #ddd;border-radius:6px;padding:.5rem .7rem;margin:.6rem 0}
+@media print{body{margin:0;max-width:none}tr{page-break-inside:avoid}}
+</style></head><body>
+<h1>Re-parse archive</h1>
+<div class="meta">{{ _("Document") }} <strong>#{{ meta.document.id }} — {{ meta.document.title or meta.document.filename }}</strong> {{ _("· project %(name)s · saved %(created_at)s by %(name2)s · STRADA %(strada_version)s", name=meta.project.name, created_at=meta.created_at, name2=meta.created_by.name or "—", strada_version=meta.strada_version) }}</div>
+<div class="note">{{ _("This document was re-parsed and the results below were deleted. Annotations were") }} <strong>{{ _("kept") }}</strong> and moved onto the document (section “Annotations kept”). The complete data (all columns, original ids) is in <code>data.json</code> in the same archive.</div>
+
+<div class="kpis">
+{% for key, label in [("signals","signals"),("signals_with_human_work","signals with analyst work"),("signals_applied","signals applied to the structure"),("decision_cases","decision cases"),("decision_cases_with_human_work","decision cases advanced beyond draft"),("node_proposals","node proposals"),("analyst_evidence","analyst-tagged evidence"),("ai_evidence","AI evidence")] %}
+{% if details.summary[key] %}<div class="kpi"><b>{{ details.summary[key] }}</b>{{ label }}</div>{% endif %}
+{% endfor %}<div class="kpi"><b>{{ moves|length }}</b>{{ _("annotations kept") }}</div></div>
+
+{% if details.signals %}<h2>{{ _("Signals") }}</h2><table><thead><tr><th>#</th><th>{{ _("Signal") }}</th><th>{{ _("Source") }}</th><th>{{ _('DC anchor') }}</th><th>{{ _("Class / direction") }}</th><th>{{ _("Status") }}</th><th>{{ _("Analyst work") }}</th><th>{{ _("Linked") }}</th></tr></thead><tbody>
+{% for s in details.signals %}<tr class="{{ 'human' if s.human_work }}"><td>{{ s.id }}</td><td>{{ s.description }}{% if s.excerpt %}<div class="quote">“{{ s.excerpt }}”</div>{% endif %}{% if s.note %}<div><strong>{{ _("Analyst note:") }}</strong> {{ s.note }}</div>{% endif %}</td><td class="muted">{{ s.where }}{% if s.run %}<br>{{ _('run #%(run)s', run=s.run) }}{% endif %}</td><td>{{ s.dc_anchor }}</td><td>{{ s.signal_class }} {{ s.direction }}<br><span class="muted">{{ s.dimension }}</span></td><td>{{ s.status }}{% if s.intensity %}<br>{{ s.intensity }}{% endif %}</td><td>{% for w in s.human_work %}<span class="badge">{{ w }}</span>{% endfor %}</td><td class="muted">{% if s.decision_cases %}{{ ngettext('%(num)s decision', '%(num)s decisions', s.decision_cases) }} {% endif %}{% if s.tensions %}{{ ngettext('%(num)s tension', '%(num)s tensions', s.tensions) }}{% endif %}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+
+{% if details.decision_cases %}<h2>{{ _("Decision cases") }}</h2><table><thead><tr><th>#</th><th>{{ _("Case") }}</th><th>{{ _("Status") }}</th><th>{{ _("Severity") }}</th><th>{{ _("Owner") }}</th><th>{{ _("Signal") }}</th><th>{{ _("Progress made") }}</th></tr></thead><tbody>
+{% for c in details.decision_cases %}<tr class="{{ 'human' if c.human_work }}"><td>{{ c.id }}</td><td><strong>{{ c.title }}</strong><div class="muted">{{ c.description }}</div></td><td>{{ c.status }}</td><td>{{ c.severity }}</td><td>{{ c.owner }}</td><td>#{{ c.signal_id }}</td><td>{% for w in c.human_work %}<span class="badge">{{ w }}</span>{% endfor %}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+
+{% if details.analyst_evidence %}<h2>{{ _("Evidence tagged by an analyst") }}</h2><table><thead><tr><th>{{ _("Linked to") }}</th><th>{{ _("Passage") }}</th><th>{{ _("Note") }}</th><th>{{ _('By') }}</th><th>{{ _("Date") }}</th></tr></thead><tbody>
+{% for e in details.analyst_evidence %}<tr class="human"><td>{{ e.entity }}</td><td class="muted">{{ e.where }}</td><td>{{ e.note }}</td><td>{{ e.by }}</td><td>{{ e.date }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+
+{% if details.node_proposals %}<h2>{{ _("Node proposals") }}</h2><table><thead><tr><th>#</th><th>{{ _("Proposed node") }}</th><th>{{ _("Level") }}</th><th>{{ _("Source") }}</th><th>{{ _("Status") }}</th><th>{{ _("Progress made") }}</th></tr></thead><tbody>
+{% for n in details.node_proposals %}<tr class="{{ 'human' if n.human_work }}"><td>{{ n.id }}</td><td>{{ n.name }}</td><td>{{ n.target_level }}</td><td class="muted">{{ n.where }}</td><td>{{ n.status }}</td><td>{% for w in n.human_work %}<span class="badge">{{ w }}</span>{% endfor %}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+
+<h2>{{ _("Annotations kept (%(moves)s)", moves=moves|length) }}</h2>
+{% if moves %}<table><thead><tr><th>#</th><th>{{ _("Annotation") }}</th><th>{{ _('By') }}</th><th>{{ _("Was attached to") }}</th><th>{{ _("Now attached to") }}</th></tr></thead><tbody>
+{% for m in moves %}<tr><td>{{ m.annotation_id }}{% if m.is_reply %} <span class="muted">{{ _("(reply)") }}</span>{% endif %}</td><td>{{ m.body }}<div class="muted">{{ m.kind }}{% if m.resolved %} · {{ _('resolved') }}{% endif %}</div></td><td>{{ m.author }}<div class="muted">{{ m.created_at }}</div></td><td>{{ m.from_type }} #{{ m.from_id }}{% if m.from_label %}<div class="muted">{{ m.from_label }}</div>{% endif %}</td><td>{{ _("document #%(to_id)s", to_id=m.to_id) }}<div class="muted">{{ m.new_label }}</div></td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="muted">{{ _("No annotation was attached to the deleted objects.") }}</p>{% endif %}
+
+{% if cleared %}<h2>{{ _("Links cleared on rows that were kept (%(cleared)s)", cleared=cleared|length) }}</h2><table><thead><tr><th>{{ _("Table") }}</th><th>{{ _("Row") }}</th><th>{{ _("Column") }}</th><th>{{ _("Old value") }}</th></tr></thead><tbody>
+{% for c in cleared[:500] %}<tr><td>{{ c.table }}</td><td>{{ c.pk }}</td><td>{{ c.column }}</td><td>{{ c.old_value }} <span class="muted">({{ c.pointed_at }})</span></td></tr>{% endfor %}
+</tbody></table>{% if cleared|length > 500 %}<p class="muted">{{ _("… %(cleared)s more in data.json", cleared=cleared|length - 500) }}</p>{% endif %}{% endif %}
+
+<h2>{{ _("All tables deleted") }}</h2><table style="max-width:420px"><tbody>{% for label, n in impact.deleted.items() %}<tr><td>{{ label }}</td><td style="text-align:right">{{ n }}</td></tr>{% endfor %}<tr><td>{{ _("passages") }}</td><td style="text-align:right">{{ impact.passages }}</td></tr></tbody></table>
+</body></html>

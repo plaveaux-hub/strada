@@ -1,0 +1,729 @@
+{% extends "base.html" %}
+{% block title %}{{ level_label }} — {{ project.name }}{% endblock %}{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <strong>{{ level_label }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="flex-between" style="margin-bottom:0.75rem;">
+    <h1 style="font-size:1.5rem;">{{ level_label }}</h1>
+    <div class="btn-group">
+        {% if level in ('business_target', 'critical_capability', 'business_process', 'realization') %}
+        <button class="ai-btn" data-on-click='[["call","openDiscoverModal",[],0]]' title="{{ _('Discover from documents (AI)') }}" aria-label="{{ _('Discover from documents') }}">
+                <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+                {{ _("Discover from documents") }}
+            </button>
+        {% endif %}
+        <a href="/projects/{{ project.id }}/import/{{ level }}" class="btn btn-primary btn-small">{{ _("📥 Import Excel") }}</a>
+    </div>
+</div>
+
+{% if collection_runs %}
+<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.75rem;flex-wrap:wrap;">
+    <span style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">{{ _("Period:") }}</span>
+    <a href="?{{ '' }}"
+       class="btn btn-ghost btn-small {% if not period_filter %}active{% endif %}"
+       style="font-size:0.75rem;padding:0.15rem 0.55rem;">{{ _("All") }}</a>
+    {% for cr in collection_runs %}
+    <a href="?period={{ cr.period_label | urlencode }}"
+       class="btn btn-ghost btn-small {% if period_filter == cr.period_label %}active{% endif %}"
+       style="font-size:0.75rem;padding:0.15rem 0.55rem;">
+        {{ cr.period_label }}
+        {% if cr.is_baseline %}<span style="color:#f59e42;margin-left:2px;">★</span>{% endif %}
+        {% if active_run and cr.id == active_run.id %}<span style="color:#34d399;margin-left:2px;">●</span>{% endif %}
+    </a>
+    {% endfor %}
+    {% if active_run %}
+    <span style="font-size:0.75rem;color:var(--text-faint);margin-left:0.5rem;">
+        {{ _("Active:") }} <strong style="color:var(--text);">{{ active_run.period_label }}</strong>
+    </span>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if nodes %}
+
+<!-- ── Layout: table + sliding detail pane ─────────────────────────── -->
+<div style="display:flex;gap:0;position:relative;">
+
+  <!-- Table -->
+  <div id="nodes-table-wrap" style="flex:1;min-width:0;transition:margin-right .22s ease;">
+    <table class="data-table" id="nodes-table">
+      <thead>
+        <tr>
+          <th class="col-order">#</th>
+          <th>{{ _("Name") }}</th>
+          <th>{{ _("Description") }}</th>
+          <th style="width:90px;">{{ _("Status") }}</th>
+          <th class="col-actions"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for node in nodes %}
+        <tr class="node-row" data-node-id="{{ node.id }}"
+            data-name="{{ node.name | e }}"
+            data-description="{{ node.description or '' | e }}"
+            data-status="{{ node.status or 'draft' }}"
+            data-depth="{{ node._depth or 0 }}"
+            data-on-click='[["call","openNodePanel",[{"$":"el"}],0]]'
+            style="cursor:pointer;">
+          <td class="col-order">{{ loop.index }}</td>
+          <td>
+            <span style="margin-left:{{ (node._depth or 0) * 1.2 }}rem;">
+              <a href="/projects/{{ project.id }}/nodes/{{ level }}/{{ node.id }}"
+                 style="color:inherit;text-decoration:none;"
+                 data-stop
+                 title="{{ _('Open detail page') }}">{{ node.name }}</a>
+            </span>
+          </td>
+          <td style="color:var(--text-muted);font-size:.85rem;">
+            {{ node.description or '' }}
+          </td>
+          <td>
+            <span class="badge badge-{{ node.status or 'draft' }}">{{ node.status or 'draft' }}</span>
+            {% if node.temporal_status and node.temporal_status != 'unchanged' %}
+            <span class="badge" style="margin-left:3px;font-size:0.75rem;padding:0.05rem 0.3rem;
+              background:{% if node.temporal_status == 'new' %}rgba(52,211,153,0.15){% elif node.temporal_status == 'updated' %}rgba(245,158,66,0.15){% else %}rgba(239,68,68,0.15){% endif %};
+              color:{% if node.temporal_status == 'new' %}#34d399{% elif node.temporal_status == 'updated' %}#f59e42{% else %}#ef4444{% endif %};
+              border:1px solid {% if node.temporal_status == 'new' %}rgba(52,211,153,0.3){% elif node.temporal_status == 'updated' %}rgba(245,158,66,0.3){% else %}rgba(239,68,68,0.3){% endif %};">
+              {{ node.temporal_status }}
+            </span>
+            {% endif %}
+            {% if node.period_label %}
+            <span style="display:block;font-size:0.75rem;color:var(--text-faint);margin-top:2px;">{{ node.period_label }}</span>
+            {% endif %}
+          </td>
+          <td class="table-actions" data-stop>
+            {% if node.status != 'validated' %}
+            <button class="table-action-btn" title="{{ _('Validate') }}"
+                    data-on-click='[["call","nodeAction",[{{ (node.id)|tojson }},"validate",{"$":"el"}],0]]'>✓</button>
+            {% else %}
+            <button class="table-action-btn" title="{{ _('Revert to draft') }}" style="opacity:.5;"
+                    data-on-click='[["call","nodeAction",[{{ (node.id)|tojson }},"unvalidate",{"$":"el"}],0]]'>↩</button>
+            {% endif %}
+            <button class="table-action-btn table-action-danger" title="{{ _('Delete') }}"
+                    data-on-click='[["call","nodeDelete",[{{ (node.id)|tojson }},{"$":"el"}],0]]'>✗</button>
+            <button class="ann-trigger-btn" style="padding:.15rem .35rem;font-size:0.75rem;"
+                    data-on-click='[["stop"],["call","openAnnotationDrawer",["node",{{ (node.id)|string|tojson }},{{ ((level_label|string) ~ ": " ~ (node.name|string|truncate(60,True,"…")))|tojson }}],0]]'
+                    title="{{ _('Annotations') }}">
+                <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr class="table-add-row" data-stop>
+          <td class="col-order" style="color:var(--text-faint)">+</td>
+          <td colspan="3">
+            <div style="display:flex;gap:.5rem;align-items:center;">
+              <input type="text" id="add-name" placeholder="+ Add new {{ level_singular }}..."
+                     class="table-add-input" style="flex:2;"
+                     data-on-keydown='[["when_key","Enter",[["call","addNode",[],0]]]]'>
+              <input type="text" id="add-desc" placeholder="{{ _('Description (optional)') }}"
+                     class="table-add-input" style="flex:2;color:var(--text-muted);"
+                     data-on-keydown='[["when_key","Enter",[["call","addNode",[],0]]]]'>
+              <button class="btn btn-primary btn-small" style="opacity:.7;"
+                      data-on-click='[["call","addNode",[],0]]'>{{ _("Add") }}</button>
+            </div>
+          </td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <!-- Sliding detail pane -->
+  <div id="node-detail-pane" style="
+       width:0;opacity:0;overflow:hidden;
+       transition:width .22s ease,opacity .22s ease;
+       position:sticky;top:1rem;align-self:flex-start;
+       flex-shrink:0;max-height:80vh;overflow-y:auto;">
+    <div id="node-detail-inner"
+         style="width:360px;padding:1rem 1.1rem;
+                border:1px solid var(--border);border-radius:var(--radius-md);
+                background:var(--surface);font-size:.85rem;">
+    </div>
+  </div>
+</div>
+
+{% else %}
+<!-- Empty State -->
+<div class="empty-state">
+  <div class="empty-state-icon">📋</div>
+  <h3>{{ _("No %(level_label)s yet", level_label=level_label) }}</h3>
+  <p>{{ _("Start by importing from an Excel file or adding your first item manually below.") }}</p>
+  <div class="btn-group">
+    <a href="/projects/{{ project.id }}/import/{{ level }}" class="btn btn-primary">{{ _("📥 Import from Excel") }}</a>
+  </div>
+  <div style="margin-top:1.5rem;max-width:400px;margin-left:auto;margin-right:auto;">
+    <div style="display:flex;gap:.5rem;">
+      <input type="text" id="add-name" placeholder="{{ _('Or type a name to add manually...') }}"
+             class="form-control" data-on-keydown='[["when_key","Enter",[["call","addNode",[],0]]]]'>
+      <button class="btn btn-secondary" data-on-click='[["call","addNode",[],0]]'>{{ _("Add") }}</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Name": _("Name"), "Description": _("Description"), "💾 Save": _("💾 Save"), "\u2713 Validate": _("\u2713 Validate"), "\u21a9 Draft": _("\u21a9 Draft"), "🔍 Detail": _("🔍 Detail"), "\u2717 Delete": _("\u2717 Delete")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Name is required": _("Name is required"), "Action failed": _("Action failed"), "Revert to draft": _("Revert to draft"), "Validated \u2713": _("Validated \u2713"), "Delete this item? This cannot be undone.": _("Delete this item? This cannot be undone."), "Delete failed": _("Delete failed"), "Added \u2713": _("Added \u2713"), "Add failed": _("Add failed")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const _PID   = {{ project.id }};
+const _LEVEL = "{{ level }}";
+let _activeNodeId = null;
+
+/* ── Open / close detail pane ─────────────────────────────────────── */
+function openNodePanel(tr) {
+  const nid = +tr.dataset.nodeId;
+  if (_activeNodeId === nid) { closeNodePanel(); return; }
+  _activeNodeId = nid;
+
+  document.querySelectorAll('.node-row').forEach(r => r.classList.remove('node-row-active'));
+  tr.classList.add('node-row-active');
+
+  renderNodePanel(tr.dataset);
+
+  const pane = document.getElementById('node-detail-pane');
+  pane.style.display = 'block';
+  requestAnimationFrame(() => {
+    pane.style.width  = '360px';
+    pane.style.opacity = '1';
+  });
+  document.getElementById('nodes-table-wrap').style.marginRight = '0';
+}
+
+function closeNodePanel() {
+  _activeNodeId = null;
+  document.querySelectorAll('.node-row').forEach(r => r.classList.remove('node-row-active'));
+  const pane = document.getElementById('node-detail-pane');
+  pane.style.width   = '0';
+  pane.style.opacity = '0';
+  setTimeout(() => { pane.style.display = 'none'; }, 230);
+}
+
+function renderNodePanel(d) {
+  const nid    = d.nodeId;
+  const status = d.status || 'draft';
+  const sColor = { validated:'var(--success)', draft:'var(--text-muted)', archived:'var(--text-faint)' }[status] || 'var(--text-muted)';
+  const sIcon  = status === 'validated' ? '✓' : status === 'archived' ? '⊘' : '○';
+
+  let html = `
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.9rem;">
+    <span style="color:${sColor};font-size:.78rem;font-weight:700;text-transform:uppercase;">${sIcon} ${status}</span>
+    <button data-on-click="${dataOn([["call","closeNodePanel",[],0]])}"
+            style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:1.2rem;line-height:1;padding:.1rem .3rem;">&times;</button>
+  </div>
+
+  <div style="margin-bottom:.75rem;">
+    <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.3rem;">${_t('Name')}</div>
+    <input id="pn-name" type="text" value="${_e(d.name)}"
+           style="width:100%;font-size:.9rem;font-weight:600;padding:.35rem .5rem;
+                  border:1px solid var(--border);border-radius:4px;
+                  background:var(--surface);color:var(--text);">
+  </div>
+
+  <div style="margin-bottom:.9rem;">
+    <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.3rem;">${_t('Description')}</div>
+    <textarea id="pn-desc" rows="4"
+              style="width:100%;font-size:.82rem;padding:.35rem .5rem;resize:vertical;
+                     border:1px solid var(--border);border-radius:4px;
+                     background:var(--surface);color:var(--text);line-height:1.5;">${_e(d.description || '')}</textarea>
+  </div>
+
+  <div style="display:flex;gap:.4rem;flex-wrap:wrap;padding-top:.6rem;border-top:1px solid var(--border);">
+    <button class="btn btn-small btn-primary" data-on-click="${dataOn([["call","saveNodeEdits",[((nid))],0]])}">${_t('💾 Save')}</button>`;
+
+  if (status !== 'validated') {
+    html += `<button class="btn btn-small btn-success" data-on-click="${dataOn([["call","nodeAction",[((nid)),"validate"],0]])}">${_t('✓ Validate')}</button>`;
+  } else {
+    html += `<button class="btn btn-small btn-secondary" style="opacity:.65;" data-on-click="${dataOn([["call","nodeAction",[((nid)),"unvalidate"],0]])}">${_t('↩ Draft')}</button>`;
+  }
+
+  html += `
+    <a href="/projects/${_PID}/nodes/${_LEVEL}/${nid}"
+       class="btn btn-small btn-ghost" style="text-decoration:none;" data-stop>
+       ${_t('🔍 Detail')}
+    </a>
+    <button class="btn btn-small btn-ghost" style="color:var(--danger);"
+            data-on-click="${dataOn([["call","nodeDelete",[((nid))],0]])}">${_t('✗ Delete')}</button>
+  </div>`;
+
+  document.getElementById('node-detail-inner').innerHTML = html;
+
+  // Auto-save on Enter in name field
+  document.getElementById('pn-name').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); saveNodeEdits(nid); }
+  });
+}
+
+/* ── Save edits from panel ─────────────────────────────────────────── */
+async function saveNodeEdits(nid) {
+  const name = document.getElementById('pn-name')?.value.trim();
+  const desc = document.getElementById('pn-desc')?.value.trim();
+  if (!name) { showToast(_t('Name is required'), 'error'); return; }
+
+  // Save name
+  await _inlineEdit(nid, 'name', name);
+  // Save description
+  await _inlineEdit(nid, 'description', desc);
+
+  // Update row in table without reload
+  const tr = document.querySelector(`.node-row[data-node-id="${nid}"]`);
+  if (tr) {
+    tr.dataset.name        = name;
+    tr.dataset.description = desc;
+    tr.cells[1].querySelector('a').textContent = name;
+    tr.cells[2].textContent = desc;
+  }
+  showToast('Saved', 'success');
+}
+
+async function _inlineEdit(nid, field, value) {
+  return apiFetch(`/projects/${_PID}/nodes/${_LEVEL}/${nid}/inline-edit`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ field, value }),
+  });
+}
+
+/* ── Validate / Unvalidate ─────────────────────────────────────────── */
+async function nodeAction(nid, action, btnEl) {
+  const r = await apiFetch(`/projects/${_PID}/nodes/${_LEVEL}/${nid}/${action}`, {
+    method: 'POST',
+    headers: {'X-Requested-With':'XMLHttpRequest'},
+  });
+  if (!r.ok) { showToast(_t('Action failed'), 'error'); return; }
+
+  const newStatus = action === 'validate' ? 'validated' : 'draft';
+  const tr = document.querySelector(`.node-row[data-node-id="${nid}"]`);
+  if (tr) {
+    tr.dataset.status = newStatus;
+    // Update badge
+    const badge = tr.querySelector('.badge');
+    if (badge) {
+      badge.className = `badge badge-${newStatus}`;
+      badge.textContent = newStatus;
+    }
+    // Swap action button
+    const actCell = tr.querySelector('.table-actions');
+    if (actCell) {
+      const valBtn = actCell.querySelector('button:first-child');
+      if (valBtn) {
+        if (newStatus === 'validated') {
+          valBtn.title = _t('Revert to draft');
+          valBtn.style.opacity = '.5';
+          valBtn.textContent = '↩';
+          valBtn.onclick = () => nodeAction(nid, 'unvalidate', valBtn);
+        } else {
+          valBtn.title = 'Validate';
+          valBtn.style.opacity = '';
+          valBtn.textContent = '✓';
+          valBtn.onclick = () => nodeAction(nid, 'validate', valBtn);
+        }
+      }
+    }
+  }
+  // Refresh panel if open
+  if (_activeNodeId === nid) {
+    const updTr = document.querySelector(`.node-row[data-node-id="${nid}"]`);
+    if (updTr) renderNodePanel(updTr.dataset);
+  }
+  showToast(newStatus === 'validated' ? _t('Validated ✓') : 'Reverted to draft', 'success');
+}
+
+/* ── Delete ────────────────────────────────────────────────────────── */
+async function nodeDelete(nid, btnEl) {
+  if (!confirm(_t('Delete this item? This cannot be undone.'))) return;
+  const r = await apiFetch(`/projects/${_PID}/nodes/${_LEVEL}/${nid}/delete`, {
+    method: 'POST',
+    headers: {'X-Requested-With':'XMLHttpRequest'},
+  });
+  if (!r.ok) { showToast(_t('Delete failed'), 'error'); return; }
+  const tr = document.querySelector(`.node-row[data-node-id="${nid}"]`);
+  if (tr) tr.remove();
+  if (_activeNodeId === nid) closeNodePanel();
+  showToast('Deleted', 'success');
+}
+
+/* ── Add node ──────────────────────────────────────────────────────── */
+async function addNode() {
+  const nameEl = document.getElementById('add-name');
+  const descEl = document.getElementById('add-desc');
+  const name = (nameEl?.value || '').trim();
+  if (!name) { nameEl?.focus(); return; }
+  const desc = (descEl?.value || '').trim();
+
+  const fd = new FormData();
+  fd.append('name', name);
+  fd.append('description', desc);
+  fd.append('parent_id', '');
+
+  const r = await apiFetch(`/projects/${_PID}/nodes/${_LEVEL}/add`, {
+    method: 'POST',
+    headers: {'X-Requested-With':'XMLHttpRequest'},
+    body: fd,
+  });
+
+  if (r.ok) {
+    const data = await r.json();
+    const nid = data.id;
+    const tbody = document.querySelector('#nodes-table tbody');
+    if (tbody) {
+      const rowCount = tbody.querySelectorAll('tr').length + 1;
+      const tr = document.createElement('tr');
+      tr.className = 'node-row';
+      tr.dataset.nodeId      = nid;
+      tr.dataset.name        = name;
+      tr.dataset.description = desc;
+      tr.dataset.status      = 'draft';
+      tr.dataset.depth       = '0';
+      tr.onclick = function(){ openNodePanel(this); };
+      tr.style.cursor = 'pointer';
+      tr.innerHTML = `
+        <td class="col-order">${rowCount}</td>
+        <td><span><a href="/projects/${_PID}/nodes/${_LEVEL}/${nid}"
+          style="color:inherit;text-decoration:none;"
+          data-stop>${_e(name)}</a></span></td>
+        <td style="color:var(--text-muted);font-size:.85rem;">${_e(desc)}</td>
+        <td><span class="badge badge-draft">draft</span></td>
+        <td class="table-actions" data-stop>
+          <button class="table-action-btn" title="Validate"
+                  data-on-click="${dataOn([["call","nodeAction",[((nid)),"validate",{"$":"el"}],0]])}">✓</button>
+          <button class="table-action-btn table-action-danger" title="Delete"
+                  data-on-click="${dataOn([["call","nodeDelete",[((nid)),{"$":"el"}],0]])}">✗</button>
+        </td>`;
+      tbody.appendChild(tr);
+    }
+    if (nameEl) nameEl.value = '';
+    if (descEl) descEl.value = '';
+    nameEl?.focus();
+    showToast(_t('Added ✓'), 'success');
+  } else {
+    showToast(_t('Add failed'), 'error');
+  }
+}
+
+/* ── Utilities ─────────────────────────────────────────────────────── */
+function _e(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* Close panel on Escape */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && _activeNodeId) closeNodePanel();
+});
+</script>
+
+<!-- ── Node Discovery Modal ─────────────────────────────────────────── -->
+{% if level in ('business_target', 'critical_capability', 'business_process', 'realization') %}
+<div id="discover-modal" style="display:none;position:fixed;inset:0;z-index:9000;
+     background:rgba(0,0,0,0.75);align-items:flex-start;justify-content:center;
+     padding-top:3rem;overflow-y:auto;">
+  <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;
+              width:min(96vw,860px);margin-bottom:3rem;box-shadow:0 24px 64px rgba(0,0,0,.6);">
+
+    <!-- Header -->
+    <div style="display:flex;align-items:center;gap:0.75rem;padding:1rem 1.25rem;
+                border-bottom:1px solid var(--border);">
+      <span style="font-size:1.2rem;">🔍</span>
+      <div style="flex:1;">
+        <div style="font-weight:600;">{{ _("Discover") }} {{ level_label }} {{ _("from Documents") }}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">
+            {{ _("AI scans project passages to identify") }} {{ level_label }}
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-small" data-on-click='[["call","closeDiscoverModal",[],0]]'
+              style="font-size:1.1rem;padding:0.3rem 0.6rem;" aria-label="{{ _('Close') }}">✕</button>
+    </div>
+
+    <!-- Body -->
+    <div style="padding:1.25rem;">
+      <div id="disc-loading" style="text-align:center;padding:2.5rem 1rem;color:var(--text-muted);">
+        <div style="font-size:1.5rem;margin-bottom:1rem;">⏳</div>
+        <div id="disc-step-label" style="font-weight:500;margin-bottom:0.5rem;color:var(--text);">{{ _("Initializing…") }}</div>
+        <div style="width:100%;max-width:400px;margin:0.75rem auto;height:6px;
+                    background:var(--border);border-radius:3px;overflow:hidden;">
+          <div id="disc-bar" style="height:100%;width:0%;background:var(--primary-light);
+               border-radius:3px;transition:width 0.6s ease;"></div>
+        </div>
+        <div id="disc-step-sub" style="font-size:0.78rem;"></div>
+        <button id="disc-stop-btn" class="btn btn-ghost btn-small" style="display:none;margin-top:0.9rem;"
+                data-on-click='[["call","discStop",[],0]]'>{{ _("Stop and keep what was found") }}</button>
+      </div>
+      <div id="disc-error" style="display:none;color:var(--danger);padding:1rem;
+           background:color-mix(in srgb,var(--danger) 10%,transparent);border-radius:6px;margin-bottom:0.5rem;"></div>
+      <div id="disc-results" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+          <div>
+            <div id="disc-summary" style="font-size:0.85rem;color:var(--text-muted);"></div>
+            <div id="disc-coverage" style="font-size:0.8rem;margin-top:0.25rem;"></div>
+          </div>
+          <div style="display:flex;gap:0.5rem;">
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","discSelectAll",[true],0]]'>{{ _("Select all") }}</button>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","discSelectAll",[false],0]]'>{{ _("Clear") }}</button>
+          </div>
+        </div>
+        <table class="data-table" style="margin:0;font-size:0.82rem;">
+          <thead><tr>
+            <th style="width:2rem;"></th>
+            <th style="width:30%;">{{ _("Name") }}</th>
+            <th>{{ _("Description") }}</th>
+            <th style="width:8rem;">{{ _("Confidence") }}</th>
+            <th style="width:12rem;">{{ _("Source") }}</th>
+          </tr></thead>
+          <tbody id="disc-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div id="disc-footer" style="display:none;padding:0.75rem 1.25rem;
+         border-top:1px solid var(--border);justify-content:flex-end;gap:0.5rem;">
+      <button class="btn btn-ghost" id="disc-continue-btn" style="display:none;margin-right:auto;"
+              data-on-click='[["call","discContinue",[],0]]'>{{ _("Continue with the next batches") }}</button>
+      <button class="btn btn-secondary" data-on-click='[["call","closeDiscoverModal",[],0]]'>{{ _("Cancel") }}</button>
+      <button class="btn btn-primary" id="disc-apply-btn" data-on-click='[["call","discApply",[],0]]'>{{ _("✓ Add selected") }}</button>
+    </div>
+  </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Selecting the passages that matter\u2026": _("Selecting the passages that matter\u2026"), "Selecting the relevant passages (keywords and meaning)\u2026": _("Selecting the relevant passages (keywords and meaning)\u2026"), "The first time, embedding the passages can take a minute.": _("The first time, embedding the passages can take a minute."), "Stopping after the current batch\u2026": _("Stopping after the current batch\u2026")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const _DISC_URL  = "/projects/" + _PID + "/nodes/" + _LEVEL + "/discover";
+const _APPLY_URL = "/projects/" + _PID + "/nodes/" + _LEVEL + "/discover/apply";
+
+let _discSuggs = [];
+
+let _discJob = null;
+
+function openDiscoverModal() {
+    document.getElementById('discover-modal').style.display = 'flex';
+    document.getElementById('disc-loading').style.display  = 'block';
+    document.getElementById('disc-error').style.display    = 'none';
+    document.getElementById('disc-results').style.display  = 'none';
+    document.getElementById('disc-footer').style.display   = 'none';
+    document.getElementById('disc-stop-btn').style.display = 'none';
+    _discSuggs = [];
+    _discJob = null;
+    const bar   = document.getElementById('disc-bar');
+    const label = document.getElementById('disc-step-label');
+    const sub   = document.getElementById('disc-step-sub');
+    bar.style.width = '3%';
+    label.textContent = _t('Selecting the passages that matter…');
+    sub.textContent = '';
+
+    // The discovery reads the corpus in batches in the background: start it, then poll it.
+    apiFetch(_DISC_URL, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) throw new Error(discErr(data));
+            _discJob = data.job_id;
+            document.getElementById('disc-stop-btn').style.display = '';
+            discPoll();
+        })
+        .catch(discFail);
+}
+
+function discErr(data) {
+    return (typeof data.error === 'string') ? data.error : (data.error.message || JSON.stringify(data.error));
+}
+
+function discFail(err) {
+    document.getElementById('disc-loading').style.display = 'none';
+    const el = document.getElementById('disc-error');
+    el.style.display = 'block';
+    el.textContent = 'Error: ' + err.message;
+}
+
+function discPoll() {
+    if (!_discJob) return;
+    apiFetch(_DISC_URL + '/' + _discJob)
+        .then(r => r.json())
+        .then(data => {
+            if (data.error && data.status !== 'failed') throw new Error(discErr(data));
+            const pct = data.total ? Math.round(100 * data.done / data.total) : 100;
+            document.getElementById('disc-bar').style.width = Math.max(3, pct) + '%';
+            if (data.phase === 'ranking') {
+                document.getElementById('disc-step-label').textContent =
+                    _t('Selecting the relevant passages (keywords and meaning)…');
+                document.getElementById('disc-step-sub').textContent =
+                    _t('The first time, embedding the passages can take a minute.');
+                setTimeout(discPoll, 2500); return;
+            }
+            document.getElementById('disc-step-label').textContent =
+                'Reading the documents… batch ' + Math.min(data.done + 1, data.total) + ' of ' + data.total;
+            document.getElementById('disc-step-sub').textContent =
+                data.passages_relevant + ' relevant passages (of ' + data.passages_scanned + ') · ' +
+                (data.suggestions || []).length + ' found so far' +
+                (data.failed_batches ? ' · ' + data.failed_batches + ' batch(es) failed' : '');
+            if (data.status === 'running') { setTimeout(discPoll, 2500); return; }
+            document.getElementById('disc-stop-btn').disabled = false;
+            if (data.status === 'failed' && !(data.suggestions || []).length) throw new Error(discErr(data));
+            _discSuggs = data.suggestions || [];
+            renderSuggs(data);
+        })
+        .catch(discFail);
+}
+
+function discContinue() {
+    if (!_discJob) return;
+    document.getElementById('disc-results').style.display = 'none';
+    document.getElementById('disc-footer').style.display  = 'none';
+    document.getElementById('disc-loading').style.display = 'block';
+    document.getElementById('disc-stop-btn').style.display = '';
+    apiFetch(_DISC_URL + '/' + _discJob + '/continue', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => { if (data.error) throw new Error(discErr(data)); discPoll(); })
+        .catch(discFail);
+}
+
+function discStop() {
+    if (!_discJob) return;
+    document.getElementById('disc-stop-btn').disabled = true;
+    document.getElementById('disc-step-label').textContent = _t('Stopping after the current batch…');
+    apiFetch(_DISC_URL + '/' + _discJob + '/stop', { method: 'POST' });
+}
+
+function closeDiscoverModal() {
+    document.getElementById('discover-modal').style.display = 'none';
+}
+
+const CONF_COLORS = { high: '#34d399', medium: '#f59e42', low: '#94a3b8' };
+
+function renderSuggs(data) {
+    document.getElementById('disc-loading').style.display = 'none';
+    const suggs  = data.suggestions || [];
+    const newCnt = suggs.filter(s => !s._already_exists).length;
+    const exCnt  = suggs.filter(s =>  s._already_exists).length;
+    document.getElementById('disc-summary').textContent =
+        data.passages_scanned + ' passages scanned · ' +
+        (data.passages_relevant != null ? data.passages_relevant + ' relevant · ' : '') +
+        (data.total != null ? data.done + ' of ' + data.total + ' batch(es) read · ' : '') +
+        suggs.length + ' found · ' + newCnt + ' new · ' + exCnt + ' already exist';
+
+    const left = (data.total || 0) - (data.done || 0);
+    const notRead = (data.passages_relevant || 0) - (data.passages_read || 0);
+    const cov = document.getElementById('disc-coverage');
+    if (left > 0) {
+        cov.style.color = 'var(--warning, #d97706)';
+        cov.textContent = data.passages_read + ' of ' + data.passages_relevant + ' relevant passages read — ' +
+            notRead + ' not read yet (' + left + ' batch(es) left)';
+    } else {
+        cov.style.color = 'var(--text-muted)';
+        cov.textContent = 'All ' + data.passages_relevant + ' relevant passages read';
+    }
+    cov.textContent += data.semantic
+        ? ' · ' + data.relevant_by_keywords + ' by keywords, ' + data.relevant_by_meaning_only + ' by meaning only'
+        : ' · keywords only (no embedding model available)';
+    document.getElementById('disc-continue-btn').style.display = left > 0 ? '' : 'none';
+
+    const tbody = document.getElementById('disc-tbody');
+    tbody.innerHTML = '';
+    suggs.forEach(function(s, i) {
+        const exists = s._already_exists;
+        const tr = document.createElement('tr');
+        tr.style.opacity = exists ? '0.45' : '1';
+        const confColor = CONF_COLORS[s.confidence] || '#94a3b8';
+        tr.innerHTML =
+            '<td><input type="checkbox" class="disc-cb" data-idx="' + i + '"' +
+            (exists ? ' disabled' : ' checked') +
+            ' style="accent-color:var(--primary-light);"></td>' +
+            '<td><input type="text" data-field="name" data-idx="' + i + '" value="' + _e(s.name) + '"' +
+            (exists ? ' disabled' : '') +
+            ' style="width:100%;font-size:0.8rem;padding:0.25rem 0.4rem;' +
+            'background:var(--surface-1);border:1px solid var(--border);border-radius:4px;color:var(--text);"></td>' +
+            '<td><textarea data-field="description" data-idx="' + i + '" rows="2"' +
+            (exists ? ' disabled' : '') +
+            ' style="width:100%;font-size:0.78rem;padding:0.25rem 0.4rem;resize:vertical;' +
+            'background:var(--surface-1);border:1px solid var(--border);border-radius:4px;color:var(--text);">' +
+            _e(s.description) + '</textarea></td>' +
+            '<td style="text-align:center;">' +
+            '<span style="font-size:0.75rem;font-weight:700;color:' + confColor + ';">' +
+            (s.confidence || '—').toUpperCase() + '</span></td>' +
+            '<td style="font-size:0.75rem;color:var(--text-muted);word-break:break-word;" title="' + _e(s.source_hint || '') + '">' +
+            _e((s.source_hint || '').substring(0, 80)) + ((s.source_hint || '').length > 80 ? '…' : '') + '</td>';
+        tbody.appendChild(tr);
+    });
+
+    tbody.addEventListener('input', function(e) {
+        const el = e.target, idx = +el.dataset.idx, field = el.dataset.field;
+        if (field && !isNaN(idx)) _discSuggs[idx][field] = el.value;
+    });
+
+    document.getElementById('disc-results').style.display = 'block';
+    document.getElementById('disc-footer').style.display  = 'flex';
+}
+
+function _e(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function discSelectAll(v) {
+    document.querySelectorAll('.disc-cb:not(:disabled)').forEach(function(cb) { cb.checked = v; });
+}
+
+function discApply() {
+    const btn = document.getElementById('disc-apply-btn');
+    const rows = [];
+    document.querySelectorAll('.disc-cb:checked:not(:disabled)').forEach(function(cb) {
+        const idx = +cb.dataset.idx;
+        if (!isNaN(idx)) rows.push(_discSuggs[idx]);
+    });
+    if (!rows.length) { alert('{{ _("No items selected.") }}'); return; }
+    btn.disabled = true;
+    btn.textContent = '⏳ {{ _("Adding…") }}';
+
+    apiFetch(_APPLY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows: rows }),
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.error) {
+            const msg = (typeof data.error === 'string')
+                ? data.error
+                : (data.error.message || JSON.stringify(data.error));
+            throw new Error(msg);
+        }
+        closeDiscoverModal();
+        window.location.reload();
+    })
+    .catch(function(err) {
+        btn.disabled = false;
+        btn.textContent = '✓ {{ _("Add selected") }}';
+        alert('{{ _("Error:") }} ' + err.message);
+    });
+}
+
+document.getElementById('discover-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeDiscoverModal();
+});
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeDiscoverModal();
+});
+</script>
+{% endif %}
+
+<style>
+.node-row { transition:background .1s; }
+.node-row:hover { background:color-mix(in srgb,var(--strada-accent,#3B6FE8) 6%,transparent); }
+.node-row-active { background:color-mix(in srgb,var(--strada-accent,#3B6FE8) 12%,transparent) !important; }
+#node-detail-pane { display:none; }
+</style>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "node" %}
+{% set ann_object_id        = 0 %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

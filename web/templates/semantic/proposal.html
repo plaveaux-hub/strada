@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "analyst/_macros.html" import styles %}
+{% from "semantic/_proposal_stage.html" import stage_label with context %}
+{% block title %}{{ _("Proposal to the DOM model") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/{{ project.id }}?overview=1">{{ project.name }}</a> / <a href="/projects/{{ project.id }}/vocabulary-work#shared-proposals">{{ _("My vocabulary work") }}</a> / <strong>{{ _("Proposal to the DOM model") }}</strong></div>
+{% endblock %}
+{% macro act(path) %}<form method="post" action="/projects/{{ project.id }}/reference-proposals/{{ P.id }}/{{ path }}" style="margin:0.5rem 0;display:grid;gap:0.4rem;max-width:44rem;">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">{{ caller() }}</form>{% endmacro %}
+{% block content %}
+{{ styles() }}
+<div class="page-header"><div>
+  <h1>{{ P.dcs }}</h1>
+  <p class="aj-muted" style="margin:0.2rem 0 0;">{{ P.change }} · <strong>{{ stage_label(P.stage) }}</strong>{% if P.owl %} · {{ _("in OWL %(v)s", v=P.owl) }}{% endif %}</p>
+</div></div>
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+{% if notice %}<div class="alert alert-success" role="status">{{ notice }}</div>{% endif %}
+
+<section class="aj-section"><h2>{{ _("The proposal") }}</h2>
+  {% if P.own %}
+  <p>{{ P.internal_reason }}</p>
+  {% if P.evidence %}<p class="aj-muted" style="white-space:pre-wrap;">{{ P.evidence.notes if P.evidence is mapping and P.evidence.notes else P.evidence | tojson }}</p>{% endif %}
+  <p class="aj-muted">{{ _("Reason and evidence of the project: the other projects do not see them.") }}{% if P.proposer %} {{ _("Proposed by %(n)s.", n=P.proposer) }}{% endif %}</p>
+  {% endif %}
+  {% if P.shared_at %}<p><strong>{{ _("Shared reason") }}</strong> · {{ P.reason }}</p>{% endif %}
+  {% if P.decision_note %}<p><strong>{{ _("Author's decision") }}</strong> · {{ P.decision_note }}</p>{% endif %}
+
+  {% if P.own and P.stage == 'private' and can_steer %}
+  {% call act('share') %}
+    <label for="sh-reason">{{ _("Reason for the engineers of the other projects — no names, no excerpts") }}</label>
+    <textarea id="sh-reason" name="reason" rows="3" required minlength="15">{{ P.reason or '' }}</textarea>
+    <p class="aj-muted" style="margin:0;">{{ _("Every semantic engineer will read this reason and the change. %(n)s holders of these capabilities will be told in STRADA, %(m)s of them by e-mail.", n=n_holders, m=n_mails) }}{% if not smtp %} {{ _("No SMTP server is set: no e-mail will leave.") }}{% endif %}</p>
+    <div><button class="btn btn-primary btn-sm" type="submit">{{ _("Share with the semantic engineers") }}</button></div>
+  {% endcall %}
+  {% endif %}
+</section>
+
+{% if P.shared_at %}
+<section class="aj-section"><h2>{{ _("Opinions of the other projects") }} · ✓ {{ P.confirm }} · ✗ {{ P.contest }}</h2>
+  {% for c in P.contests %}<p>✗ {{ c }}</p>{% endfor %}
+  {% if not P.own and is_engineer and open %}
+  {% call act('opinion') %}
+    <p class="aj-muted" style="margin:0;">{{ _("One opinion per project: yours replaces the one your project gave.") }}</p>
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+      <label><input type="radio" name="opinion" value="confirm" required {{ 'checked' if P.mine == 'confirm' }}> {{ _("We observe the same") }}</label>
+      <label><input type="radio" name="opinion" value="contest" {{ 'checked' if P.mine == 'contest' }}> {{ _("We contest it") }}</label>
+      <label><input type="radio" name="opinion" value="none" {{ 'checked' if P.mine == 'none' }}> {{ _("No opinion") }}</label>
+    </div>
+    <label for="op-reason">{{ _("Reason (required to contest; read by every project)") }}</label>
+    <textarea id="op-reason" name="reason" rows="2">{{ P.my_reason or '' }}</textarea>
+    <div><button class="btn btn-primary btn-sm" type="submit">{{ _("Record the opinion of my project") }}</button></div>
+  {% endcall %}
+  {% endif %}
+</section>
+{% endif %}
+
+{% if P.own and P.shared_at %}
+<section class="aj-section"><h2>{{ _("Validation by the CDO") }}</h2>
+  {% if P.cdo_at %}<p>{{ stage_label('returned' if P.stage == 'returned' else 'with_author') if P.stage in ('returned', 'with_author') }} · {{ P.cdo or '' }} · {{ P.cdo_at }}{% if P.cdo_note %}<br>{{ P.cdo_note }}{% endif %}</p>{% endif %}
+  {% if P.stage in ('shared', 'returned') %}
+    {% if can_steer %}{% call act('submit') %}<div><button class="btn btn-primary btn-sm" type="submit">{{ _("Submit to the CDO") }}</button></div>{% endcall %}
+    {% else %}<p class="aj-muted">{{ _("A semantic engineer of the project submits it when the discussion is ripe.") }}</p>{% endif %}
+  {% elif P.stage == 'with_cdo' %}
+    {% if can_validate %}{% call act('cdo') %}
+      <label for="cdo-note">{{ _("Note (required to send it back)") }}</label>
+      <textarea id="cdo-note" name="note" rows="2"></textarea>
+      <div style="display:flex;gap:0.5rem;"><button class="btn btn-primary btn-sm" name="decision" value="validated" type="submit">{{ _("Validate: it goes to the author") }}</button>
+        <button class="btn btn-ghost btn-sm" name="decision" value="returned" type="submit">{{ _("Send it back") }}</button></div>
+    {% endcall %}{% else %}<p class="aj-muted">{{ _("Any designated CDO of the project may validate it (the project admin while none is designated).") }}</p>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+{% macro lines(rows) %}{% for m in rows %}
+<div style="padding:0.45rem 0;border-bottom:1px solid var(--border);font-size:0.84rem;">
+  <div class="aj-muted" style="font-size:0.75rem;">{{ m.who }}{% if m.to %} → {{ m.to }}{% endif %} · {{ m.at }}</div>
+  {% if m.removed %}<em class="aj-muted">{{ _("Removed by its writer.") }}</em>{% else %}<div style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ m.body }}</div>
+  {% if m.mine %}<form method="post" action="/projects/{{ project.id }}/reference-proposals/{{ P.id }}/messages/{{ m.id }}/remove" style="margin:0;"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="btn btn-ghost btn-sm" type="submit">{{ _("Remove") }}</button></form>{% endif %}{% endif %}
+</div>{% endfor %}{% endmacro %}
+
+{% if P.shared_at %}
+<section class="aj-section" id="messages"><h2>{{ _("Messages between engineers") }} · {{ T.messages | length }}</h2>
+  <p class="aj-muted">{{ _("Read by every semantic engineer, with your name. No names of organisations, no excerpts.") }}</p>
+  {{ lines(T.messages) }}
+  {% if can_message %}
+  {% call act('messages') %}<input type="hidden" name="kind" value="message">
+    <label for="msg-to">{{ _("Address it to (optional; everybody still reads it)") }}</label>
+    <select id="msg-to" name="recipient_id"><option value="">{{ _("everybody") }}</option>{% for i, n in recipients %}<option value="{{ i }}">{{ n }}</option>{% endfor %}</select>
+    <label for="msg-body">{{ _("Message") }}</label><textarea id="msg-body" name="body" rows="3" required maxlength="4000"></textarea>
+    <div><button class="btn btn-primary btn-sm" type="submit">{{ _("Send") }}</button></div>
+  {% endcall %}
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="aj-section" id="notes"><h2>{{ _("Notes of my project") }} · {{ T.notes | length }}</h2>
+  <p class="aj-muted">{{ _("Read in this project only.") }}</p>
+  {{ lines(T.notes) }}
+  {% if can_align %}
+  {% call act('messages') %}<input type="hidden" name="kind" value="note">
+    <label for="note-body">{{ _("Note") }}</label><textarea id="note-body" name="body" rows="2" required maxlength="4000"></textarea>
+    <div><button class="btn btn-secondary btn-sm" type="submit">{{ _("Add the note") }}</button></div>
+  {% endcall %}
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,706 @@
+{% extends "base.html" %}
+{% block title %}DC Dashboard — {{ project.name }} — STRADA{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── DC Table Horizontal Design — DC State Dashboard ── */
+.ex-data-table{border-collapse:separate;border-spacing:0;width:100%;border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+.ex-data-table th{background:var(--nav-bg);color:#fff;font-size:0.75rem;font-weight:600;padding:0.55rem 0.75rem;text-align:left;white-space:nowrap;letter-spacing:0.2px;}
+.ex-data-table th:first-child{border-radius:8px 0 0 0;}
+.ex-data-table th:last-child{border-radius:0 8px 0 0;}
+.ex-data-table td{padding:0.45rem 0.75rem;border-bottom:1px solid var(--border);font-size:0.82rem;vertical-align:middle;}
+.ex-data-table tbody tr:last-child td{border-bottom:none;}
+.dcdash-l0-row td{background:var(--surface-2);border-bottom:2px solid var(--border);font-size:0.75rem;letter-spacing:0.08em;}
+.dcdash-l1-row td{border-bottom:1px solid var(--border);}
+.dcdash-l1-row:hover td{background:var(--surface-2);}
+.dcdash-l2-row{display:none;}
+.dcdash-l2-row.visible{display:table-row;}
+.dcdash-l2-row td{background:var(--surface);border-bottom:1px solid var(--border);}
+.dcdash-l2-row:hover td{background:var(--surface-2);}
+.ex-data-table .mx-hdr-btn{width:18px;height:18px;font-size:0.75rem;}
+.ex-data-table .mx-hdr-toggle{width:20px;height:20px;font-size:0.75rem;font-weight:700;border:1.5px solid var(--text-muted);color:var(--text);border-radius:4px;flex-shrink:0;}
+</style>
+<script nonce="{{ csp_nonce() }}">
+function dcdashToggleMacro(btn) {
+    var macroId = btn.dataset.macro;
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '\u2212' : '+';
+    document.querySelectorAll('tr.dcdash-l1-row[data-macro="' + macroId + '"]').forEach(function(r) {
+        r.style.display = expanding ? '' : 'none';
+        if (!expanding) {
+            var l1Id = r.dataset.l1;
+            var l1Btn = r.querySelector('.mx-hdr-toggle[data-l1]');
+            if (l1Btn) l1Btn.textContent = '+';
+            document.querySelectorAll('tr.dcdash-l2-row[data-l1="' + l1Id + '"]').forEach(function(l2r) {
+                l2r.classList.remove('visible'); l2r.style.display = 'none';
+            });
+        }
+    });
+}
+function dcdashToggleL2(btn) {
+    var l1Id = btn.dataset.l1;
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '\u2212' : '+';
+    document.querySelectorAll('tr.dcdash-l2-row[data-l1="' + l1Id + '"]').forEach(function(r) {
+        r.classList.toggle('visible', expanding);
+        r.style.display = expanding ? '' : 'none';
+    });
+}
+</script>
+{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <span>{{ _("DC Dashboard") }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="dc-dashboard-page">
+
+    <!-- ── Header ── -->
+    <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;">
+        <div>
+            <h1 style="font-size:1.4rem;font-weight:700;margin:0;">{{ _("DC State Dashboard") }}</h1>
+            <p style="color:var(--text-muted);font-size:0.85rem;margin:0.25rem 0 0;">
+                {{ _("%(overview)s active Data Capabilities · %(name)s", overview=overview|length, name=project.name) }}
+            </p>
+        </div>
+        <div style="display:flex;gap:0.5rem;align-items:center;">
+            <span class="summary-badge" style="background:var(--surface-2);border:1px solid var(--border);padding:0.3rem 0.75rem;border-radius:20px;font-size:0.8rem;font-weight:600;">
+                {{ _("%(completion_pct)s%% transmitted", completion_pct=summary.completion_pct) }}
+            </span>
+            <button id="filter-mine-btn" class="btn btn-secondary btn-sm" data-on-click='[["call","toggleMineDCs",[{"$":"el"}],0]]'
+                    style="font-size:0.78rem;">{{ _("My DCs") }}</button>
+            <button class="btn btn-secondary btn-sm" data-on-click='[["call","window.location.reload",[],0]]'>{{ _("Refresh") }}</button>
+            <button class="btn btn-ghost btn-sm" data-on-click='[["call","toggleRadialMap",[],0]]'
+                    style="font-size:0.78rem;">{{ _("◎ Dependency Map") }}</button>
+            {% if is_writer is defined and is_writer and user_project_role == 'admin' %}
+            <a href="/projects/{{ project.id }}/admin-workspace" class="btn btn-secondary btn-sm"
+               style="font-size:0.78rem;">{{ _("Assignments") }}</a>
+            {% endif %}
+        </div>
+    </div>
+
+    {# ── DC Dependency Radial Map (DataViz Vague 3) ── #}
+    <div id="dc-radial-wrap" style="display:none; margin-bottom:1.5rem;
+         background:var(--surface); border:1px solid var(--border);
+         border-radius:var(--radius-md); overflow:hidden;">
+        <div style="display:flex;justify-content:space-between;align-items:center;
+                    padding:.75rem 1rem; border-bottom:1px solid var(--border);">
+            <span style="font-size:.78rem;font-weight:700;text-transform:uppercase;
+                         letter-spacing:.05em;color:var(--text-muted);">
+                {{ _("DC Dependency Map — BT→CC→BP→DC") }}
+            </span>
+            <div style="display:flex;gap:.5rem;align-items:center;">
+                <span style="font-size:0.75rem;color:var(--text-muted);">
+                    {{ _("Click node to focus · Dashed = stale") }}
+                </span>
+                <button class="btn btn-ghost btn-small" data-on-click='[["call","toggleRadialMap",[],0]]'>✕</button>
+            </div>
+        </div>
+        <svg id="dc-radial-svg" width="100%" height="480" style="display:block;"></svg>
+    </div>
+
+    <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"No catalogue data available": _("No catalogue data available")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+    (function() {
+        const PROJECT_ID = {{ project.id }};
+        let _radialRendered = false;
+
+        window.toggleRadialMap = function() {
+            const wrap = document.getElementById('dc-radial-wrap');
+            if (wrap.style.display === 'none') {
+                wrap.style.display = 'block';
+                if (!_radialRendered) { renderRadialMap(); _radialRendered = true; }
+            } else {
+                wrap.style.display = 'none';
+            }
+        };
+
+        async function renderRadialMap() {
+            const svg   = document.getElementById('dc-radial-svg');
+            const W     = svg.parentElement.clientWidth || 700;
+            const H     = 480;
+            const CX    = W / 2;
+            const CY    = H / 2;
+            svg.setAttribute('width', W);
+
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            const NS     = 'http://www.w3.org/2000/svg';
+            const textC  = isDark ? 'rgba(255,255,255,.6)' : '#475569';
+            const lineC  = isDark ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.1)';
+
+            // Level colors
+            const LEVEL_COLOR = {
+                bt: '#4f8cff', cc: '#22c55e', bp: '#f59e0b', dc: '#7c5cfc'
+            };
+            const LEVEL_R = { bt: 28, cc: 18, bp: 14, dc: 11 };
+            const RING_R  = { bt: 0, cc: 110, bp: 185, dc: 240 };
+
+            // Fetch project nodes
+            let nodes = [];
+            try {
+                const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/nodes/catalogue`);
+                const d = await r.json();
+                nodes = d.nodes || [];
+            } catch(_) {
+                // Fallback: use overview data already on page
+                nodes = [];
+            }
+
+            if (!nodes.length) {
+                const emptyText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                emptyText.setAttribute('x', CX);
+                emptyText.setAttribute('y', CY);
+                emptyText.setAttribute('text-anchor', 'middle');
+                emptyText.setAttribute('font-family', 'DM Sans,sans-serif');
+                emptyText.setAttribute('font-size', '12');
+                emptyText.setAttribute('fill', textC);
+                emptyText.textContent = _t('No catalogue data available');
+                svg.replaceChildren(emptyText);
+                return;
+            }
+
+            // Group nodes by level
+            const byLevel = { bt:[], cc:[], bp:[], dc:[] };
+            nodes.forEach(n => {
+                const lv = (n.level || '').toLowerCase();
+                if (byLevel[lv]) byLevel[lv].push(n);
+            });
+
+            svg.innerHTML = '';
+
+            // Draw rings
+            ['cc','bp','dc'].forEach(lv => {
+                const circle = document.createElementNS(NS, 'circle');
+                circle.setAttribute('cx', CX); circle.setAttribute('cy', CY);
+                circle.setAttribute('r', RING_R[lv]);
+                circle.setAttribute('fill', 'none');
+                circle.setAttribute('stroke', lineC);
+                circle.setAttribute('stroke-width', '1');
+                svg.appendChild(circle);
+            });
+
+            // Place nodes on their ring
+            let _focusedId = null;
+            const nodeEls = {};
+
+            function placeNodes() {
+                ['bt','cc','bp','dc'].forEach(lv => {
+                    const levelNodes = byLevel[lv];
+                    const count = levelNodes.length;
+                    const r = RING_R[lv];
+                    const color = LEVEL_COLOR[lv];
+                    const nr = LEVEL_R[lv];
+
+                    levelNodes.forEach((n, i) => {
+                        const angle = count === 1 ? -Math.PI/2
+                            : -Math.PI/2 + (2 * Math.PI * i / count);
+                        const x = CX + r * Math.cos(angle);
+                        const y = CY + r * Math.sin(angle);
+                        n._x = x; n._y = y;
+                        n._color = color;
+                        n._r = nr;
+
+                        const g = document.createElementNS(NS, 'g');
+                        g.style.cursor = 'pointer';
+                        g.addEventListener('click', () => focusNode(n.id));
+
+                        const circle = document.createElementNS(NS, 'circle');
+                        circle.setAttribute('cx', x); circle.setAttribute('cy', y);
+                        circle.setAttribute('r', nr);
+                        circle.setAttribute('fill', color + (isDark?'22':'15'));
+                        circle.setAttribute('stroke', color);
+                        circle.setAttribute('stroke-width', n.stale ? '1' : '1.5');
+                        if (n.stale) {
+                            circle.setAttribute('stroke-dasharray', '3,2');
+                        }
+                        g.appendChild(circle);
+
+                        if (nr >= 14) {
+                            const lbl = document.createElementNS(NS, 'text');
+                            lbl.setAttribute('x', x); lbl.setAttribute('y', y + 4);
+                            lbl.setAttribute('text-anchor', 'middle');
+                            lbl.setAttribute('font-size', lv === 'bt' ? '8' : '7');
+                            lbl.setAttribute('font-family', 'DM Sans,sans-serif');
+                            lbl.setAttribute('fill', color);
+                            lbl.setAttribute('pointer-events', 'none');
+                            const name = (n.name || n.label || n.id || '').slice(0, lv === 'bt' ? 12 : 9);
+                            lbl.textContent = name;
+                            g.appendChild(lbl);
+                        }
+
+                        const title = document.createElementNS(NS, 'title');
+                        title.textContent = `${lv.toUpperCase()}: ${n.name || n.id}${n.stale ? ' ⚠ stale' : ''}`;
+                        g.appendChild(title);
+
+                        svg.appendChild(g);
+                        nodeEls[n.id] = { el: g, node: n };
+                    });
+                });
+            }
+
+            function focusNode(nodeId) {
+                if (_focusedId === nodeId) {
+                    _focusedId = null;
+                    // Reset all opacity
+                    Object.values(nodeEls).forEach(({el}) => {
+                        el.style.opacity = '1';
+                    });
+                    return;
+                }
+                _focusedId = nodeId;
+                // Dim all, highlight focused + neighbours
+                const focused = nodes.find(n => n.id === nodeId);
+                const relatedIds = new Set([nodeId]);
+                (focused?.links || []).forEach(id => relatedIds.add(id));
+
+                Object.entries(nodeEls).forEach(([id, {el}]) => {
+                    el.style.opacity = relatedIds.has(id) ? '1' : '0.2';
+                });
+            }
+
+            placeNodes();
+        }
+    })();
+    </script>
+
+    <!-- ── DO Cycle Progress Summary ── -->
+    <div class="do-cycle-summary" style="display:grid;grid-template-columns:repeat(6,1fr);gap:0.5rem;margin-bottom:1.5rem;">
+        {% set cycle_labels = [
+            ("not_started",            "Not started",            "var(--text-muted)"),
+            ("impact_assessed",        "Impact assessed",        "var(--c-bt)"),
+            ("analysis_completed",     "Analysis completed",     "var(--c-cc)"),
+            ("evidences_demonstrated", "Evidences demonstrated", "var(--c-bp)"),
+            ("plan_established",       "Plan established",       "var(--c-dc)"),
+            ("plan_transmitted",       "Plan transmitted",       "var(--success,#22c55e)"),
+        ] %}
+        {% for state, label, color in cycle_labels %}
+        <div class="cycle-card" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:0.75rem;text-align:center;border-top:3px solid {{ color }};">
+            <div style="font-size:1.5rem;font-weight:800;color:{{ color }};">{{ summary.by_state.get(state, 0) }}</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.2rem;line-height:1.3;">{{ label }}</div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- ── DC Table ── -->
+    <div class="dc-table-container" style="overflow-x:auto;">
+    {% set _cm_lvl = {'leading': _('Leading'), 'on_par': _('On Par'), 'basic': _('Basic'), 'absent': _('Absent')} %}
+    {% set _cm_st = {'met': _('Met'), 'partially_met': _('Partially met'), 'not_met': _('Not met'), 'unknown': _('Not assessed')} %}
+    <p style="font-size:0.75rem;color:var(--text-muted);margin:0 0 0.4rem;">
+      {{ _("People / Process / System / Data: current level → target level (L Leading, O On Par, B Basic, — Absent, ? not set); the colour tells whether the target is reached.") }}
+      <span class="commit-badge st-met">{{ _("Met") }}</span>
+      <span class="commit-badge st-partially_met">{{ _("Partially met") }}</span>
+      <span class="commit-badge st-not_met">{{ _("Not met") }}</span>
+      <span class="commit-badge">{{ _("Not assessed") }}</span>
+    </p>
+    {#
+      14-column layout — DC Table Horizontal Design spec:
+      Col 1 (36px) — toggle +/−   : L0 and L1 only
+      Col 2 (30%)  — DC label     : indented by level, italic if inactive
+      Col 3 (32px) — ?
+      Col 4        — Health
+      Col 5-8      — People / Process / System / Data
+      Col 9        — Trend
+      Col 10       — Budget
+      Col 11       — Roadmap
+      Col 12       — Analyst
+      Col 13       — DO Cycle
+      Col 14       — ✎
+      Inactive DC → italic label + "not activated" colspan on data cols
+    #}
+    <table class="ex-data-table dcdash-table" id="dc-tbody" style="table-layout:fixed;width:100%;">
+      <colgroup>
+        <col style="width:36px;">
+        <col style="width:30%;">
+        <col style="width:32px;">
+        <col style="width:5%;">
+        <col style="width:5%;"><col style="width:5%;"><col style="width:5%;"><col style="width:5%;">
+        <col style="width:4%;">
+        <col style="width:7%;"><col style="width:7%;">
+        <col style="width:8%;">
+        <col style="width:9%;">
+        <col style="width:36px;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th></th>
+          <th>{{ _("Data Capability") }}</th>
+          <th></th>
+          <th style="text-align:center;cursor:pointer;" data-on-click='[["call","sortByHealth",[],0]]' title="{{ _('Health score') }}">{{ _("Health") }}</th>
+          <th style="text-align:center;">{{ _("People") }}</th>
+          <th style="text-align:center;">{{ _("Process") }}</th>
+          <th style="text-align:center;">{{ _("System") }}</th>
+          <th style="text-align:center;">{{ _("Data") }}</th>
+          <th style="text-align:center;" title="{{ _('PPSD trend') }}">{{ _("Trend") }}</th>
+          <th style="text-align:center;">{{ _("Budget") }}</th>
+          <th style="text-align:center;">{{ _("Roadmap") }}</th>
+          <th>{{ _("Analyst") }}</th>
+          <th>{{ _("DO Cycle") }}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% set dcdash_ns = namespace(cur_macro='', cur_macro_id='') %}
+      {% for dc in dc_full_tree %}
+      {% set _level  = dc.dc_level %}
+      {% set _active = dc.dc_id in dc_active_ids %}
+      {% set _row    = ov_map_ctx.get(dc.dc_id) %}
+
+      {# ── L0 macro row ── #}
+      {% if _level == 'macro_process' %}
+      {% set dcdash_ns.cur_macro    = dc.dc_name %}
+      {% set dcdash_ns.cur_macro_id = dc.dc_id %}
+      <tr class="cap-row-l0 dcdash-l0-row" data-macro="{{ dc.dc_id }}">
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-toggle" data-macro="{{ dc.dc_id }}" data-tree="dcdash-macro"
+                  data-on-click='[["stop"],["call","dcdashToggleMacro",[{"$":"el"}],0]]' title="{{ _('Fold/unfold') }}">−</button>
+        </td>
+        <td style="font-weight:700;">
+          <span class="cap-l0-name">{{ dc.dc_name }}</span>
+          <span style="font-size:0.75rem;color:var(--text-faint);font-weight:400;margin-left:0.5rem;">{{ dc.definition[:60] if dc.definition else '' }}</span>
+        </td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View macro details') }}">?</button>
+        </td>
+        <td colspan="11"></td>
+      </tr>
+
+      {# ── L1 capability row ── #}
+      {% elif _level == 'l2_capability' %}
+      <tr class="dcdash-l1-row dcdash-macro-{{ dcdash_ns.cur_macro_id | replace('.','_') }} dc-row"
+          data-l1="{{ dc.dc_id }}" data-macro="{{ dcdash_ns.cur_macro_id }}"
+          data-assigned="{{ _row.assigned_to if _row and _row.assigned_to else '' }}"
+          data-health="{{ native_health[dc.dc_id][0].score if native_health is defined and native_health.get(dc.dc_id) else (health_scores.get(dc.dc_id, 0) if health_scores is defined else 0) }}"
+          {% if _active %}data-on-click='[["unless_closest","a,button,select,input,label",[["nav",{{ ("/projects/" ~ project.id ~ "/dc-dashboard/" ~ dc.dc_id)|tojson }}]]]]'
+          style="cursor:pointer;"{% endif %}>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-toggle" data-l1="{{ dc.dc_id }}" data-tree="dcdash"
+                  data-on-click='[["stop"],["call","dcdashToggleL2",[{"$":"el"}],0]]' title="{{ _('Show/hide sub-capabilities') }}">+</button>
+        </td>
+        <td style="padding-left:2.5rem;{% if not _active %}font-style:italic;color:var(--text-muted);{% endif %}">
+          <div style="font-weight:600;">{{ dc.dc_name }}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">{{ dc.dc_id }}</div>
+          {% if _row and not _row.accountability_ok %}<span style="font-size:0.75rem;color:var(--warning);background:rgba(245,158,11,0.1);padding:0.1rem 0.3rem;border-radius:3px;">{{ _("No accountable") }}</span>{% endif %}
+        </td>
+        <td style="text-align:center;" data-stop>
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('DOM details') }}">?</button>
+        </td>
+        {% if _row %}
+        {% set _hs = health_scores.get(dc.dc_id, 0) if health_scores is defined else 0 %}
+        {% if _hs >= 75 %}{% set _hc = 'var(--success)' %}{% set _hbg = 'rgba(52,211,153,0.12)' %}
+        {% elif _hs >= 50 %}{% set _hc = 'var(--warning)' %}{% set _hbg = 'rgba(251,191,36,0.12)' %}
+        {% elif _hs > 0 %}{% set _hc = 'var(--danger)' %}{% set _hbg = 'rgba(239,68,68,0.12)' %}
+        {% else %}{% set _hc = 'var(--text-muted)' %}{% set _hbg = 'var(--surface-2)' %}{% endif %}
+        <td style="text-align:center;" data-stop>
+          {% if native_health is defined and native_health.get(dc.dc_id) %}{% for n in native_health[dc.dc_id] %}<span title="{{ n.name }}" style="display:inline-block;border-radius:4px;padding:0.05rem 0.3rem;margin:1px;font-size:0.75rem;font-weight:700;background:var(--surface-2);color:{{ 'var(--success)' if n.score >= 75 else ('var(--warning)' if n.score >= 50 else ('var(--danger)' if n.score > 0 else 'var(--text-muted)')) }};">{{ n.score }}</span>{% endfor %}{% else %}<span style="background:{{ _hbg }};color:{{ _hc }};border-radius:4px;padding:0.1rem 0.4rem;font-size:0.75rem;font-weight:700;">{{ _hs }}</span>{% endif %}
+        </td>
+        {% set _ppsd = _row.ppsd if _row.ppsd is defined else {} %}
+        {% for dim in ['people','process','system','data'] %}
+        {% set _st = _ppsd.get(dim, 'unknown') %}
+        {% set _lv = (_row.commitment.get(dim) if _row.commitment is defined else none) %}
+        <td style="text-align:center;font-size:0.75rem;">
+          {% set _cu = (_row.current.get(dim) if _row.current is defined else none) %}<span class="commit-badge st-{{ _st }}" title="{{ _('Current level') }}: {{ _cm_lvl.get(_cu, _('Not set')) }} · {{ _('Target level') }}: {{ _cm_lvl.get(_lv, _('Not set')) }} · {{ _cm_st.get(_st, _('Not assessed')) }}">{{ {'leading':'L','on_par':'O','basic':'B','absent':'—'}.get(_cu, '?') }}→{{ {'leading':'L','on_par':'O','basic':'B','absent':'—'}.get(_lv, '?') }}</span>
+        </td>
+        {% endfor %}
+        {% set _tr = ppsd_trends.get(dc.dc_id, {}) if ppsd_trends is defined else {} %}
+        <td style="text-align:center;font-size:0.8rem;">
+          {% set _up = _tr.values()|list|select('equalto','up')|list|length %}
+          {% set _dn = _tr.values()|list|select('equalto','down')|list|length %}
+          {% if _up > 0 and _dn == 0 %}<span style="color:var(--success);">↑</span>
+          {% elif _dn > 0 and _up == 0 %}<span style="color:var(--danger);">↓</span>
+          {% elif _up > 0 and _dn > 0 %}<span style="color:var(--warning);">↕</span>
+          {% else %}<span style="color:var(--text-muted);">→</span>{% endif %}
+        </td>
+        <td style="text-align:center;font-size:0.75rem;color:var(--text-muted);">{{ _row.budget_state or '—' }}</td>
+        <td style="text-align:center;font-size:0.75rem;color:var(--text-muted);">{{ _row.roadmap_state or '—' }}</td>
+        <td style="font-size:0.75rem;color:var(--text-muted);">{{ _row.assignee_name or '—' }}</td>
+        <td style="font-size:0.75rem;">
+          {% if _row.do_cycle_state %}<span style="color:var(--strada-accent);">{{ _row.do_cycle_state|replace('_',' ')|title }}</span>{% else %}—{% endif %}
+        </td>
+        <td style="text-align:center;" data-stop>
+          <button class="btn-icon" data-on-click='[["call","openAnnotationDrawer",["dc_anchor",{{ (dc.dc_id)|string|tojson }},{{ ("DC: " ~ (dc.dc_name|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:0.8rem;">✎</button>
+        </td>
+        {% else %}
+        <td colspan="11" style="color:var(--text-muted);font-size:0.75rem;text-align:center;font-style:italic;">{{ _("not activated") }}</td>
+        {% endif %}
+      </tr>
+
+      {# ── L2 sub-capability row ── #}
+      {% elif _level == 'l3_sub_capability' %}
+      {% set _bl1 = dc_to_l1.get(dc.dc_id, dc.dc_id) %}
+      <tr class="dcdash-l2-row dcdash-macro-{{ dcdash_ns.cur_macro_id | replace('.','_') }}"
+          data-l1="{{ _bl1 }}" data-macro="{{ dcdash_ns.cur_macro_id }}"
+          {% if not _active %}style="display:none;"{% endif %}
+          {% if _active %}data-on-click='[["unless_closest","a,button,select,input,label",[["nav",{{ ("/projects/" ~ project.id ~ "/dc-dashboard/" ~ dc.dc_id)|tojson }}]]]]'
+          style="display:none;cursor:pointer;"{% endif %}>
+        <td></td>
+        <td style="padding-left:5rem;{% if not _active %}font-style:italic;color:var(--text-muted);{% endif %}">
+          <div>{{ dc.dc_name }}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);">{{ dc.dc_id }}</div>
+        </td>
+        <td style="text-align:center;" data-stop>
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="DOM details">?</button>
+        </td>
+        {% if _row %}
+        {% set _hs = health_scores.get(dc.dc_id, 0) if health_scores is defined else 0 %}
+        {% if _hs >= 75 %}{% set _hc = 'var(--success)' %}{% set _hbg = 'rgba(52,211,153,0.12)' %}
+        {% elif _hs >= 50 %}{% set _hc = 'var(--warning)' %}{% set _hbg = 'rgba(251,191,36,0.12)' %}
+        {% elif _hs > 0 %}{% set _hc = 'var(--danger)' %}{% set _hbg = 'rgba(239,68,68,0.12)' %}
+        {% else %}{% set _hc = 'var(--text-muted)' %}{% set _hbg = 'var(--surface-2)' %}{% endif %}
+        <td style="text-align:center;">{% if native_health is defined and native_health.get(dc.dc_id) %}{% for n in native_health[dc.dc_id] %}<span title="{{ n.name }}" style="display:inline-block;border-radius:4px;padding:0.05rem 0.3rem;margin:1px;font-size:0.75rem;font-weight:700;background:var(--surface-2);color:{{ 'var(--success)' if n.score >= 75 else ('var(--warning)' if n.score >= 50 else ('var(--danger)' if n.score > 0 else 'var(--text-muted)')) }};">{{ n.score }}</span>{% endfor %}{% else %}<span style="background:{{ _hbg }};color:{{ _hc }};border-radius:4px;padding:0.1rem 0.4rem;font-size:0.75rem;font-weight:700;">{{ _hs }}</span>{% endif %}</td>
+        {% set _ppsd = _row.ppsd if _row.ppsd is defined else {} %}
+        {% for dim in ['people','process','system','data'] %}
+        {% set _st = _ppsd.get(dim, 'unknown') %}
+        {% set _lv = (_row.commitment.get(dim) if _row.commitment is defined else none) %}
+        <td style="text-align:center;font-size:0.75rem;">
+          {% set _cu = (_row.current.get(dim) if _row.current is defined else none) %}<span class="commit-badge st-{{ _st }}" title="{{ _('Current level') }}: {{ _cm_lvl.get(_cu, _('Not set')) }} · {{ _('Target level') }}: {{ _cm_lvl.get(_lv, _('Not set')) }} · {{ _cm_st.get(_st, _('Not assessed')) }}">{{ {'leading':'L','on_par':'O','basic':'B','absent':'—'}.get(_cu, '?') }}→{{ {'leading':'L','on_par':'O','basic':'B','absent':'—'}.get(_lv, '?') }}</span>
+        </td>
+        {% endfor %}
+        {% set _tr = ppsd_trends.get(dc.dc_id, {}) if ppsd_trends is defined else {} %}
+        <td style="text-align:center;font-size:0.8rem;">
+          {% set _up = _tr.values()|list|select('equalto','up')|list|length %}
+          {% set _dn = _tr.values()|list|select('equalto','down')|list|length %}
+          {% if _up > 0 and _dn == 0 %}<span style="color:var(--success);">↑</span>
+          {% elif _dn > 0 and _up == 0 %}<span style="color:var(--danger);">↓</span>
+          {% elif _up > 0 and _dn > 0 %}<span style="color:var(--warning);">↕</span>
+          {% else %}<span style="color:var(--text-muted);">→</span>{% endif %}
+        </td>
+        <td style="text-align:center;font-size:0.75rem;color:var(--text-muted);">{{ _row.budget_state or '—' }}</td>
+        <td style="text-align:center;font-size:0.75rem;color:var(--text-muted);">{{ _row.roadmap_state or '—' }}</td>
+        <td style="font-size:0.75rem;color:var(--text-muted);">{{ _row.assignee_name or '—' }}</td>
+        <td style="font-size:0.75rem;">
+          {% if _row.do_cycle_state %}<span style="color:var(--strada-accent);">{{ _row.do_cycle_state|replace('_',' ')|title }}</span>{% else %}—{% endif %}
+        </td>
+        <td></td>
+        {% else %}
+        <td colspan="11" style="color:var(--text-muted);font-size:0.75rem;text-align:center;font-style:italic;">{{ _("not activated") }}</td>
+        {% endif %}
+      </tr>
+      {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+
+</div>
+
+<style>
+/* Letter = commitment level wanted by management; colour = whether it is met */
+.commit-badge { display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;border-radius:5px;font-size:0.75rem;font-weight:700;background:var(--surface-2);color:var(--text-muted); }
+.commit-badge.st-met           { background:rgba(15,155,126,0.15);color:var(--success); }
+.commit-badge.st-partially_met { background:rgba(196,123,12,0.15);color:var(--warning); }
+.commit-badge.st-not_met       { background:rgba(232,85,66,0.12);color:var(--danger); }
+
+/* v0.45 — FR-04-02: Health Score badge */
+.health-badge {
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:30px;height:24px;border-radius:6px;
+  font-size:0.75rem;font-weight:700;
+  padding:0 0.3rem;
+}
+
+.state-badge { display:inline-block;padding:0.15rem 0.4rem;border-radius:4px;font-size:0.75rem;font-weight:600;white-space:nowrap; }
+.state-funded      { background:rgba(15,155,126,0.12);color:var(--c-cc); }
+.state-partial     { background:rgba(196,123,12,0.12);color:var(--c-dc); }
+.state-unfunded    { background:rgba(232,85,66,0.12);color:var(--c-re); }
+.state-planned     { background:rgba(59,111,232,0.12);color:var(--c-bt); }
+.state-in_progress { background:rgba(15,155,126,0.12);color:var(--c-cc); }
+.state-delayed     { background:rgba(196,123,12,0.15);color:var(--c-dc); }
+.state-completed   { background:rgba(15,155,126,0.18);color:var(--c-cc);font-weight:700; }
+.state-on_hold     { background:var(--surface-2);color:var(--text-muted); }
+.state-unknown     { background:var(--surface-2);color:var(--text-muted); }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+const CURRENT_USER_ID = {{ current_user.id if current_user else 'null' }};
+let filterMineActive = false;
+let sortHealthAsc = true;
+
+function toggleMineDCs(btn) {
+    filterMineActive = !filterMineActive;
+    btn.style.background = filterMineActive ? 'var(--primary)' : '';
+    btn.style.color      = filterMineActive ? '#fff' : '';
+    document.querySelectorAll('tr.dc-row').forEach(row => {
+        if (!filterMineActive) { row.style.display = ''; return; }
+        const assigned = row.dataset.assigned;
+        row.style.display = (assigned && assigned == CURRENT_USER_ID) ? '' : 'none';
+    });
+}
+
+function sortByHealth() {
+    const tbody = document.getElementById('dc-tbody').querySelector('tbody');
+    const rows = Array.from(tbody.querySelectorAll('tr.dc-row'));
+    rows.sort((a, b) => {
+        const ha = parseInt(a.dataset.health || '0', 10);
+        const hb = parseInt(b.dataset.health || '0', 10);
+        return sortHealthAsc ? ha - hb : hb - ha;
+    });
+    rows.forEach(r => tbody.appendChild(r));
+    sortHealthAsc = !sortHealthAsc;
+}
+</script>
+
+{# ── Ticket Density PPSD Heatmap (DataViz Vague 3) ── #}
+<div style="margin-top:1.5rem; background:var(--surface);
+            border:1px solid var(--border); border-radius:var(--radius-md);
+            padding:1rem 1.25rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center;
+                margin-bottom:.75rem;">
+        <div style="font-size:.78rem; font-weight:700; text-transform:uppercase;
+                    letter-spacing:.05em; color:var(--text-muted);">
+            {{ _("🎫 Ticket Density — PPSD Field Signals") }}
+        </div>
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","loadTicketHeatmap",[],0]]'>{{ _("↻ Refresh") }}</button>
+    </div>
+    <div id="ticket-heatmap-wrap">
+        <svg id="ticket-heatmap-svg" width="100%" height="0" style="display:block;"></svg>
+        <div id="ticket-heatmap-empty"
+             style="text-align:center;color:var(--text-muted);
+                    padding:1.5rem;font-size:.82rem;">
+            {{ _("No ticket signals recorded yet. Configure a ticket connector in Project Settings to enable this view.") }}
+        </div>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+(function() {
+    const PROJECT_ID = {{ project.id }};
+    const PPSD_DIMS  = ['people','process','system','data'];
+    const DIM_COLOR  = {
+        people: '#22c55e', process: '#f59e0b',
+        system: '#4f8cff', data:    '#7c5cfc',
+    };
+
+    async function loadTicketHeatmap() {
+        if (!{{ (user_project_role in ('admin', 'analyst')) | tojson }}) return;
+        try {
+            const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/ticket-log?limit=200`);
+            const d = await r.json();
+            if (!d.ok || !d.entries || !d.entries.length) return;
+
+            const svg    = document.getElementById('ticket-heatmap-svg');
+            const empty  = document.getElementById('ticket-heatmap-empty');
+            empty.style.display = 'none';
+
+            // Group: {dc_id: {people:N, process:N, system:N, data:N}}
+            const counts = {};
+            d.entries.forEach(e => {
+                if (!e.dc_anchor_id || !e.ppsd_dimension) return;
+                if (!counts[e.dc_anchor_id]) {
+                    counts[e.dc_anchor_id] = {people:0,process:0,system:0,data:0};
+                }
+                const dim = e.ppsd_dimension.toLowerCase();
+                if (counts[e.dc_anchor_id][dim] !== undefined)
+                    counts[e.dc_anchor_id][dim]++;
+            });
+
+            const dcIds = Object.keys(counts);
+            if (!dcIds.length) return;
+
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            const NS     = 'http://www.w3.org/2000/svg';
+            const W      = svg.parentElement.clientWidth || 600;
+            const CELL   = 28;
+            const PAD    = 4;
+            const LABEL_W = 130;
+            const H      = PAD + dcIds.length * (CELL + PAD) + 30;
+
+            svg.setAttribute('height', H);
+            svg.setAttribute('width', W);
+            svg.innerHTML = '';
+
+            const maxVal = Math.max(1, ...dcIds.flatMap(dc =>
+                PPSD_DIMS.map(d2 => counts[dc][d2])
+            ));
+
+            // Column headers
+            PPSD_DIMS.forEach((dim, ci) => {
+                const x = LABEL_W + ci * (CELL + PAD) + CELL / 2;
+                const lbl = svg.ownerDocument.createElementNS(NS, 'text');
+                lbl.setAttribute('x', x);
+                lbl.setAttribute('y', 14);
+                lbl.setAttribute('text-anchor', 'middle');
+                lbl.setAttribute('font-size', '9');
+                lbl.setAttribute('font-family', 'DM Mono,monospace');
+                lbl.setAttribute('fill', DIM_COLOR[dim]);
+                lbl.textContent = dim.toUpperCase().slice(0,3);
+                svg.appendChild(lbl);
+            });
+
+            dcIds.forEach((dc, ri) => {
+                const y = 20 + PAD + ri * (CELL + PAD);
+
+                // DC label
+                const lbl = svg.ownerDocument.createElementNS(NS, 'text');
+                lbl.setAttribute('x', LABEL_W - 6);
+                lbl.setAttribute('y', y + CELL / 2 + 4);
+                lbl.setAttribute('text-anchor', 'end');
+                lbl.setAttribute('font-size', '9');
+                lbl.setAttribute('font-family', 'DM Mono,monospace');
+                lbl.setAttribute('fill', isDark ? 'rgba(255,255,255,.55)' : '#64748b');
+                const shortDc = dc.length > 14 ? dc.slice(0, 14) + '…' : dc;
+                lbl.textContent = shortDc;
+                svg.appendChild(lbl);
+
+                PPSD_DIMS.forEach((dim, ci) => {
+                    const x   = LABEL_W + ci * (CELL + PAD);
+                    const val = counts[dc][dim];
+                    const alpha = val === 0 ? 0.05 : 0.12 + (val / maxVal) * 0.75;
+                    const col  = DIM_COLOR[dim];
+
+                    const rect = svg.ownerDocument.createElementNS(NS, 'rect');
+                    rect.setAttribute('x', x);
+                    rect.setAttribute('y', y);
+                    rect.setAttribute('width', CELL);
+                    rect.setAttribute('height', CELL);
+                    rect.setAttribute('rx', '4');
+                    rect.setAttribute('fill', col);
+                    rect.setAttribute('fill-opacity', alpha);
+                    if (val > 0) {
+                        rect.setAttribute('stroke', col);
+                        rect.setAttribute('stroke-width', '1');
+                        rect.setAttribute('stroke-opacity', '0.5');
+                    }
+                    rect.innerHTML = `<title>${escHtml(dc)} / ${escHtml(dim)}: ${val} ticket(s)</title>`;
+                    svg.appendChild(rect);
+
+                    if (val > 0) {
+                        const txt = svg.ownerDocument.createElementNS(NS, 'text');
+                        txt.setAttribute('x', x + CELL / 2);
+                        txt.setAttribute('y', y + CELL / 2 + 4);
+                        txt.setAttribute('text-anchor', 'middle');
+                        txt.setAttribute('font-size', '9');
+                        txt.setAttribute('font-weight', '600');
+                        txt.setAttribute('font-family', 'DM Mono,monospace');
+                        txt.setAttribute('fill', col);
+                        txt.textContent = val;
+                        svg.appendChild(txt);
+                    }
+                });
+            });
+        } catch(e) {
+            console.debug('ticket heatmap:', e);
+        }
+    }
+
+    window.loadTicketHeatmap = loadTicketHeatmap;
+    // Auto-load on page open
+    document.addEventListener('DOMContentLoaded', loadTicketHeatmap);
+})();
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "dc_anchor" %}
+{% set ann_object_id        = "dashboard" %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

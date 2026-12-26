@@ -1,0 +1,5 @@
+{% macro stage_label(s) -%}
+{{ {'private': _("In the project only"), 'shared': _("Shared, in discussion"), 'with_cdo': _("Waits for the CDO"),
+    'returned': _("Sent back by the CDO"), 'with_author': _("Validated by the CDO, with the author"),
+    'accepted': _("Accepted by the author"), 'declined': _("Declined by the author")}.get(s, s) }}
+{%- endmacro %}

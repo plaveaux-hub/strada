@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "diagnosis/_macros.html" import styles, head, banners, kind, role_name with context %}
+{% from "readiness/_macros.html" import lv %}
+{% block title %}{{ p.name }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/diagnosis/catalogue">{{ _("Pattern catalogue") }}</a> / <strong>{{ p.name }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'catalogue') }}
+{{ banners(error, notice) }}
+<datalist id="dg-anchors">{% for a in anchors %}<option value="{{ a.id }}">{{ a.label }}</option>{% endfor %}</datalist>
+
+<section class="rd-card">
+  <h2>{{ kind(p.kind) }} · {{ p.name }} {% if p.archived %}<span class="dg-tag">{{ _("archived") }}</span>{% endif %}</h2>
+  {% if can_write %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/catalogue" class="rd-form dg-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="pattern_id" value="{{ p.id }}">
+    <label>{{ _("Kind") }}<select name="kind">{% for k in PATTERN_KINDS %}<option value="{{ k }}" {% if k == p.kind %}selected{% endif %}>{{ kind(k) }}</option>{% endfor %}</select></label>
+    <label style="flex:1 1 16rem;">{{ _("Name") }}<input type="text" name="name" value="{{ p.name }}" required maxlength="200"></label>
+    <label>{{ _("Category") }}<input type="text" name="category" value="{{ p.category or '' }}" maxlength="100"></label>
+    <label>{{ _("Jurisdiction") }}<input type="text" name="jurisdiction" value="{{ p.jurisdiction or '' }}" maxlength="100"></label>
+    <label style="flex:1 1 100%;">{{ _("Description") }}<textarea name="description" rows="2">{{ p.description or '' }}</textarea></label>
+    <label style="flex:1 1 100%;">{{ _("Source of this knowledge") }}<textarea name="source_note" rows="2">{{ p.source_note or '' }}</textarea></label>
+    <button class="btn btn-primary btn-sm" type="submit">{{ _("Save") }}</button>
+  </form>
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/catalogue/{{ p.id }}/archive" style="margin-top:0.5rem;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="archived" value="{{ '0' if p.archived else '1' }}">
+    <button class="btn btn-secondary btn-sm" type="submit">{{ _("Restore") if p.archived else _("Archive") }}</button>
+    <span class="rd-muted">{{ _("An archived pattern is no longer offered in a new assessment; past assessments keep it.") }}</span>
+  </form>
+  {% else %}
+  <p>{{ p.description or '' }}</p><p class="rd-muted">{{ p.source_note or '' }}</p>
+  {% endif %}
+</section>
+
+<section class="rd-card">
+  <h2>{{ _("Capabilities this pattern points at") }}</h2>
+  <p class="rd-muted">{{ _("Typically weak or solid capabilities become hypotheses to check when the pattern is selected; capabilities added to the scope widen what the diagnosis looks at.") }}</p>
+  {% for s in row.signatures %}
+  <div class="dg-row dg-inline" style="justify-content:space-between;width:100%;">
+    <span><span class="dg-tag">{{ role_name(s.role) }}</span> <strong>{{ labels.get(s.dc_anchor_id, s.dc_anchor_id) }}</strong> <span class="rd-muted">{{ s.dc_anchor_id }}</span><br><span class="rd-muted">{{ s.why }}</span></span>
+    {% if can_write %}<form method="post" action="/projects/{{ project.id }}/diagnosis/signatures/{{ s.id }}/delete">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="btn btn-secondary btn-sm" type="submit" aria-label="{{ _('Remove') }}">✕</button></form>{% endif %}
+  </div>
+  {% else %}<p class="rd-muted">{{ _("None yet.") }}</p>{% endfor %}
+  {% if can_write %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/catalogue/{{ p.id }}/signatures" class="rd-form dg-form" style="margin-top:0.6rem;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Capability") }}<input type="text" name="dc_anchor_id" list="dg-anchors" required placeholder="BUILD.L2.1.L3.1"></label>
+    <label>{{ _("Role") }}<select name="role">{% for r in SIGNATURE_ROLES %}<option value="{{ r }}">{{ role_name(r) }}</option>{% endfor %}</select></label>
+    <label style="flex:1 1 20rem;">{{ _("Why") }}<input type="text" name="why" required></label>
+    <button class="btn btn-primary btn-sm" type="submit">{{ _("Add") }}</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if p.kind == 'external_change' %}
+<section class="rd-card">
+  <h2>{{ _("Obligations") }}</h2>
+  <p class="rd-muted">{{ _("What the change obliges the organisation to do. Its target capabilities must reach the level given; with a due date, the diagnosis checks that an approved realization brings it in time.") }}</p>
+  {% for o in row.obligations %}
+  <div class="dg-row">
+    <div class="dg-inline" style="justify-content:space-between;width:100%;">
+      <span><strong>{{ o.obligation }}</strong> · {{ lv(o.required_level) }}{% if o.due_date %} · {{ _("due") }} {{ o.due_date.isoformat() }}{% endif %}</span>
+      {% if can_write %}<form method="post" action="/projects/{{ project.id }}/diagnosis/obligations/{{ o.id }}/delete">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="btn btn-secondary btn-sm" type="submit" aria-label="{{ _('Remove') }}">✕</button></form>{% endif %}
+    </div>
+    <div class="rd-muted">{% for a in obl_anchors[o.id] %}<span class="dg-tag">{{ labels.get(a, a) }}</span>{% endfor %}</div>
+    {% if o.what_to_do %}<div class="rd-muted">{{ o.what_to_do }}</div>{% endif %}
+    {% if o.evidence_expected %}<div class="rd-muted">{{ _("Evidence expected") }}: {{ o.evidence_expected }}</div>{% endif %}
+  </div>
+  {% else %}<p class="rd-muted">{{ _("None yet.") }}</p>{% endfor %}
+  {% if can_write %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/catalogue/{{ p.id }}/obligations" class="rd-form dg-form" style="margin-top:0.6rem;">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label style="flex:1 1 18rem;">{{ _("Obligation") }}<input type="text" name="obligation" required maxlength="300"></label>
+    <label>{{ _("Level the targets must reach") }}<select name="required_level">{% for l in ['basic', 'on_par', 'leading'] %}<option value="{{ l }}">{{ {'basic': _('Basic'), 'on_par': _('On Par'), 'leading': _('Leading')}[l] }}</option>{% endfor %}</select></label>
+    <label>{{ _("Due date") }}<input type="date" name="due_date"></label>
+    <label style="flex:1 1 100%;">{{ _("Target capabilities (one per field)") }}
+      <span class="dg-inline">{% for i in range(4) %}<input type="text" name="target_anchors" list="dg-anchors" style="width:13rem;" {% if i == 0 %}required{% endif %}>{% endfor %}</span></label>
+    <label style="flex:1 1 100%;">{{ _("What must be done") }}<textarea name="what_to_do" rows="2"></textarea></label>
+    <label style="flex:1 1 100%;">{{ _("Evidence expected") }}<input type="text" name="evidence_expected"></label>
+    <button class="btn btn-primary btn-sm" type="submit">{{ _("Add") }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,3050 @@
+{% extends "base.html" %}
+{% block title %}Review Run #{{ run.run_number }} — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/documents">{{ _("Documents") }}</a> /
+    <strong>{{ _("Review Run #%(run_number)s", run_number=run.run_number) }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+{% from 'documents/_signal_time.html' import sig_time, set_aside_dialog with context %}
+{% from 'documents/_anchor_check.html' import anchor_check, anchor_check_bar with context %}
+{% if request.query_params.get('done') is not none %}
+<div class="alert alert-success" role="status" style="margin:0.5rem 0;">
+    ✓ {{ _('%(n)s signal(s) validated in bulk.', n=request.query_params.get('done')) }}
+    {% if request.query_params.get('skipped') and request.query_params.get('skipped') != '0' %}{{ _('%(n)s left for individual review (no longer matching, undated or in error).', n=request.query_params.get('skipped')) }}{% endif %}
+</div>
+{% endif %}
+{% if request.query_params.get('undated') %}
+<div class="alert alert-warning" role="alert" style="margin:0.5rem 0;">
+    ⚠ {{ _('Signal #%(id)s has no date: neither its passage nor its document says when it applies. Date it under its description (or set it aside) before validating.', id=request.query_params.get('undated')) }}
+    <a href="#sig-{{ request.query_params.get('undated') }}">{{ _('Go to the signal') }}</a>
+</div>
+{% endif %}
+
+<!-- ══════════════════════════════════════════════
+     PRINT COVER — first element in DOM = first printed page
+     ══════════════════════════════════════════════ -->
+<div class="print-cover" id="print-cover">
+    <div class="print-cover-logo">{{ _("STRADA") }}</div>
+    <div class="print-cover-title">{{ _("Analysis Report") }}</div>
+    <div class="print-cover-subtitle">{{ run.label or ('Run #' ~ run.run_number) }}</div>
+    <div class="print-cover-meta">
+        <span>{{ _("Project:") }} <strong>{{ project.name }}</strong></span>
+        <span>{{ _("Run #%(run_number)s", run_number=run.run_number) }}</span>
+        <span>{{ ngettext('%(num)s document', '%(num)s documents', run.document_count or 0) }} · {{ ngettext('%(num)s passage', '%(num)s passages', run.passage_count or 0) }}</span>
+        <span>{{ _("Status: %(status)s", status=run.status) }}</span>
+        {% if run.completed_at %}
+        <span>{{ _("Completed: %(date)s", date=run.completed_at.strftime('%Y-%m-%d %H:%M')) }}</span>
+        {% endif %}
+        <span>{{ _("Printed:") }} <span id="print-date"></span></span>
+    </div>
+    {% set total = proposals | length %}
+    {% set validated = proposals | selectattr('status', 'eq', 'validated') | list | length %}
+    {% set rejected  = proposals | selectattr('status', 'eq', 'rejected')  | list | length %}
+    {% set amended   = proposals | selectattr('status', 'eq', 'amended')   | list | length %}
+    {% if total > 0 %}
+    <div class="print-cover-stats">
+        <div class="print-stat-box">
+            <div class="print-stat-val">{{ total }}</div>
+            <div class="print-stat-lbl">{{ _("Proposals") }}</div>
+        </div>
+        <div class="print-stat-box validated">
+            <div class="print-stat-val">{{ validated }}</div>
+            <div class="print-stat-lbl">{{ _("Accepted") }}</div>
+        </div>
+        <div class="print-stat-box amended">
+            <div class="print-stat-val">{{ amended }}</div>
+            <div class="print-stat-lbl">{{ _("Amended") }}</div>
+        </div>
+        <div class="print-stat-box rejected">
+            <div class="print-stat-val">{{ rejected }}</div>
+            <div class="print-stat-lbl">{{ _("Rejected") }}</div>
+        </div>
+        <div class="print-stat-box pending">
+            <div class="print-stat-val">{{ total - validated - rejected - amended }}</div>
+            <div class="print-stat-lbl">{{ _("Pending") }}</div>
+        </div>
+    </div>
+    {% endif %}
+    {% if node_proposals %}
+    {% set sig_validated = node_proposals | selectattr('status', 'eq', 'validated') | list | length %}
+    {% set sig_rejected  = node_proposals | selectattr('status', 'eq', 'rejected')  | list | length %}
+    <div class="print-cover-stats" style="margin-top:0.75rem;">
+        <div class="print-stat-box">
+            <div class="print-stat-val">{{ node_proposals | length }}</div>
+            <div class="print-stat-lbl">{{ _("Signals") }}</div>
+        </div>
+        <div class="print-stat-box validated">
+            <div class="print-stat-val">{{ sig_validated }}</div>
+            <div class="print-stat-lbl">{{ _("Validated") }}</div>
+        </div>
+        <div class="print-stat-box rejected">
+            <div class="print-stat-val">{{ sig_rejected }}</div>
+            <div class="print-stat-lbl">{{ _("Rejected") }}</div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Page header -->
+{% if run is defined and run.analysis_mode %}
+<div style="
+    display:flex;align-items:center;gap:0.6rem;
+    padding:0.55rem 1rem;border-radius:8px;
+    margin-bottom:1rem;font-size:0.82rem;
+    {% if run.analysis_mode == 'baselining' %}
+    background:rgba(196,123,12,0.08);border:1px solid rgba(196,123,12,0.25);color:var(--c-dc,#C47B0C);
+    {% else %}
+    background:rgba(79,140,255,0.08);border:1px solid rgba(79,140,255,0.25);color:var(--strada-accent,#4f8cff);
+    {% endif %}
+">
+    {% if run.analysis_mode == 'baselining' %}
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 10h10M4 7l3-4 3 4M7 3v7"/></svg>
+    <strong>{{ _("Baselining") }}</strong> — characterising the current commitment status of each DC from reference documents
+    {% else %}
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M7 4v3l2 2"/></svg>
+    <strong>{{ _("Signal Detection") }}</strong> — scanning for structural changes since the last collection run
+    {% endif %}
+</div>
+{% endif %}
+{# R4 of the analyst-journey review: once every signal is arbitrated, the run's closure report #}
+{% if run_closed %}
+<div class="alert alert-success" role="status" style="margin:0.5rem 0; display:flex; align-items:center; gap:0.75rem;">
+    <span>✓ {{ _("Every signal of this run has been arbitrated.") }}</span>
+    <a class="btn btn-primary btn-sm" href="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/closure">{{ _("See what the run changed") }}</a>
+</div>
+{% endif %}
+<span data-arbitration-root hidden></span>
+{{ anchor_check_bar(anchor_checks, run, project.id, csrf_token, can_align, anchor_check_running) }}
+<div class="page-header" style="margin-bottom:1rem;">
+    <a href="/projects/{{ project.id }}/documents" class="btn btn-secondary">{{ _("← Back") }}</a>
+    <div>
+        <h1 style="margin:0;">{{ _("Review — %(label)s", label=run.label or ("Run #" ~ run.run_number)) }}</h1>
+        <p class="page-subtitle" style="margin:0;">
+            {{ _('Run #%(run_number)s', run_number=run.run_number) }} ·
+            {{ ngettext('%(num)s document', '%(num)s documents', run.document_count or 0) }} ·
+            {{ ngettext('%(num)s passage', '%(num)s passages', run.passage_count or 0) }} ·
+            <span class="run-status-{{ run.status }}">{{ run.status }}</span>
+        </p>
+    </div>
+    <div style="margin-left:auto; display:flex; gap:0.5rem; align-items:center;">
+        <!-- Progress summary -->
+        {% set total = proposals | length %}
+        {% set reviewed = proposals | selectattr('status', 'ne', 'proposed') | list | length %}
+        {% set validated = proposals | selectattr('status', 'eq', 'validated') | list | length %}
+        {% set rejected  = proposals | selectattr('status', 'eq', 'rejected')  | list | length %}
+        {% set amended   = proposals | selectattr('status', 'eq', 'amended')   | list | length %}
+        {% if total > 0 %}
+        <span class="review-progress-bar" title="{{ reviewed }}/{{ total }} reviewed">
+            <span class="rpb-fill" style="width:{{ (reviewed / total * 100) | int }}%"></span>
+        </span>
+        <span class="review-stat validated">✓ {{ validated }}</span>
+        <span class="review-stat rejected">✗ {{ rejected }}</span>
+        {% if amended %}<span class="review-stat amended">~ {{ amended }}</span>{% endif %}
+        <span class="review-stat pending">{{ _("%(total_reviewed)s pending", total_reviewed=total - reviewed) }}</span>
+        {% endif %}
+        <button class="btn btn-secondary btn-small no-print" data-print title="{{ _('Print analysis report') }}" style="margin-left:0.75rem; gap:0.35rem; display:inline-flex; align-items:center;">
+            {{ _("🖨 Print") }}
+        </button>
+    </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════
+     ANA-02: Session mini-dashboard
+     ══════════════════════════════════════════════ -->
+<div id="review-mini-dash" style="
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    gap:0.75rem;
+    margin-bottom:1.5rem;
+    ">
+
+    <!-- Arbitration progress -->
+    <div class="rmd-card" style="grid-column: span 2;">
+        <div class="rmd-label">{{ _("Arbitration progress") }}</div>
+        <div style="display:flex;gap:0.5rem;align-items:center;margin-top:0.4rem;">
+            <div style="flex:1;height:10px;border-radius:5px;background:var(--surface-3);overflow:hidden;position:relative;">
+                <div id="rmd-bar-validated" style="position:absolute;left:0;top:0;height:100%;background:#34d399;border-radius:5px 0 0 5px;transition:width .5s;width:0%;"></div>
+                <div id="rmd-bar-rejected"  style="position:absolute;top:0;height:100%;background:#ef4444;transition:width .5s left .5s;left:0%;width:0%;"></div>
+            </div>
+            <span id="rmd-progress-txt" style="font-size:0.78rem;font-weight:700;color:var(--text);white-space:nowrap;">—</span>
+        </div>
+        <div style="display:flex;gap:1rem;margin-top:0.35rem;font-size:0.75rem;color:var(--text-muted);">
+            <span><span style="color:#34d399;">●</span> <span id="rmd-n-validated">0</span> {{ _("validated") }}</span>
+            <span><span style="color:#ef4444;">●</span> <span id="rmd-n-rejected">0</span> {{ _("rejected") }}</span>
+            <span><span style="color:var(--text-faint);">●</span> <span id="rmd-n-pending">0</span> {{ _("pending") }}</span>
+        </div>
+    </div>
+
+    <!-- PPSD distribution -->
+    <div class="rmd-card">
+        <div class="rmd-label">{{ _("PPSD dimension") }}</div>
+        <div id="rmd-ppsd-bars" style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.3rem;"></div>
+    </div>
+
+    <!-- Direction split -->
+    <div class="rmd-card">
+        <div class="rmd-label">{{ _("Direction") }}</div>
+        <div id="rmd-direction-bars" style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.3rem;"></div>
+    </div>
+
+    <!-- Top DCs -->
+    <div class="rmd-card">
+        <div class="rmd-label">{{ _("Top DC anchors") }}</div>
+        <div id="rmd-dc-list" style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.25rem;"></div>
+    </div>
+
+    <!-- Motivation split -->
+    <div class="rmd-card">
+        <div class="rmd-label">{{ _("Motivation") }}</div>
+        <div id="rmd-motivation-bars" style="margin-top:0.5rem;display:flex;flex-direction:column;gap:0.3rem;"></div>
+    </div>
+
+</div>
+
+<style>
+.rmd-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem 1rem;
+}
+.rmd-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+}
+.rmd-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.75rem;
+}
+.rmd-bar-label {
+    width: 58px;
+    color: var(--text-muted);
+    text-transform: capitalize;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rmd-bar-track {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--surface-2);
+    overflow: hidden;
+}
+.rmd-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.5s ease;
+}
+.rmd-bar-val {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text);
+    min-width: 20px;
+    text-align: right;
+}
+.rmd-dc-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+.rmd-dc-name {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rmd-dc-count {
+    font-weight: 700;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0 5px;
+    font-size: 0.75rem;
+}
+</style>
+
+<script nonce="{{ csp_nonce() }}" src="/static/js/analyst.js"></script>
+<script nonce="{{ csp_nonce() }}">
+/* ── ANA-02: Session mini-dashboard ─────────────────────────────────── */
+(function() {
+    const PPSD_COLORS = {
+        people: '#a78bfa', process: '#f59e42',
+        system: '#4f8cff', data: '#34d399',
+        budget: '#fbbf24', roadmap: '#38bdf8',
+    };
+    const DIR_COLORS = {
+        degradation: '#ef4444', reinforcement: '#34d399', uncertain: '#8b90a0',
+    };
+    const MOT_COLORS = {
+        risk: '#ef4444', lost_value: '#f59e42', value_capture: '#34d399',
+        constraint: '#a78bfa', opportunity: '#38bdf8',
+    };
+
+    function collect() {
+        const cards = document.querySelectorAll('[data-sig-ppsd]');
+        const out = {
+            total: cards.length,
+            validated: 0, rejected: 0, pending: 0,
+            ppsd: {}, direction: {}, motivation: {}, dc: {},
+        };
+        cards.forEach(c => {
+            const status = c.dataset.sigStatus || 'proposed';
+            if (status === 'validated' || status === 'reformulated') out.validated++;
+            else if (status === 'rejected') out.rejected++;
+            else out.pending++;
+
+            const ppsd = c.dataset.sigPpsd || 'unknown';
+            out.ppsd[ppsd] = (out.ppsd[ppsd] || 0) + 1;
+
+            const dir = c.dataset.sigDirection || 'uncertain';
+            out.direction[dir] = (out.direction[dir] || 0) + 1;
+
+            const mot = c.dataset.sigMotivation;
+            if (mot) out.motivation[mot] = (out.motivation[mot] || 0) + 1;
+
+            const dc = c.dataset.sigDcAnchor || c.dataset.sigDc;
+            if (dc) out.dc[dc] = (out.dc[dc] || 0) + 1;
+        });
+        return out;
+    }
+
+    function makeBars(containerId, counts, colors, maxItems) {
+        const el = document.getElementById(containerId);
+        if (!el) return;
+        const entries = Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, maxItems || 6);
+        const max = entries[0]?.[1] || 1;
+        el.innerHTML = entries.map(([k, v]) => {
+            const color = colors[k] || 'var(--text-faint)';
+            const pct = Math.round(v / max * 100);
+            return `<div class="rmd-bar-row">
+                <span class="rmd-bar-label" title="${k}">${k.replace(/_/g,' ')}</span>
+                <div class="rmd-bar-track">
+                    <div class="rmd-bar-fill" style="width:${pct}%;background:${color};"></div>
+                </div>
+                <span class="rmd-bar-val">${v}</span>
+            </div>`;
+        }).join('');
+    }
+
+    function makeDcList(counts) {
+        const el = document.getElementById('rmd-dc-list');
+        if (!el) return;
+        const entries = Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5);
+        el.innerHTML = entries.map(([dc, n]) => {
+            const short = dc.split('_').slice(-2).join(' › ') || dc;
+            return `<div class="rmd-dc-item" title="${dc}">
+                <span class="rmd-dc-name">${short}</span>
+                <span class="rmd-dc-count">${n}</span>
+            </div>`;
+        }).join('') || '<span style="font-size:0.75rem;color:var(--text-faint);">—</span>';
+    }
+
+    function updateProgress(d) {
+        const total = d.total || 1;
+        const vPct  = Math.round(d.validated / total * 100);
+        const rPct  = Math.round(d.rejected  / total * 100);
+
+        document.getElementById('rmd-bar-validated').style.width = vPct + '%';
+        const rejBar = document.getElementById('rmd-bar-rejected');
+        rejBar.style.left  = vPct + '%';
+        rejBar.style.width = rPct + '%';
+
+        document.getElementById('rmd-progress-txt').textContent =
+            Math.round((d.validated + d.rejected) / total * 100) + '% reviewed';
+        document.getElementById('rmd-n-validated').textContent = d.validated;
+        document.getElementById('rmd-n-rejected').textContent  = d.rejected;
+        document.getElementById('rmd-n-pending').textContent   = d.pending;
+    }
+
+    function render() {
+        const d = collect();
+        updateProgress(d);
+        makeBars('rmd-ppsd-bars',      d.ppsd,      PPSD_COLORS, 6);
+        makeBars('rmd-direction-bars', d.direction, DIR_COLORS,  3);
+        makeBars('rmd-motivation-bars',d.motivation, MOT_COLORS, 5);
+        makeDcList(d.dc);
+    }
+
+    // Initial render + live update on status change
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', render);
+    } else {
+        render();
+    }
+
+    // Re-render whenever a card status changes (validate/reject buttons fire custom event)
+    document.addEventListener('strada:signal-status-changed', render);
+
+    // Fallback: poll every 8s when run is active
+    if ('{{ run.status }}' === 'running') setInterval(render, 8000);
+
+    window._rmdRender = render; // expose for manual refresh
+})();
+</script>
+
+<!-- ══════════════════════════════════════════════
+     SIGNALS — Arbitration interface (v0.14)
+     ══════════════════════════════════════════════ -->
+{% if node_proposals %}
+{% set sig_proposed   = node_proposals | selectattr('status', 'eq', 'proposed')   | list %}
+{% set sig_validated  = node_proposals | selectattr('status', 'eq', 'validated')  | list %}
+{% set sig_deferred   = node_proposals | selectattr('status', 'eq', 'deferred')   | list %}
+{% set sig_rejected   = node_proposals | selectattr('status', 'eq', 'rejected')   | list %}
+{% set people_signals = node_proposals | selectattr('ppsd_dimension', 'eq', 'people') | list %}
+
+<div style="margin-top:2.5rem; margin-bottom:0.75rem; display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+    <h2 style="margin:0; font-size:1.1rem; color:var(--text);">{{ _("🔵 Detected signals — Analyst arbitration") }}</h2>
+    <span style="font-size:0.8rem; color:var(--text-muted);">
+        {{ _("%(node_proposals)s signal(s) &nbsp;·&nbsp;", node_proposals=node_proposals | length) }}
+        <span style="color:var(--warning);">{{ _("%(sig_proposed)s pending", sig_proposed=sig_proposed | length) }}</span> {{ _("&nbsp;·&nbsp;") }}
+        <span style="color:var(--success);">{{ _("%(sig_validated)s validated", sig_validated=sig_validated | length) }}</span> {{ _("&nbsp;·&nbsp;") }}
+        <span style="color:var(--accent);">{{ _("%(sig_deferred)s deferred", sig_deferred=sig_deferred | length) }}</span> {{ _("&nbsp;·&nbsp;") }}
+        <span style="color:var(--text-muted);">{{ _("%(sig_rejected)s rejected", sig_rejected=sig_rejected | length) }}</span>
+    </span>
+    <div style="margin-left:auto; display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+        {% if is_writer and (sig_proposed or sig_deferred) %}
+        <a class="btn btn-secondary" style="padding:0.2rem 0.7rem; font-size:0.75rem;"
+           href="/projects/{{ project.id }}/documents/analysis/{{ run.id }}/bulk"
+           title="{{ _('Validate in one go all the signals of this corpus run that are still waiting for review') }}">✓✓ {{ _("Accept in bulk…") }}</a>
+        {% endif %}
+        {# ANA-04: multi-source filter #}
+        <button id="btn-filter-multisrc" data-on-click='[["call","toggleMultiSrcFilter",[{"$":"el"}],0]]'
+                style="padding:0.2rem 0.6rem; font-size:0.75rem; border-radius:5px; cursor:pointer;
+                       border:1px solid var(--border); background:var(--surface-2); color:var(--text-muted);
+                       transition:all .15s;"
+                title="{{ _('Show only signals seen in 2+ documents') }}">
+            {{ _("×2+ multi-source") }}
+        </button>
+        {# ANA-05: sort by composite score #}
+        <button id="btn-sort-score" data-on-click='[["call","toggleScoreSort",[{"$":"el"}],0]]'
+                style="padding:0.2rem 0.6rem; font-size:0.75rem; border-radius:5px; cursor:pointer;
+                       border:1px solid var(--border); background:var(--surface-2); color:var(--text-muted);
+                       transition:all .15s;"
+                title="{{ _('Sort by composite confidence score (AI conf + frequency + glossary + assertion)') }}">
+            {{ _("★ Sort by score") }}
+        </button>
+    </div>
+</div>
+
+{% if people_signals %}
+<!-- Data Citizenship Matrix prerequisite warning -->
+<div style="margin-bottom:1rem; padding:0.75rem 1rem; border-radius:8px;
+            background:rgba(167,139,250,0.08); border:1px solid rgba(167,139,250,0.35);
+            display:flex; gap:0.75rem; align-items:flex-start;">
+    <span style="font-size:1.1rem; flex-shrink:0;">👥</span>
+    <div>
+        <div style="font-size:0.82rem; font-weight:600; color:#a78bfa; margin-bottom:0.25rem;">
+            {{ people_signals | length }} People signal{{ 's' if people_signals | length > 1 }} detected — Data Citizenship Matrix required
+        </div>
+        <div style="font-size:0.78rem; color:var(--text-muted); line-height:1.5;">
+            {{ _("Before arbitrating People signals, establish the") }} <strong style="color:var(--text);">{{ _("Data Citizenship Matrix") }}</strong>
+            {{ _("for the extended Data Office: organisational structure (CDO, Data Owners, Data Stewards, Data Engineers, Analytics leads)
+            and a data-focused RACI. Without this baseline, signal impact cannot be reliably measured.") }}
+            <br>
+            <span style="color:#a78bfa;">→ <a href="/projects/{{ project.id }}/citizenship"
+               style="color:#a78bfa; text-decoration:underline;">
+               {{ _("Configure the Data Citizenship Matrix") }}
+            </a> {{ _("before validating People signals.") }}</span>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- ── Split view container ────────────────────────────────── -->
+<div id="review-split" style="display:flex; gap:0; align-items:flex-start;">
+
+<!-- Left pane: list -->
+<div id="review-list-pane" style="flex:1; min-width:0; transition:flex 0.2s;">
+
+<!-- PPSD legend -->
+<div style="display:flex; gap:0.5rem; margin-bottom:1rem; flex-wrap:wrap;">
+    {% for dim, color, icon in [('people','#a78bfa','👥'),('process','#f59e42','⚙️'),('system','#4f8cff','🖥'),('data','#34d399','🗄')] %}
+    <span style="font-size:0.75rem; padding:0.15rem 0.5rem; border-radius:12px; border:1px solid {{ color }}44; color:{{ color }}; background:{{ color }}11;">
+        {{ icon }} {{ dim | capitalize }}
+    </span>
+    {% endfor %}
+</div>
+
+{% set ppsd_order = ['people', 'process', 'system', 'data'] %}
+{% set ppsd_labels = {'people':'👥 People', 'process':'⚙️ Process', 'system':'🖥 System', 'data':'🗄 Data'} %}
+{% set ppsd_colors = {'people':'#a78bfa','process':'#f59e42','system':'#4f8cff','data':'#34d399'} %}
+{% set sigs_by_ppsd = {} %}
+{% for dim in ppsd_order %}
+    {% set _ = sigs_by_ppsd.update({dim: node_proposals | selectattr('ppsd_dimension', 'eq', dim) | list}) %}
+{% endfor %}
+{% set sigs_uncat = node_proposals | rejectattr('ppsd_dimension', 'in', ppsd_order) | list %}
+
+<div class="sig-group-container">
+{% for dim in ppsd_order %}
+{% set grp = sigs_by_ppsd[dim] %}
+{# every dimension is always shown, even when empty, so an absent one is never mistaken for a missing feature #}
+{% set pc = ppsd_colors[dim] %}
+<div class="sig-group" id="siggroup-{{ dim }}">
+    <div class="sig-group-header"
+         style="border-left:3px solid {{ pc }};">
+        <span class="sig-group-label" style="color:{{ pc }};">{{ ppsd_labels[dim] }}</span>
+        <span class="sig-group-meta">
+            {% set proposed_n = grp | selectattr('status', 'eq', 'proposed') | list | length %}
+            {% if proposed_n %}<span class="sig-pending-badge">{{ _("%(proposed_n)s pending", proposed_n=proposed_n) }}</span>{% endif %}
+            <span class="sig-group-count">{{ grp | length }} signal{{ 's' if grp | length > 1 }}</span>
+        </span>
+        <span class="sig-group-toggle" id="sgtoggle-{{ dim }}">▶</span>
+    </div>
+    <div class="sig-group-content" id="sgcontent-{{ dim }}">
+
+        {# v0.39 — sub-group strong/weak signals within each PPSD dimension #}
+        {% set strong_sigs = grp | selectattr('is_strong') | list %}
+        {% set weak_sigs   = grp | rejectattr('is_strong') | list %}
+
+
+
+        {% if strong_sigs %}
+        <div style="font-size:0.75rem;font-weight:700;color:#0F9B7E;
+                    padding:0.3rem 0.6rem;background:rgba(15,155,126,0.06);
+                    border-left:2px solid #0F9B7E;margin-bottom:0;">
+            ⬛ {{ _("Strong signals") }} ({{ strong_sigs | length }})
+        </div>
+        <table class="data-table" style="margin:0; border-radius:0; border-top:none;">
+            <thead>
+                <tr>
+                    <th style="width:46px; text-align:center"></th>
+                    <th style="width:75px">{{ _("Direction") }}</th>
+                    <th>{{ _("Signal &amp; description") }}</th>
+                    <th style="width:90px">{{ _("DC Anchor") }}</th>
+                    <th style="width:90px">{{ _("Action") }}</th>
+                    <th style="width:65px; text-align:center">{{ _("AI conf.") }}</th>
+                    <th style="width:80px">{{ _("Status") }}</th>
+                    <th style="width:185px; text-align:center">{{ _("Arbitration") }}</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for sig in strong_sigs %}
+    <tr class="sig-row sig-status-{{ sig.status }}"
+        data-sig-id="{{ sig.id }}"
+        data-sig-direction="{{ sig.direction or '' }}"
+        data-sig-ppsd="{{ sig.ppsd_dimension or '' }}"
+        data-sig-class="{{ sig.signal_class or '' }}"
+        data-sig-status="{{ sig.status }}"
+        data-sig-dc="{{ sig.dc_anchor_id or '' }}"
+        data-sig-temporality="{{ sig.temporality or '' }}"
+        data-sig-motivation="{{ sig.motivation or '' }}"
+        data-sig-confidence="{{ sig.ai_confidence or '' }}"
+        data-sig-intensity="{{ sig.intensity or '' }}"
+        data-sig-desc="{{ sig.description | replace('"','&quot;') | truncate(400, False, '') }}"
+        data-sig-excerpt="{{ sig.raw_excerpt | replace('"','&quot;') | truncate(300, False, '') if sig.raw_excerpt else '' }}"
+        data-sig-assertion="{{ sig.assertion_type or '' }}"
+        data-sig-action="{{ sig.action_type or '' }}"
+        data-sig-level="{{ sig.target_level or '' }}"
+        data-sig-name="{{ (sig.final_name or sig.proposed_name or '') | replace('"','&quot;') }}"
+        data-assess-cur="{{ sig.assess_current_level or '' }}"
+        data-assess-cur-note="{{ (sig.assess_current_note or '') | replace('"','&quot;') }}"
+        data-assess-tgt="{{ sig.assess_target_level or '' }}"
+        data-assess-tgt-note="{{ (sig.assess_target_note or '') | replace('"','&quot;') }}"
+        data-assess-who="{{ (sig.assess_carried_by or '') | replace('"','&quot;') }}"
+        data-valid-from="{{ sig.valid_from or '' }}"
+        data-valid-to="{{ sig.valid_to or '' }}"
+        data-sig-freq="{{ sig.frequency or 1 }}"
+        data-sig-score="{{ sig._composite_score | default(1) }}"
+        data-sig-is-strong="true"
+        id="sig-{{ sig.id }}"
+        data-on-click='[["unless_closest","button,form,a,input,select,textarea,details,.sig-time",[["call","openSigDetail",[{"$":"el"}],0]]]]'>
+        <td style="text-align:center; padding:0.2rem 0.3rem;">
+            <span style="font-size:0.75rem;font-weight:700;color:#0F9B7E;
+                         background:rgba(15,155,126,0.1);border:1px solid rgba(15,155,126,0.3);
+                         border-radius:4px;padding:0.1rem 0.25rem;white-space:nowrap;">{{ _("STRONG") }}</span>
+        </td>
+
+        <!-- Direction -->
+        <td>
+            {% if sig.direction == 'reinforcement' %}
+            <span style="color:var(--success); font-size:0.78rem;">{{ _("↑ Strengthens") }}</span>
+            {% elif sig.direction == 'degradation' %}
+            <span style="color:var(--danger); font-size:0.78rem;">{{ _("↓ Weakens") }}</span>
+            {% else %}
+            <span style="color:var(--text-muted); font-size:0.78rem;">{{ _("~ Uncertain") }}</span>
+            {% endif %}
+            {% if sig.motivation %}
+            <div style="font-size:0.75rem; color:var(--text-faint); margin-top:0.1rem;">{{ sig.motivation }}</div>
+            {% endif %}
+        </td>
+
+        <!-- Description + excerpt -->
+        <td>
+            <div style="font-size:0.85rem; color:var(--text); margin-bottom:0.2rem;">
+                {{ sig.description[:220] }}{% if sig.description | length > 220 %}…{% endif %}
+            </div>
+            {% if sig.raw_excerpt %}
+            <div class="excerpt-cell" title="{{ sig.raw_excerpt }}" style="font-size:0.75rem; color:var(--text-muted);">
+                "{{ sig.raw_excerpt[:100] }}{% if sig.raw_excerpt | length > 100 %}…{% endif %}"
+            </div>
+            {% endif %}
+            {% if sig.glossary_terms_matched %}
+            {% set terms = sig.glossary_terms_matched | replace('[','') | replace(']','') | replace('"','') %}
+            {% if terms %}<div style="font-size:0.75rem; color:var(--accent); margin-top:0.15rem;">📚 {{ terms }}</div>{% endif %}
+            {% endif %}
+            {{ sig_time(sig, project.id, csrf_token) }}
+            {% if sig.status in ('validated', 'reformulated') and sig.created_node_id %}
+            <div style="font-size:0.75rem; color:var(--success); margin-top:0.2rem;">{{ _("✓ Applied — node #%(created_node_id)s", created_node_id=sig.created_node_id) }}</div>
+            {% endif %}
+            {% if sig.metadata_confidence is not none or sig.discount_factor is not none %}
+            <div class="sig-meta-row">
+                {% if sig.metadata_confidence is not none %}<span class="sig-meta-tag">{{ _("Meta %(value)s%%", value=(sig.metadata_confidence * 100)|round|int) }}</span>{% endif %}
+                {% if sig.discount_factor is not none %}{% set df = sig.discount_factor %}<span class="sig-meta-tag sig-discount-{{ 'ok' if df >= 0.9 else ('mid' if df >= 0.6 else 'low') }}">{{ _("Discount %(value)s", value="%.2f"|format(df)) }}</span>{% endif %}
+            </div>
+            {% endif %}
+        </td>
+
+        <!-- DC Anchor -->
+        <td style="font-size:0.75rem; color:var(--text-muted);">
+            {{ sig.dc_anchor_id or '—' }}
+            {{ anchor_check(anchor_checks.get(sig.id), sig, project.id, csrf_token, can_align) }}
+            {% if sig.temporal_status == 'tension' %}
+            <br><span style="font-size:0.75rem; background:rgba(232,85,66,0.12); color:var(--danger); border-radius:3px; padding:0.1rem 0.3rem; white-space:nowrap;">{{ _("⚡ tension") }}</span>
+            {% endif %}
+        </td>
+
+        <!-- Structural action -->
+        <td>
+            {% if sig.action_type == 'create' %}
+            <span class="action-badge action-create">➕ {{ sig.target_level }}</span>
+            {% if sig.proposed_name %}<div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">{{ sig.proposed_name[:50] }}</div>{% endif %}
+            {% if (is_writer or can_align) and sig.status == 'proposed' and sig.target_level == 'DC' and not sig.dc_anchor_id %}
+            <button type="button" class="btn btn-tiny btn-ghost" style="margin-top:0.25rem;"
+                    data-sig-id="{{ sig.id }}" data-sig-name="{{ sig.proposed_name or '' }}"
+                    data-sig-ppsd="{{ sig.ppsd_dimension or '' }}" data-candidates="{{ sig.dc_candidates or '[]' }}"
+                    title="{{ _('Not a capability (a risk, a role…): make it a signal on an existing DC') }}"
+                    data-on-click='[["call","openConvertDialog",[{"$":"dataset"}],0]]'>{{ _("↪ Signal on an existing DC") }}</button>
+            <button type="button" class="btn btn-tiny btn-ghost" style="margin-top:0.25rem;"
+                    data-sig-id="{{ sig.id }}" data-sig-name="{{ sig.proposed_name or '' }}"
+                    data-sig-ppsd="{{ sig.ppsd_dimension or '' }}" data-candidates="{{ sig.dc_candidates or '[]' }}"
+                    title="{{ _('A capability the organisation runs under its own name: make it a native DC mapped to DC anchors') }}"
+                    data-on-click='[["call","openNativeDialog",[{"$":"dataset"}],0]]'>{{ _("⊕ Native DC") }}</button>
+            {% endif %}
+            {% elif sig.action_type == 'enrich' %}
+            <span class="action-badge action-enrich">✏️ {{ sig.target_level }}</span>
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">{% if sig_natives.get(sig.id) %}{{ _("Native:") }} {{ sig_natives[sig.id] | join(', ') }}{% else %}{{ entity_names.get(sig.existing_node_id, sig.existing_node_id or '—') }}{% endif %}</div>
+            {% else %}
+            <span style="color:var(--text-faint); font-size:0.8rem;">{{ _("Plain signal") }}</span>
+            {% endif %}
+            {% if sig.target_level in ('BT', 'CC', 'BP') and (sig.assess_current_level or sig.assess_target_level or sig.assess_carried_by) %}
+            {% set _al = {'leading': 'Leading', 'on_par': 'On Par', 'basic': 'Basic'} %}
+            <div style="font-size:0.75rem; margin-top:0.25rem; color:var(--text-muted);"
+                 title="{{ _('Stated in the document; applied to the element when you validate the signal. Use Reformulate to correct it.') }}">
+                {% if sig.assess_current_level or sig.assess_target_level %}📐 {{ _al.get(sig.assess_current_level, '?') }} → {{ _al.get(sig.assess_target_level, '?') }}{% endif %}
+                {% if sig.assess_carried_by %}<div>👤 {{ sig.assess_carried_by }}</div>{% endif %}
+            </div>
+            {% endif %}
+        </td>
+
+        <!-- AI confidence + ANA-04 frequency + ANA-05 composite score -->
+        <td style="text-align:center;">
+            <span class="confidence-badge conf-{{ sig.ai_confidence }}">{{ sig.ai_confidence or '—' }}</span>
+            {% if (sig.frequency or 1) > 1 %}
+            <div title="Seen in {{ sig.frequency }} documents" style="margin-top:0.15rem;">
+                <span style="font-size:0.75rem;font-weight:700;padding:0.1rem 0.3rem;border-radius:3px;
+                             background:rgba(56,189,248,0.15);color:#38bdf8;white-space:nowrap;">
+                    ×{{ sig.frequency }}
+                </span>
+            </div>
+            {% endif %}
+            <div title="{{ _('Composite score: AI conf + frequency + glossary + assertion (max 8)') }}" style="margin-top:0.1rem;">
+                <span style="font-size:0.75rem;font-weight:700;padding:0.1rem 0.25rem;border-radius:3px;
+                             background:{% if sig._composite_score | default(1) >= 6 %}rgba(52,211,153,0.15){% elif sig._composite_score | default(1) >= 4 %}rgba(251,191,36,0.15){% else %}rgba(148,163,184,0.1){% endif %};
+                             color:{% if sig._composite_score | default(1) >= 6 %}#34d399{% elif sig._composite_score | default(1) >= 4 %}#fbbf24{% else %}var(--text-faint){% endif %};
+                             ">★{{ sig._composite_score | default(1) }}</span>
+            </div>
+        </td>
+
+        <!-- Status -->
+        <td>
+            <span class="status-badge np-{{ sig.status }}">{{ sig.status }}</span>
+            {% if sig.intensity %}<div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.1rem;">{{ sig.intensity }}</div>{% endif %}
+        </td>
+
+        <!-- Arbitration -->
+        <td style="text-align:center;">
+            {% if sig.status == 'proposed' %}
+            <div class="arb-btns" style="display:flex; gap:0.3rem; justify-content:center; flex-wrap:wrap;">
+                <button type="button" class="btn btn-small btn-success"
+                        data-on-click='[["call","openStrongValidation",[{{ (sig.id)|tojson }},{{ (((sig.dc_anchor_id or '')|string))|tojson }},{{ (((sig.ppsd_dimension or '')|string))|tojson }}],0]]'
+                        title="{{ _('Validate — strong signal PPSD update available') }}">{{ _("⬛ Validate") }}</button>
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/defer" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-small btn-secondary" title="{{ _('Defer') }}">⏸</button>
+                </form>
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/reject"
+                      style="display:inline;" id="reject-form-{{ sig.id }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <select name="rejection_reason" title="{{ _('Rejection reason') }}"
+                        style="font-size:12px;padding:2px 4px;border-radius:4px;height:22px;
+                               background:var(--surface-2);border:1px solid var(--border);
+                               color:var(--text-muted);max-width:90px;">
+                    <option value="">{{ _("— reason —") }}</option>
+                    <option value="false_positive">{{ _("False positive") }}</option>
+                    <option value="out_of_scope">{{ _("Out of scope") }}</option>
+                    <option value="duplicate">{{ _("Duplicate") }}</option>
+                    <option value="misclassified">{{ _("Wrong DC") }}</option>
+                    <option value="low_evidence">{{ _("Weak evidence") }}</option>
+                    <option value="other">{{ _("Other") }}</option>
+                </select>
+                <button type="submit" class="btn btn-small btn-danger" title="{{ _('Reject') }}">✗</button>
+                </form>
+            </div>
+            {% elif sig.status == 'deferred' %}
+            <div>
+                <span style="color:var(--accent); font-size:0.78rem;">{{ _("⏸ Deferred") }}</span>
+                <button type="button" class="btn btn-small btn-success" style="font-size:0.75rem; margin-left:0.3rem;"
+                        data-on-click='[["call","openStrongValidation",[{{ (sig.id)|tojson }},{{ (((sig.dc_anchor_id or '')|string))|tojson }},{{ (((sig.ppsd_dimension or '')|string))|tojson }}],0]]'>{{ _("↩ Apply") }}</button>
+            </div>
+            {% else %}
+            <div style="display:flex; flex-direction:column; gap:0.3rem; align-items:center;">
+                <span style="color:var(--success); font-size:0.78rem;">{{ _("✓ Validated by %(applied_by)s", applied_by=sig.reviewed_by or sig.applied_by or '—') }}</span>
+                {% if sig.dc_anchor_id %}
+                <button type="button" class="btn btn-tiny btn-secondary"
+                        data-on-click='[["call","requestScoreProposal",[{{ (sig.id)|tojson }},{{ (((sig.dc_anchor_id)|string))|tojson }}],0]]'>{{ _("📊 Score proposal") }}</button>
+                {% endif %}
+                {# ── WP4: Decision Case badge ── #}
+                <div id="case-badge-{{ sig.id }}" style="margin-top:0.2rem;"></div>
+                {# ── Improvement 5: Readiness badge ── #}
+                <div id="ready-badge-{{ sig.id }}" style="margin-top:0.2rem;"></div>
+                <button type="button" class="btn btn-tiny" id="case-btn-{{ sig.id }}"
+                        style="display:none;font-size:0.75rem;padding:0.15rem 0.5rem;background:rgba(167,139,250,0.12);color:#7c3aed;border:1px solid rgba(167,139,250,0.35);border-radius:4px;"
+                        data-on-click='[["call","createOrOpenCase",[{{ (sig.id)|tojson }},{"$":"el"}],0]]'>
+                    <span id="case-btn-label-{{ sig.id }}">{{ _("Decision Case") }}</span>
+                </button>
+            </div>
+            {% endif %}
+        </td>
+    </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+
+        {% if weak_sigs %}
+        {% if strong_sigs %}
+        <div style="font-size:0.75rem;font-weight:600;color:var(--text3,#9498ae);
+                    padding:0.25rem 0.6rem;background:var(--surface-2,#f8f8fc);
+                    border-left:2px solid var(--border,#E2E1F0);margin-bottom:0;">
+            ○ {{ _("Weak signals") }} ({{ weak_sigs | length }})
+        </div>
+        {% endif %}
+        <table class="data-table" style="margin:0; border-radius:0; {% if strong_sigs %}border-top:none;{% endif %}">
+            <thead>
+                <tr>
+                    <th style="width:46px; text-align:center"></th>
+                    <th style="width:75px">{{ _("Direction") }}</th>
+                    <th>{{ _("Signal &amp; description") }}</th>
+                    <th style="width:90px">{{ _("DC Anchor") }}</th>
+                    <th style="width:90px">{{ _("Action") }}</th>
+                    <th style="width:65px; text-align:center">{{ _("AI conf.") }}</th>
+                    <th style="width:80px">{{ _("Status") }}</th>
+                    <th style="width:185px; text-align:center">{{ _("Arbitration") }}</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for sig in weak_sigs %}
+    <tr class="sig-row sig-status-{{ sig.status }}"
+        data-sig-id="{{ sig.id }}"
+        data-sig-direction="{{ sig.direction or '' }}"
+        data-sig-ppsd="{{ sig.ppsd_dimension or '' }}"
+        data-sig-class="{{ sig.signal_class or '' }}"
+        data-sig-status="{{ sig.status }}"
+        data-sig-dc="{{ sig.dc_anchor_id or '' }}"
+        data-sig-temporality="{{ sig.temporality or '' }}"
+        data-sig-motivation="{{ sig.motivation or '' }}"
+        data-sig-confidence="{{ sig.ai_confidence or '' }}"
+        data-sig-intensity="{{ sig.intensity or '' }}"
+        data-sig-desc="{{ sig.description | replace('"','&quot;') | truncate(400, False, '') }}"
+        data-sig-excerpt="{{ sig.raw_excerpt | replace('"','&quot;') | truncate(300, False, '') if sig.raw_excerpt else '' }}"
+        data-sig-assertion="{{ sig.assertion_type or '' }}"
+        data-sig-action="{{ sig.action_type or '' }}"
+        data-sig-level="{{ sig.target_level or '' }}"
+        data-sig-name="{{ (sig.final_name or sig.proposed_name or '') | replace('"','&quot;') }}"
+        data-assess-cur="{{ sig.assess_current_level or '' }}"
+        data-assess-cur-note="{{ (sig.assess_current_note or '') | replace('"','&quot;') }}"
+        data-assess-tgt="{{ sig.assess_target_level or '' }}"
+        data-assess-tgt-note="{{ (sig.assess_target_note or '') | replace('"','&quot;') }}"
+        data-assess-who="{{ (sig.assess_carried_by or '') | replace('"','&quot;') }}"
+        data-valid-from="{{ sig.valid_from or '' }}"
+        data-valid-to="{{ sig.valid_to or '' }}"
+        data-sig-freq="{{ sig.frequency or 1 }}"
+        data-sig-score="{{ sig._composite_score | default(1) }}"
+        data-sig-is-strong="false"
+        id="sig-{{ sig.id }}"
+        data-on-click='[["unless_closest","button,form,a,input,select,textarea,details,.sig-time",[["call","openSigDetail",[{"$":"el"}],0]]]]'>
+        <td style="text-align:center; padding:0.2rem 0.3rem;">
+            <span style="font-size:0.75rem;color:var(--text3,#9498ae);">{{ _("○ weak") }}</span>
+        </td>
+
+        <!-- Direction -->
+        <td>
+            {% if sig.direction == 'reinforcement' %}
+            <span style="color:var(--success); font-size:0.78rem;">{{ _("↑ Strengthens") }}</span>
+            {% elif sig.direction == 'degradation' %}
+            <span style="color:var(--danger); font-size:0.78rem;">{{ _("↓ Weakens") }}</span>
+            {% else %}
+            <span style="color:var(--text-muted); font-size:0.78rem;">{{ _("~ Uncertain") }}</span>
+            {% endif %}
+            {% if sig.motivation %}
+            <div style="font-size:0.75rem; color:var(--text-faint); margin-top:0.1rem;">{{ sig.motivation }}</div>
+            {% endif %}
+        </td>
+
+        <!-- Description + excerpt -->
+        <td>
+            <div style="font-size:0.85rem; color:var(--text); margin-bottom:0.2rem;">
+                {{ sig.description[:220] }}{% if sig.description | length > 220 %}…{% endif %}
+            </div>
+            {% if sig.raw_excerpt %}
+            <div class="excerpt-cell" title="{{ sig.raw_excerpt }}" style="font-size:0.75rem; color:var(--text-muted);">
+                "{{ sig.raw_excerpt[:100] }}{% if sig.raw_excerpt | length > 100 %}…{% endif %}"
+            </div>
+            {% endif %}
+            {% if sig.glossary_terms_matched %}
+            {% set terms = sig.glossary_terms_matched | replace('[','') | replace(']','') | replace('"','') %}
+            {% if terms %}
+            <div style="font-size:0.75rem; color:var(--accent); margin-top:0.15rem;">📚 {{ terms }}</div>
+            {% endif %}
+            {% endif %}
+            {{ sig_time(sig, project.id, csrf_token) }}
+            {% if sig.status in ('validated', 'reformulated') and sig.created_node_id %}
+            <div style="font-size:0.75rem; color:var(--success); margin-top:0.2rem;">
+                {{ _("✓ Applied — node #%(created_node_id)s", created_node_id=sig.created_node_id) }}
+            </div>
+            {% endif %}
+            {# v0.32: DOM metadata inline row #}
+            {% if sig.metadata_confidence is not none or sig.discount_factor is not none %}
+            <div class="sig-meta-row">
+                {% if sig.metadata_confidence is not none %}<span class="sig-meta-tag" title="{{ _('Metadata classification confidence') }}">{{ _("Meta %(value)s%%", value=(sig.metadata_confidence * 100)|round|int) }}</span>{% endif %}
+                {% if sig.discount_factor is not none %}{% set df = sig.discount_factor %}<span class="sig-meta-tag sig-discount-{{ 'ok' if df >= 0.9 else ('mid' if df >= 0.6 else 'low') }}" title="{{ _('SKOS mapping discount — lower = enterprise context less validated') }}">{{ _("Discount") }} {{ "%.2f"|format(df) }}</span>{% endif %}
+            </div>
+            {% endif %}
+        </td>
+
+        <!-- DC Anchor -->
+        <td style="font-size:0.75rem; color:var(--text-muted);">
+            {{ sig.dc_anchor_id or '—' }}
+            {{ anchor_check(anchor_checks.get(sig.id), sig, project.id, csrf_token, can_align) }}
+            {% if sig.temporal_status == 'tension' %}
+            <br><span style="font-size:0.75rem; background:rgba(232,85,66,0.12); color:var(--danger);
+                             border-radius:3px; padding:0.1rem 0.3rem; white-space:nowrap;">{{ _("⚡ tension") }}</span>
+            {% endif %}
+        </td>
+
+        <!-- Structural action -->
+        <td>
+            {% if sig.action_type == 'create' %}
+            <span class="action-badge action-create">➕ {{ sig.target_level }}</span>
+            {% if sig.proposed_name %}
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">{{ sig.proposed_name[:50] }}</div>
+            {% endif %}
+            {% if (is_writer or can_align) and sig.status == 'proposed' and sig.target_level == 'DC' and not sig.dc_anchor_id %}
+            <button type="button" class="btn btn-tiny btn-ghost" style="margin-top:0.25rem;"
+                    data-sig-id="{{ sig.id }}" data-sig-name="{{ sig.proposed_name or '' }}"
+                    data-sig-ppsd="{{ sig.ppsd_dimension or '' }}" data-candidates="{{ sig.dc_candidates or '[]' }}"
+                    title="{{ _('Not a capability (a risk, a role…): make it a signal on an existing DC') }}"
+                    data-on-click='[["call","openConvertDialog",[{"$":"dataset"}],0]]'>{{ _("↪ Signal on an existing DC") }}</button>
+            <button type="button" class="btn btn-tiny btn-ghost" style="margin-top:0.25rem;"
+                    data-sig-id="{{ sig.id }}" data-sig-name="{{ sig.proposed_name or '' }}"
+                    data-sig-ppsd="{{ sig.ppsd_dimension or '' }}" data-candidates="{{ sig.dc_candidates or '[]' }}"
+                    title="{{ _('A capability the organisation runs under its own name: make it a native DC mapped to DC anchors') }}"
+                    data-on-click='[["call","openNativeDialog",[{"$":"dataset"}],0]]'>{{ _("⊕ Native DC") }}</button>
+            {% endif %}
+            {% elif sig.action_type == 'enrich' %}
+            <span class="action-badge action-enrich">✏️ {{ sig.target_level }}</span>
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">
+                {% if sig_natives.get(sig.id) %}{{ _("Native:") }} {{ sig_natives[sig.id] | join(', ') }}{% else %}{{ entity_names.get(sig.existing_node_id, sig.existing_node_id or '—') }}{% endif %}
+            </div>
+            {% else %}
+            <span style="color:var(--text-faint); font-size:0.8rem;">{{ _("Plain signal") }}</span>
+            {% endif %}
+            {% if sig.target_level in ('BT', 'CC', 'BP') and (sig.assess_current_level or sig.assess_target_level or sig.assess_carried_by) %}
+            {% set _al = {'leading': 'Leading', 'on_par': 'On Par', 'basic': 'Basic'} %}
+            <div style="font-size:0.75rem; margin-top:0.25rem; color:var(--text-muted);"
+                 title="{{ _('Stated in the document; applied to the element when you validate the signal. Use Reformulate to correct it.') }}">
+                {% if sig.assess_current_level or sig.assess_target_level %}📐 {{ _al.get(sig.assess_current_level, '?') }} → {{ _al.get(sig.assess_target_level, '?') }}{% endif %}
+                {% if sig.assess_carried_by %}<div>👤 {{ sig.assess_carried_by }}</div>{% endif %}
+            </div>
+            {% endif %}
+        </td>
+
+        <!-- AI confidence + ANA-04 frequency + ANA-05 composite score -->
+        <td style="text-align:center;">
+            <span class="confidence-badge conf-{{ sig.ai_confidence }}">{{ sig.ai_confidence or '—' }}</span>
+            {% if (sig.frequency or 1) > 1 %}
+            <div title="Seen in {{ sig.frequency }} documents" style="margin-top:0.15rem;">
+                <span style="font-size:0.75rem;font-weight:700;padding:0.1rem 0.3rem;border-radius:3px;
+                             background:rgba(56,189,248,0.15);color:#38bdf8;white-space:nowrap;">
+                    ×{{ sig.frequency }}
+                </span>
+            </div>
+            {% endif %}
+            <div title="{{ _('Composite score: AI conf + frequency + glossary + assertion (max 8)') }}" style="margin-top:0.1rem;">
+                <span style="font-size:0.75rem;font-weight:700;padding:0.1rem 0.25rem;border-radius:3px;
+                             background:{% if sig._composite_score | default(1) >= 6 %}rgba(52,211,153,0.15){% elif sig._composite_score | default(1) >= 4 %}rgba(251,191,36,0.15){% else %}rgba(148,163,184,0.1){% endif %};
+                             color:{% if sig._composite_score | default(1) >= 6 %}#34d399{% elif sig._composite_score | default(1) >= 4 %}#fbbf24{% else %}var(--text-faint){% endif %};
+                             ">★{{ sig._composite_score | default(1) }}</span>
+            </div>
+        </td>
+
+        <!-- Status -->
+        <td>
+            <span class="status-badge np-{{ sig.status }}">{{ sig.status }}</span>
+            {% if sig.intensity %}
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.1rem;">{{ sig.intensity }}</div>
+            {% endif %}
+        </td>
+
+        <!-- Arbitration actions -->
+        <td style="text-align:center;">
+            {% if sig.status == 'proposed' %}
+            <div class="arb-btns" style="display:flex; gap:0.3rem; justify-content:center; flex-wrap:wrap;">
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/validate" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    {% if sig.valid_from or sig.valid_to %}
+                    <button type="submit" class="btn btn-small btn-success" title="{{ _('Validate signal') }}">✓</button>
+                    {% else %}
+                    <button type="button" class="btn btn-small btn-success" disabled
+                            title="{{ _('Undated: date it first (under the description)') }}">✓</button>
+                    {% endif %}
+                </form>
+                <button type="button" class="btn btn-small btn-secondary"
+                        data-on-click='[["call","toggleSignalForm",[{{ (sig.id)|tojson }}],0]]'
+                        title="{{ _('Reformulate before validating') }}">✏️</button>
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/defer" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-small btn-secondary" title="{{ _('Defer') }}">⏸</button>
+                </form>
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/reject"
+                      style="display:inline;" id="reject-form-{{ sig.id }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <select name="rejection_reason" title="{{ _('Rejection reason') }}"
+                        style="font-size:12px;padding:2px 4px;border-radius:4px;height:22px;
+                               background:var(--surface-2);border:1px solid var(--border);
+                               color:var(--text-muted);max-width:90px;">
+                    <option value="">{{ _("— reason —") }}</option>
+                    <option value="false_positive">{{ _("False positive") }}</option>
+                    <option value="out_of_scope">{{ _("Out of scope") }}</option>
+                    <option value="duplicate">{{ _("Duplicate") }}</option>
+                    <option value="misclassified">{{ _("Wrong DC") }}</option>
+                    <option value="low_evidence">{{ _("Weak evidence") }}</option>
+                    <option value="other">{{ _("Other") }}</option>
+                </select>
+                <button type="submit" class="btn btn-small btn-danger" title="{{ _('Reject') }}">✗</button>
+                </form>
+                <button type="button" class="ann-trigger-btn" style="padding:.2rem .45rem;font-size:0.75rem;"
+                        data-on-click='[["call","openAnnotationDrawer",["signal",{{ (sig.id)|string|tojson }},{{ ("Signal: " ~ ((sig.description or sig.dc_anchor_id or sig.id)|string|truncate(80,True,"…")))|tojson }}],0]]'
+                        title="{{ _('Annotations') }}">
+                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+                    <span class="ann-trigger-count" data-count="0"></span>
+                </button>
+                {# R-LLM-2: Golden dataset annotation #}
+                <button type="button"
+                        data-on-click='[["call","annotateGolden",[{{ (sig.id)|tojson }},{{ (((sig.dc_anchor_id or '')|string))|tojson }}],0]]'
+                        title="{{ _('Add to golden dataset (annotation ground truth)') }}"
+                        style="padding:.2rem .45rem;font-size:0.75rem;background:transparent;
+                               border:1px solid var(--border);border-radius:5px;cursor:pointer;
+                               color:var(--text-faint);" id="golden-btn-{{ sig.id }}">★</button>
+            </div>
+
+
+
+            {% elif sig.status == 'rejected' %}
+            <span style="color:var(--text-muted); font-size:0.78rem;">{{ _("Rejected by %(reviewed_by)s", reviewed_by=sig.reviewed_by or '—') }}</span>
+            {% elif sig.status == 'deferred' %}
+            <div>
+                <span style="color:var(--accent); font-size:0.78rem;">{{ _("⏸ Deferred") }}</span>
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/validate" style="display:inline; margin-left:0.3rem;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-small btn-success" style="font-size:0.75rem;">↩ {{ _("Apply") }}</button>
+                </form>
+            </div>
+            {% else %}
+            <div style="display:flex; flex-direction:column; gap:0.3rem; align-items:center;">
+                <span style="color:var(--success); font-size:0.78rem;">
+                    {{ _('Validated by %(user)s', user=sig.reviewed_by or sig.applied_by or '—') }}
+                    {% if sig.intensity %}<br><small>{{ _("intensity: %(intensity)s", intensity=sig.intensity) }}</small>{% endif %}
+                </span>
+                {% if sig.dc_anchor_id %}
+                <button type="button"
+                        class="btn btn-tiny btn-secondary"
+                        title="{{ _('Generate score proposal') }}"
+                        data-on-click='[["call","requestScoreProposal",[{{ (sig.id)|tojson }},{{ (((sig.dc_anchor_id)|string))|tojson }}],0]]'>
+                    {{ _("📊 Score proposal") }}
+                </button>
+                {% endif %}
+            </div>
+            {% endif %}
+        </td>
+    </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}{# end weak_sigs #}
+        {% if not grp %}<div style="font-size:0.78rem; color:var(--text-muted); padding:0.6rem 0.8rem;">{{ _("No signal in this dimension for this run.") }}</div>{% endif %}
+    </div>
+</div>
+
+{% endfor %}
+
+{% if sigs_uncat %}
+<div class="sig-group" id="siggroup-other">
+    <div class="sig-group-header"
+         style="border-left:3px solid var(--border);">
+        <span class="sig-group-label">{{ _("? Unclassified") }}</span>
+        <span class="sig-group-count" style="margin-left:auto;">{{ sigs_uncat | length }}</span>
+        <span class="sig-group-toggle" id="sgtoggle-other">▶</span>
+    </div>
+    <div class="sig-group-content" id="sgcontent-other">
+        <table class="data-table" style="margin:0; border-radius:0;">
+            <thead>
+                <tr>
+                    <th style="width:75px">{{ _("Direction") }}</th>
+                    <th>{{ _("Signal &amp; description") }}</th>
+                    <th style="width:90px">{{ _("DC Anchor") }}</th>
+                    <th style="width:90px">{{ _("Action") }}</th>
+                    <th style="width:65px; text-align:center">{{ _("AI conf.") }}</th>
+                    <th style="width:80px">{{ _("Status") }}</th>
+                    <th style="width:185px; text-align:center">{{ _("Arbitration") }}</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for sig in sigs_uncat %}
+    <tr class="sig-row sig-status-{{ sig.status }}"
+        data-sig-id="{{ sig.id }}"
+        data-sig-direction="{{ sig.direction or '' }}"
+        data-sig-ppsd="{{ sig.ppsd_dimension or '' }}"
+        data-sig-class="{{ sig.signal_class or '' }}"
+        data-sig-status="{{ sig.status }}"
+        data-sig-dc="{{ sig.dc_anchor_id or '' }}"
+        data-sig-temporality="{{ sig.temporality or '' }}"
+        data-sig-motivation="{{ sig.motivation or '' }}"
+        data-sig-confidence="{{ sig.ai_confidence or '' }}"
+        data-sig-intensity="{{ sig.intensity or '' }}"
+        data-sig-desc="{{ sig.description | replace('"','&quot;') | truncate(400, False, '') }}"
+        data-sig-excerpt="{{ sig.raw_excerpt | replace('"','&quot;') | truncate(300, False, '') if sig.raw_excerpt else '' }}"
+        data-sig-assertion="{{ sig.assertion_type or '' }}"
+        data-sig-action="{{ sig.action_type or '' }}"
+        data-sig-level="{{ sig.target_level or '' }}"
+        data-sig-name="{{ (sig.final_name or sig.proposed_name or '') | replace('"','&quot;') }}"
+        data-assess-cur="{{ sig.assess_current_level or '' }}"
+        data-assess-cur-note="{{ (sig.assess_current_note or '') | replace('"','&quot;') }}"
+        data-assess-tgt="{{ sig.assess_target_level or '' }}"
+        data-assess-tgt-note="{{ (sig.assess_target_note or '') | replace('"','&quot;') }}"
+        data-assess-who="{{ (sig.assess_carried_by or '') | replace('"','&quot;') }}"
+        data-valid-from="{{ sig.valid_from or '' }}"
+        data-valid-to="{{ sig.valid_to or '' }}"
+        data-sig-freq="{{ sig.frequency or 1 }}"
+        data-sig-score="{{ sig._composite_score | default(1) }}"
+        data-sig-is-strong="{{ 'true' if sig.is_strong else 'false' }}"
+        id="sig-{{ sig.id }}"
+        data-on-click='[["unless_closest","button,form,a,input,select,textarea,details,.sig-time",[["call","openSigDetail",[{"$":"el"}],0]]]]'>
+
+
+        <!-- Direction -->
+        <td>
+            {% if sig.direction == 'reinforcement' %}
+            <span style="color:var(--success); font-size:0.78rem;">{{ _("↑ Strengthens") }}</span>
+            {% elif sig.direction == 'degradation' %}
+            <span style="color:var(--danger); font-size:0.78rem;">{{ _("↓ Weakens") }}</span>
+            {% else %}
+            <span style="color:var(--text-muted); font-size:0.78rem;">{{ _("~ Uncertain") }}</span>
+            {% endif %}
+            {% if sig.motivation %}
+            <div style="font-size:0.75rem; color:var(--text-faint); margin-top:0.1rem;">{{ sig.motivation }}</div>
+            {% endif %}
+        </td>
+
+        <!-- Description + excerpt -->
+        <td>
+            <div style="font-size:0.85rem; color:var(--text); margin-bottom:0.2rem;">
+                {{ sig.description[:220] }}{% if sig.description | length > 220 %}…{% endif %}
+            </div>
+            {% if sig.raw_excerpt %}
+            <div class="excerpt-cell" title="{{ sig.raw_excerpt }}" style="font-size:0.75rem; color:var(--text-muted);">
+                "{{ sig.raw_excerpt[:100] }}{% if sig.raw_excerpt | length > 100 %}…{% endif %}"
+            </div>
+            {% endif %}
+            {% if sig.glossary_terms_matched %}
+            {% set terms = sig.glossary_terms_matched | replace('[','') | replace(']','') | replace('"','') %}
+            {% if terms %}
+            <div style="font-size:0.75rem; color:var(--accent); margin-top:0.15rem;">📚 {{ terms }}</div>
+            {% endif %}
+            {% endif %}
+            {{ sig_time(sig, project.id, csrf_token) }}
+            {% if sig.status in ('validated', 'reformulated') and sig.created_node_id %}
+            <div style="font-size:0.75rem; color:var(--success); margin-top:0.2rem;">
+                {{ _("✓ Applied — node #%(created_node_id)s", created_node_id=sig.created_node_id) }}
+            </div>
+            {% endif %}
+            {# v0.32: DOM metadata inline row #}
+            {% if sig.metadata_confidence is not none or sig.discount_factor is not none %}
+            <div class="sig-meta-row">
+                {% if sig.metadata_confidence is not none %}<span class="sig-meta-tag" title="{{ _('Metadata classification confidence') }}">{{ _("Meta %(value)s%%", value=(sig.metadata_confidence * 100)|round|int) }}</span>{% endif %}
+                {% if sig.discount_factor is not none %}{% set df = sig.discount_factor %}<span class="sig-meta-tag sig-discount-{{ 'ok' if df >= 0.9 else ('mid' if df >= 0.6 else 'low') }}" title="{{ _('SKOS mapping discount — lower = enterprise context less validated') }}">{{ _("Discount") }} {{ "%.2f"|format(df) }}</span>{% endif %}
+            </div>
+            {% endif %}
+        </td>
+
+        <!-- DC Anchor -->
+        <td style="font-size:0.75rem; color:var(--text-muted);">
+            {{ sig.dc_anchor_id or '—' }}
+            {{ anchor_check(anchor_checks.get(sig.id), sig, project.id, csrf_token, can_align) }}
+            {% if sig.temporal_status == 'tension' %}
+            <br><span style="font-size:0.75rem; background:rgba(232,85,66,0.12); color:var(--danger);
+                             border-radius:3px; padding:0.1rem 0.3rem; white-space:nowrap;">{{ _("⚡ tension") }}</span>
+            {% endif %}
+        </td>
+
+        <!-- Structural action -->
+        <td>
+            {% if sig.action_type == 'create' %}
+            <span class="action-badge action-create">➕ {{ sig.target_level }}</span>
+            {% if sig.proposed_name %}
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">{{ sig.proposed_name[:50] }}</div>
+            {% endif %}
+            {% if (is_writer or can_align) and sig.status == 'proposed' and sig.target_level == 'DC' and not sig.dc_anchor_id %}
+            <button type="button" class="btn btn-tiny btn-ghost" style="margin-top:0.25rem;"
+                    data-sig-id="{{ sig.id }}" data-sig-name="{{ sig.proposed_name or '' }}"
+                    data-sig-ppsd="{{ sig.ppsd_dimension or '' }}" data-candidates="{{ sig.dc_candidates or '[]' }}"
+                    title="{{ _('Not a capability (a risk, a role…): make it a signal on an existing DC') }}"
+                    data-on-click='[["call","openConvertDialog",[{"$":"dataset"}],0]]'>{{ _("↪ Signal on an existing DC") }}</button>
+            <button type="button" class="btn btn-tiny btn-ghost" style="margin-top:0.25rem;"
+                    data-sig-id="{{ sig.id }}" data-sig-name="{{ sig.proposed_name or '' }}"
+                    data-sig-ppsd="{{ sig.ppsd_dimension or '' }}" data-candidates="{{ sig.dc_candidates or '[]' }}"
+                    title="{{ _('A capability the organisation runs under its own name: make it a native DC mapped to DC anchors') }}"
+                    data-on-click='[["call","openNativeDialog",[{"$":"dataset"}],0]]'>{{ _("⊕ Native DC") }}</button>
+            {% endif %}
+            {% elif sig.action_type == 'enrich' %}
+            <span class="action-badge action-enrich">✏️ {{ sig.target_level }}</span>
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.15rem;">
+                {% if sig_natives.get(sig.id) %}{{ _("Native:") }} {{ sig_natives[sig.id] | join(', ') }}{% else %}{{ entity_names.get(sig.existing_node_id, sig.existing_node_id or '—') }}{% endif %}
+            </div>
+            {% else %}
+            <span style="color:var(--text-faint); font-size:0.8rem;">{{ _("Plain signal") }}</span>
+            {% endif %}
+            {% if sig.target_level in ('BT', 'CC', 'BP') and (sig.assess_current_level or sig.assess_target_level or sig.assess_carried_by) %}
+            {% set _al = {'leading': 'Leading', 'on_par': 'On Par', 'basic': 'Basic'} %}
+            <div style="font-size:0.75rem; margin-top:0.25rem; color:var(--text-muted);"
+                 title="{{ _('Stated in the document; applied to the element when you validate the signal. Use Reformulate to correct it.') }}">
+                {% if sig.assess_current_level or sig.assess_target_level %}📐 {{ _al.get(sig.assess_current_level, '?') }} → {{ _al.get(sig.assess_target_level, '?') }}{% endif %}
+                {% if sig.assess_carried_by %}<div>👤 {{ sig.assess_carried_by }}</div>{% endif %}
+            </div>
+            {% endif %}
+        </td>
+
+        <!-- AI confidence + ANA-04 frequency + ANA-05 composite score -->
+        <td style="text-align:center;">
+            <span class="confidence-badge conf-{{ sig.ai_confidence }}">{{ sig.ai_confidence or '—' }}</span>
+            {% if (sig.frequency or 1) > 1 %}
+            <div title="Seen in {{ sig.frequency }} documents" style="margin-top:0.15rem;">
+                <span style="font-size:0.75rem;font-weight:700;padding:0.1rem 0.3rem;border-radius:3px;
+                             background:rgba(56,189,248,0.15);color:#38bdf8;white-space:nowrap;">
+                    ×{{ sig.frequency }}
+                </span>
+            </div>
+            {% endif %}
+            <div title="{{ _('Composite score: AI conf + frequency + glossary + assertion (max 8)') }}" style="margin-top:0.1rem;">
+                <span style="font-size:0.75rem;font-weight:700;padding:0.1rem 0.25rem;border-radius:3px;
+                             background:{% if sig._composite_score | default(1) >= 6 %}rgba(52,211,153,0.15){% elif sig._composite_score | default(1) >= 4 %}rgba(251,191,36,0.15){% else %}rgba(148,163,184,0.1){% endif %};
+                             color:{% if sig._composite_score | default(1) >= 6 %}#34d399{% elif sig._composite_score | default(1) >= 4 %}#fbbf24{% else %}var(--text-faint){% endif %};
+                             ">★{{ sig._composite_score | default(1) }}</span>
+            </div>
+        </td>
+
+        <!-- Status -->
+        <td>
+            <span class="status-badge np-{{ sig.status }}">{{ sig.status }}</span>
+            {% if sig.intensity %}
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.1rem;">{{ sig.intensity }}</div>
+            {% endif %}
+        </td>
+
+        <!-- Arbitration actions -->
+        <td style="text-align:center;">
+            {% if sig.status == 'proposed' %}
+            <div class="arb-btns" style="display:flex; gap:0.3rem; justify-content:center; flex-wrap:wrap;">
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/validate" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    {% if sig.valid_from or sig.valid_to %}
+                    <button type="submit" class="btn btn-small btn-success" title="{{ _('Validate signal') }}">✓</button>
+                    {% else %}
+                    <button type="button" class="btn btn-small btn-success" disabled
+                            title="{{ _('Undated: date it first (under the description)') }}">✓</button>
+                    {% endif %}
+                </form>
+                <button type="button" class="btn btn-small btn-secondary"
+                        data-on-click='[["call","toggleSignalForm",[{{ (sig.id)|tojson }}],0]]'
+                        title="{{ _('Reformulate before validating') }}">✏️</button>
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/defer" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-small btn-secondary" title="{{ _('Defer') }}">⏸</button>
+                </form>
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/reject"
+                      style="display:inline;" id="reject-form-{{ sig.id }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <select name="rejection_reason" title="{{ _('Rejection reason') }}"
+                        style="font-size:12px;padding:2px 4px;border-radius:4px;height:22px;
+                               background:var(--surface-2);border:1px solid var(--border);
+                               color:var(--text-muted);max-width:90px;">
+                    <option value="">{{ _("— reason —") }}</option>
+                    <option value="false_positive">{{ _("False positive") }}</option>
+                    <option value="out_of_scope">{{ _("Out of scope") }}</option>
+                    <option value="duplicate">{{ _("Duplicate") }}</option>
+                    <option value="misclassified">{{ _("Wrong DC") }}</option>
+                    <option value="low_evidence">{{ _("Weak evidence") }}</option>
+                    <option value="other">{{ _("Other") }}</option>
+                </select>
+                <button type="submit" class="btn btn-small btn-danger" title="{{ _('Reject') }}">✗</button>
+                </form>
+                <button type="button" class="ann-trigger-btn" style="padding:.2rem .45rem;font-size:0.75rem;"
+                        data-on-click='[["call","openAnnotationDrawer",["signal",{{ (sig.id)|string|tojson }},{{ ("Signal: " ~ ((sig.description or sig.dc_anchor_id or sig.id)|string|truncate(80,True,"…")))|tojson }}],0]]'
+                        title="{{ _('Annotations') }}">
+                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+                    <span class="ann-trigger-count" data-count="0"></span>
+                </button>
+                {# R-LLM-2: Golden dataset annotation #}
+                <button type="button"
+                        data-on-click='[["call","annotateGolden",[{{ (sig.id)|tojson }},{{ (((sig.dc_anchor_id or '')|string))|tojson }}],0]]'
+                        title="{{ _('Add to golden dataset (annotation ground truth)') }}"
+                        style="padding:.2rem .45rem;font-size:0.75rem;background:transparent;
+                               border:1px solid var(--border);border-radius:5px;cursor:pointer;
+                               color:var(--text-faint);" id="golden-btn-{{ sig.id }}">★</button>
+            </div>
+
+
+
+            {% elif sig.status == 'rejected' %}
+            <span style="color:var(--text-muted); font-size:0.78rem;">{{ _("Rejected by %(reviewed_by)s", reviewed_by=sig.reviewed_by or '—') }}</span>
+            {% elif sig.status == 'deferred' %}
+            <div>
+                <span style="color:var(--accent); font-size:0.78rem;">{{ _("⏸ Deferred") }}</span>
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/validate" style="display:inline; margin-left:0.3rem;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-small btn-success" style="font-size:0.75rem;">↩ {{ _("Apply") }}</button>
+                </form>
+            </div>
+            {% else %}
+            <div style="display:flex; flex-direction:column; gap:0.3rem; align-items:center;">
+                <span style="color:var(--success); font-size:0.78rem;">
+                    {{ _('Validated by %(user)s', user=sig.reviewed_by or sig.applied_by or '—') }}
+                    {% if sig.intensity %}<br><small>{{ _("intensity: %(intensity)s", intensity=sig.intensity) }}</small>{% endif %}
+                </span>
+                {% if sig.dc_anchor_id %}
+                <button type="button"
+                        class="btn btn-tiny btn-secondary"
+                        title="{{ _('Generate score proposal') }}"
+                        data-on-click='[["call","requestScoreProposal",[{{ (sig.id)|tojson }},{{ (((sig.dc_anchor_id)|string))|tojson }}],0]]'>
+                    {{ _("📊 Score proposal") }}
+                </button>
+                {% endif %}
+            </div>
+            {% endif %}
+        </td>
+    </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+</div>
+{% else %}
+<div class="empty-state" style="margin-top:2rem;">
+    <p>{{ _("This run completed but detected no signals in the corpus.") }}</p>
+    <p style="font-size:0.85rem; color:var(--text-muted); margin-top:0.5rem;">
+        {{ _("Try re-running the corpus after expanding the document set, or check that the DOM taxonomy is correctly activated for this project.") }}
+    </p>
+    <a href="/projects/{{ project.id }}/documents" class="btn btn-secondary" style="margin-top:1rem;">{{ _("← Back to Documents") }}</a>
+</div>
+{% endif %}
+
+
+<!-- ── Active tensions for this run ──────────────────────────────────── -->
+<div id="tensions-section" style="margin-top:1.5rem; display:none;">
+  <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.6rem;">
+    <h3 style="font-size:0.85rem; color:var(--danger); text-transform:uppercase;
+               letter-spacing:0.06em; margin:0;">{{ _("⚡ Active Tensions") }}</h3>
+    <span id="tensions-count" style="font-size:0.75rem; color:var(--text-muted);"></span>
+    <a href="/projects/{{ project.id }}/excom#tab-tensions"
+       style="font-size:0.75rem; color:var(--primary-light); margin-left:auto;">
+      {{ _("View in EXCOM →") }}
+    </a>
+  </div>
+  <div id="tensions-list" style="display:flex; flex-direction:column; gap:0.4rem;"></div>
+</div>
+
+</div><!-- /review-list-pane -->
+
+<!-- Right pane: signal detail (sticky) -->
+<div id="review-detail-pane" style="
+    display:none; width:0; overflow:hidden;
+    position:sticky; top:calc(var(--topbar-h, 44px) + 0.75rem);
+    max-height:calc(100vh - var(--topbar-h, 44px) - 1.5rem);
+    overflow-y:auto;
+    transition:width 0.22s cubic-bezier(.4,0,.2,1), opacity 0.18s;
+    opacity:0; flex-shrink:0;
+    border-left:1px solid var(--border); background:var(--surface);
+    border-radius:0 8px 8px 0;
+">
+    <div id="review-detail-inner" style="padding:1rem 1.1rem; min-width:340px;">
+        <div id="review-detail-placeholder" style="color:var(--text-muted); font-size:0.85rem; padding:2rem 0; text-align:center;">
+            {{ _("Click a signal row to view its detail") }}
+        </div>
+    </div>
+</div>
+
+</div><!-- /review-split -->
+
+<!-- ══ Reformulate Dialog Modal ═══════════════════════════════════════════ -->
+<div id="convert-dc-dialog" class="dialog-overlay hidden"
+     data-on-click='[["when_self",[["call","closeConvertDialog",[],0]]]]'>
+  <div class="dialog" style="max-width:520px; width:94vw;">
+    <div class="dialog-header">
+      <h3 style="margin:0; font-size:0.95rem;">{{ _("Make it a signal on an existing DC") }}</h3>
+      <button data-on-click='[["call","closeConvertDialog",[],0]]' class="dialog-close">{{ _("&times;") }}</button>
+    </div>
+    <div class="dialog-body" style="padding:1.25rem;">
+      <p id="cv-proposed" style="font-size:0.8rem; color:var(--text-muted); margin-top:0;"></p>
+      <p style="font-size:0.78rem; color:var(--text-muted);">{{ _("A proposed new DC that is not a capability (a risk, a role, a staffing issue…) becomes a signal on the DC it affects. The signal stays proposed: you validate it as usual.") }}</p>
+      <form id="convert-dc-form" method="POST" action="">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="form-group" style="margin-bottom:0.8rem;">
+          <label for="cv-dc" style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">{{ _("Data Capability") }}</label>
+          <select name="dc_anchor_id" id="cv-dc" class="form-control" required>
+            <optgroup id="cv-candidates" label="{{ _('Suggested') }}"></optgroup>
+            <optgroup label="{{ _('All Data Capabilities') }}">
+              {% for c in dc_choices %}<option value="{{ c.id }}">{{ c.id }} — {{ c.label }}</option>{% endfor %}
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0.8rem;">
+          <label for="cv-ppsd" style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">{{ _("PPSD dimension") }}</label>
+          <select name="ppsd_dimension" id="cv-ppsd" class="form-control" required>
+            <option value="people">{{ _("👥 People") }}</option>
+            <option value="process">{{ _("⚙️ Process") }}</option>
+            <option value="system">{{ _("🖥 System") }}</option>
+            <option value="data">{{ _("🗄 Data") }}</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0.8rem;">
+          <label for="cv-note" style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">{{ _("Analyst note") }}</label>
+          <textarea name="analyst_note" id="cv-note" rows="2" class="form-control"></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+          <button type="button" class="btn btn-secondary" data-on-click='[["call","closeConvertDialog",[],0]]'>{{ _("Cancel") }}</button>
+          <button type="submit" class="btn btn-primary">{{ _("Convert") }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Native DC dialog (V75-2) ═══════════════════════════════════════════ -->
+<div id="native-dc-dialog" class="dialog-overlay hidden"
+     data-on-click='[["when_self",[["call","closeNativeDialog",[],0]]]]'>
+  <div class="dialog" style="max-width:600px; width:94vw;">
+    <div class="dialog-header">
+      <h3 style="margin:0; font-size:0.95rem;">{{ _("Make it a native DC") }}</h3>
+      <button data-on-click='[["call","closeNativeDialog",[],0]]' class="dialog-close">{{ _("&times;") }}</button>
+    </div>
+    <div class="dialog-body" style="padding:1.25rem;">
+      <p id="nv-proposed" style="font-size:0.8rem; color:var(--text-muted); margin-top:0;"></p>
+      <p style="font-size:0.78rem; color:var(--text-muted);">{{ _("A capability the organisation names and runs as its own becomes a native DC, mapped to one or more DC anchors with the components it covers on each. The signal is attached to the native and stays proposed.") }}</p>
+      <form id="native-dc-form" method="POST" action="">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="form-group" style="margin-bottom:0.6rem;">
+          <label for="nv-existing" style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">{{ _("Native capability") }}</label>
+          <select name="native_id" id="nv-existing" class="form-control">
+            <option value="">{{ _("— new native capability —") }}</option>
+            {% for n in native_choices %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0.6rem;">
+          <label for="nv-name" style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">{{ _("Name of the new native") }}</label>
+          <input type="text" name="name" id="nv-name" class="form-control">
+        </div>
+        <div class="form-group" style="margin-bottom:0.6rem;">
+          <label for="nv-ou" style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">{{ _("Owner unit") }}</label>
+          <select name="owner_ou_id" id="nv-ou" class="form-control"><option value="">—</option>
+            {% for o in ou_choices %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select>
+        </div>
+        <div style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-bottom:0.3rem;">{{ _("DC anchors and components covered") }}</div>
+        <div class="form-group nv-anchor" style="margin-bottom:0.5rem;">
+          <select name="anchor_1" id="nv-anchor-1" class="form-control" aria-label="{{ _('DC anchor') }} 1">
+            <option value="">{{ _("— DC anchor —") }}</option>
+            <optgroup class="nv-candidates" label="{{ _('Suggested') }}"></optgroup>
+            <optgroup label="{{ _('All Data Capabilities') }}">
+              {% for c in dc_choices %}<option value="{{ c.id }}">{{ c.id }} — {{ c.label }}</option>{% endfor %}
+            </optgroup>
+          </select>
+          <div style="font-size:0.75rem; display:flex; gap:0.6rem; margin-top:0.2rem;">
+            {% for d in ['people','process','system','data'] %}<label><input type="checkbox" name="covers_1" value="{{ d }}" checked> {{ d }}</label>{% endfor %}
+          </div>
+        </div>
+        <div class="form-group nv-anchor" style="margin-bottom:0.5rem;">
+          <select name="anchor_2" id="nv-anchor-2" class="form-control"  aria-label="{{ _('DC anchor') }} 2">
+            <option value="">{{ _("— DC anchor —") }}</option>
+            <optgroup class="nv-candidates" label="{{ _('Suggested') }}"></optgroup>
+            <optgroup label="{{ _('All Data Capabilities') }}">
+              {% for c in dc_choices %}<option value="{{ c.id }}">{{ c.id }} — {{ c.label }}</option>{% endfor %}
+            </optgroup>
+          </select>
+          <div style="font-size:0.75rem; display:flex; gap:0.6rem; margin-top:0.2rem;">
+            {% for d in ['people','process','system','data'] %}<label><input type="checkbox" name="covers_2" value="{{ d }}" checked> {{ d }}</label>{% endfor %}
+          </div>
+        </div>
+        <div class="form-group nv-anchor" style="margin-bottom:0.5rem;">
+          <select name="anchor_3" id="nv-anchor-3" class="form-control"  aria-label="{{ _('DC anchor') }} 3">
+            <option value="">{{ _("— DC anchor —") }}</option>
+            <optgroup class="nv-candidates" label="{{ _('Suggested') }}"></optgroup>
+            <optgroup label="{{ _('All Data Capabilities') }}">
+              {% for c in dc_choices %}<option value="{{ c.id }}">{{ c.id }} — {{ c.label }}</option>{% endfor %}
+            </optgroup>
+          </select>
+          <div style="font-size:0.75rem; display:flex; gap:0.6rem; margin-top:0.2rem;">
+            {% for d in ['people','process','system','data'] %}<label><input type="checkbox" name="covers_3" value="{{ d }}" checked> {{ d }}</label>{% endfor %}
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:0.6rem;">
+          <label for="nv-perimeter" style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">{{ _("Perimeter") }}</label>
+          <input type="text" name="perimeter" id="nv-perimeter" class="form-control" placeholder="{{ _('e.g. third-party and supplier data') }}">
+        </div>
+        <div class="form-group" style="margin-bottom:0.6rem;">
+          <label for="nv-ppsd" style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">{{ _("PPSD dimension") }}</label>
+          <select name="ppsd_dimension" id="nv-ppsd" class="form-control" required>
+            <option value="people">{{ _("👥 People") }}</option>
+            <option value="process">{{ _("⚙️ Process") }}</option>
+            <option value="system">{{ _("🖥 System") }}</option>
+            <option value="data">{{ _("🗄 Data") }}</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0.8rem;">
+          <label for="nv-note" style="font-size:0.75rem; font-weight:600; color:var(--text-muted);">{{ _("Analyst note") }}</label>
+          <textarea name="analyst_note" id="nv-note" rows="2" class="form-control"></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+          <button type="button" class="btn btn-secondary" data-on-click='[["call","closeNativeDialog",[],0]]'>{{ _("Cancel") }}</button>
+          <button type="submit" class="btn btn-primary">{{ _("Attach to the native") }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div id="reformulate-dialog" class="dialog-overlay hidden"
+     data-on-click='[["when_self",[["call","closeReformulateDialog",[],0]]]]'>
+  <div class="dialog" style="max-width:540px; width:94vw;">
+    <div class="dialog-header">
+      <div style="display:flex; align-items:center; gap:0.6rem;">
+        <span style="font-size:1rem;">✏️</span>
+        <h3 style="margin:0; font-size:0.95rem;">{{ _("Reformulate Signal") }}</h3>
+      </div>
+      <button data-on-click='[["call","closeReformulateDialog",[],0]]' class="dialog-close">{{ _("&times;") }}</button>
+    </div>
+
+    <!-- Signal summary (read-only) -->
+    <div id="rf-signal-summary" style="
+        padding:0.75rem 1.25rem;
+        background:var(--surface-2);
+        border-bottom:1px solid var(--border);
+        font-size:0.8rem; color:var(--text-muted); line-height:1.5;">
+    </div>
+
+    <div class="dialog-body" style="padding:1.25rem;">
+      <form id="reformulate-form" method="POST" action="">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+        <!-- Direction -->
+        <div class="form-group" style="margin-bottom:0.9rem;">
+          <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                        text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem;">
+            {{ _("Direction") }}
+          </label>
+          <div style="display:flex; gap:0.4rem;">
+            {% for val, lbl, color in [
+              ('reinforcement','↑ Reinforcement','var(--success)'),
+              ('degradation',  '↓ Degradation',  'var(--danger)'),
+              ('uncertain',    '~ Uncertain',     'var(--text-muted)')
+            ] %}
+            <label style="flex:1; cursor:pointer;">
+              <input type="radio" name="direction" value="{{ val }}"
+                     id="rf-dir-{{ val }}" style="display:none;" class="rf-radio">
+              <span class="rf-radio-btn" data-val="{{ val }}"
+                    style="display:block; text-align:center; padding:0.35rem 0.5rem;
+                           border:1.5px solid var(--border); border-radius:6px;
+                           font-size:0.75rem; font-weight:600; color:{{ color }};
+                           cursor:pointer; transition:border-color 0.15s, background 0.15s;">
+                {{ lbl }}
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- PPSD Dimension -->
+        <div class="form-group" style="margin-bottom:0.9rem;">
+          <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                        text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem;">
+            {{ _("PPSD Dimension") }}
+          </label>
+          <select name="ppsd_dimension" id="rf-ppsd"
+                  style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem;
+                         background:var(--surface-2); border:1px solid var(--border);
+                         border-radius:6px; color:var(--text);">
+            <option value="people">{{ _("👥 People") }}</option>
+            <option value="process">{{ _("⚙️ Process") }}</option>
+            <option value="system">{{ _("🖥 System") }}</option>
+            <option value="data">{{ _("🗄 Data") }}</option>
+          </select>
+        </div>
+
+        <!-- Corrected name (only for create signals) -->
+        <div class="form-group" id="rf-name-group"
+             style="margin-bottom:0.9rem; display:none;">
+          <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                        text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem;">
+            {{ _("Corrected name") }}
+          </label>
+          <input type="text" name="final_name" id="rf-name"
+                 style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem;
+                        background:var(--surface-2); border:1px solid var(--border);
+                        border-radius:6px; color:var(--text);">
+        </div>
+
+        <!-- Assessment stated in the document (BT / CC / BP only) -->
+        <fieldset id="rf-assess-group" disabled style="display:none; border:1px solid var(--border); border-radius:8px; padding:0.6rem 0.75rem; margin:0 0 0.9rem;">
+          <legend style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem; padding:0 0.3rem; margin:0;">{{ _("Assessment stated in the document") }}</legend>
+          <input type="hidden" name="assess_form" value="1">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.6rem;">
+            <div>
+              <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem;" for="rf-assess-cur">{{ _("Current level") }}</label>
+              <select name="assess_current_level" id="rf-assess-cur" style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; color:var(--text);">
+                <option value="">{{ _("Not stated") }}</option>
+                <option value="leading">{{ _("Leading") }}</option><option value="on_par">{{ _("On Par") }}</option><option value="basic">{{ _("Basic") }}</option>
+              </select>
+              <textarea name="assess_current_note" id="rf-assess-cur-note" rows="2" placeholder="{{ _('Why this assessment?') }}" style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; color:var(--text); margin-top:0.3rem;"></textarea>
+            </div>
+            <div>
+              <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem;" for="rf-assess-tgt">{{ _("Target level") }}</label>
+              <select name="assess_target_level" id="rf-assess-tgt" style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; color:var(--text);">
+                <option value="">{{ _("Not stated") }}</option>
+                <option value="leading">{{ _("Leading") }}</option><option value="on_par">{{ _("On Par") }}</option><option value="basic">{{ _("Basic") }}</option>
+              </select>
+              <textarea name="assess_target_note" id="rf-assess-tgt-note" rows="2" placeholder="{{ _('Why this target?') }}" style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; color:var(--text); margin-top:0.3rem;"></textarea>
+            </div>
+          </div>
+          <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem; margin-top:0.5rem;" for="rf-assess-who">{{ _("Carried by") }}</label>
+          <input type="text" name="assess_carried_by" id="rf-assess-who" maxlength="160" placeholder="{{ _('Full name, as written in the document') }}" style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; color:var(--text);">
+        </fieldset>
+
+        <!-- Description -->
+        <div class="form-group" style="margin-bottom:0.9rem;">
+          <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                        text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem;">
+            {{ _("Description") }}
+          </label>
+          <textarea name="final_desc" id="rf-desc" rows="4"
+                    style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem;
+                           background:var(--surface-2); border:1px solid var(--border);
+                           border-radius:6px; color:var(--text); resize:vertical;
+                           line-height:1.5;"></textarea>
+        </div>
+
+        <!-- Intensity + Analyst note (side by side) -->
+        <div style="display:grid; grid-template-columns:1fr 2fr; gap:0.75rem; margin-bottom:0.9rem;">
+          <div class="form-group">
+            <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                          text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem;">
+              {{ _("Intensity") }}
+            </label>
+            <select name="intensity" id="rf-intensity"
+                    style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem;
+                           background:var(--surface-2); border:1px solid var(--border);
+                           border-radius:6px; color:var(--text);">
+              <option value="">{{ _("— unset —") }}</option>
+              <option value="strong">{{ _("Strong") }}</option>
+              <option value="moderate">{{ _("Moderate") }}</option>
+              <option value="weak">{{ _("Weak") }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label style="font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                          text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.35rem;">
+              {{ _("Analyst note") }}
+            </label>
+            <input type="text" name="analyst_note" id="rf-note"
+                   placeholder="{{ _('Optional rationale…') }}"
+                   style="width:100%; padding:0.4rem 0.5rem; font-size:0.82rem;
+                          background:var(--surface-2); border:1px solid var(--border);
+                          border-radius:6px; color:var(--text);">
+          </div>
+        </div>
+
+        <fieldset class="form-group" style="border:1px solid var(--border); border-radius:6px; padding:0.4rem 0.6rem;">
+          <legend style="font-size:0.75rem; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;">
+            {{ _("What the signal is about (date or period)") }}
+          </legend>
+          <div style="display:flex; gap:0.4rem; align-items:center;">
+            <input type="text" name="valid_from" id="rf-valid-from" placeholder="{{ _('from, e.g. 2024-Q3') }}"
+                   aria-label="{{ _('From') }}" style="flex:1; padding:0.35rem 0.5rem; font-size:0.82rem;">
+            <span>→</span>
+            <input type="text" name="valid_to" id="rf-valid-to" placeholder="{{ _('to, e.g. 2026') }}"
+                   aria-label="{{ _('To') }}" style="flex:1; padding:0.35rem 0.5rem; font-size:0.82rem;">
+          </div>
+          <div id="rf-undated-note" style="display:none; color:var(--danger); font-size:0.75rem; margin-top:0.3rem;">
+            {{ _("Undated: neither the passage nor its document says when this applies. Give a date to validate it.") }}
+          </div>
+        </fieldset>
+
+        <div class="dialog-footer" style="padding:0; border:none; margin-top:0.25rem;">
+          <button type="submit" class="btn btn-primary">{{ _("✓ Validate reformulated") }}</button>
+          <button type="button" data-on-click='[["call","closeReformulateDialog",[],0]]'
+                  class="btn btn-ghost">{{ _("Cancel") }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ── Styles ────────────────────────────────────────────── -->
+
+<style>/* ── Signal group collapsible (PPSD) ── */
+.sig-row { cursor: pointer; transition: background 0.12s; }
+.sig-row:hover td { background: var(--surface-2) !important; }
+.sig-row-active td { background: rgba(91,79,211,0.07) !important; }
+#review-split { align-items: flex-start; }
+#review-detail-pane { border-radius: 0 8px 8px 8px;
+    box-shadow: -2px 0 16px rgba(0,0,0,0.08); }
+
+.sig-group-container { display:flex; flex-direction:column; gap:0.5rem; margin-bottom:1.5rem; }
+.sig-group { border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.sig-group-header {
+    display:flex; align-items:center; gap:0.75rem;
+    padding:0.6rem 1rem; cursor:pointer;
+    background:var(--surface-1); user-select:none;
+    transition:background 0.15s;
+}
+.sig-group-header:hover { background:var(--surface-2); }
+.sig-group-label { font-size:0.88rem; font-weight:600; }
+.sig-group-meta { display:flex; align-items:center; gap:0.5rem; margin-left:auto; }
+.sig-group-count { font-size:0.75rem; color:var(--text-muted); }
+.sig-pending-badge {
+    font-size:0.75rem; font-weight:600; padding:0.1rem 0.45rem;
+    border-radius:10px; background:rgba(245,158,66,0.15); color:#f59e42;
+    border:1px solid rgba(245,158,66,0.3);
+}
+.sig-group-toggle { font-size:0.75rem; color:var(--text-muted); transition:transform 0.2s; margin-left:0.25rem; }
+.sig-group-content { display:none; }
+.sig-group-content.open { display:block; }
+.sig-group-content table { border-top:1px solid var(--border); }
+
+/* ── Doc group collapsible ── */
+.doc-group-container { display:flex; flex-direction:column; gap:0.5rem; }
+.doc-group { border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.doc-group-header {
+    display:flex; align-items:center; gap:0.75rem;
+    padding:0.65rem 1rem; cursor:pointer;
+    background:var(--surface-1); user-select:none;
+}
+.doc-group-header:hover { background:var(--surface-2); }
+.doc-group-label { font-size:0.88rem; font-weight:600; color:var(--text); }
+.doc-group-count { font-size:0.75rem; color:var(--text-muted); margin-left:auto; }
+.doc-group-toggle { font-size:0.75rem; color:var(--text-muted); margin-left:0.5rem; }
+.doc-group-content { display:none; }
+.doc-group-content.open { display:block; }
+/* v0.32: DOM metadata inline row */
+.sig-meta-row { display:flex; gap:0.3rem; flex-wrap:wrap; margin-top:0.3rem; }
+.sig-meta-tag { font-size:0.75rem; font-weight:600; padding:0.1rem 0.35rem; border-radius:3px;
+    background:var(--surface-2); color:var(--text-muted); border:1px solid var(--border); white-space:nowrap; }
+.sig-discount-ok  { background:rgba(34,197,94,0.10); color:var(--success,#22c55e); border-color:rgba(34,197,94,0.2); }
+.sig-discount-mid { background:rgba(196,123,12,0.10); color:var(--c-dc,#C47B0C); border-color:rgba(196,123,12,0.2); }
+.sig-discount-low { background:rgba(239,68,68,0.10); color:var(--danger,#ef4444); border-color:rgba(239,68,68,0.2); }
+</style>
+<style>
+/* ── Node proposal badges ── */
+.level-badge { display:inline-block; padding:0.1rem 0.45rem; border-radius:4px; font-size:0.75rem; font-weight:600; }
+.level-bt  { background:rgba(var(--bt-rgb,99,102,241),0.15); color:var(--bt,#6366f1); }
+.level-cc  { background:rgba(var(--cc-rgb,234,179,8),0.15);  color:var(--cc,#eab308); }
+.level-bp  { background:rgba(var(--bp-rgb,34,197,94),0.15);  color:var(--bp,#22c55e); }
+.level-dc  { background:rgba(var(--dc-rgb,249,115,22),0.15); color:var(--dc,#f97316); }
+.level-re  { background:rgba(var(--re-rgb,168,85,247),0.15); color:var(--re,#a855f7); }
+
+.action-badge { display:inline-block; font-size:0.75rem; padding:0.1rem 0.4rem; border-radius:4px; }
+.action-create  { background:rgba(110,168,254,0.12); color:var(--primary-light,#6ea8fe); }
+.action-enrich  { background:rgba(250,204,21,0.12);  color:var(--warning,#facc15); }
+
+.confidence-badge { font-size:0.75rem; padding:0.1rem 0.4rem; border-radius:10px; font-weight:500; }
+.conf-high   { background:rgba(34,197,94,0.15);  color:var(--success,#22c55e); }
+.conf-medium { background:rgba(250,204,21,0.15); color:var(--warning,#facc15); }
+.conf-low    { background:rgba(239,68,68,0.15);  color:var(--danger,#ef4444); }
+
+.status-badge { font-size:0.75rem; padding:0.1rem 0.4rem; border-radius:4px; }
+.np-proposed    { background:rgba(110,168,254,0.12); color:var(--primary-light); }
+.np-validated   { background:rgba(34,197,94,0.15);   color:var(--success); }
+.np-reformulated{ background:rgba(34,197,94,0.15);   color:var(--success); }
+.np-rejected    { background:rgba(120,120,120,0.15); color:var(--text-muted); }
+
+.np-status-rejected td { opacity:0.5; }
+.excerpt-cell { font-style:italic; font-size:0.78rem; color:var(--text-muted); cursor:help; }
+
+.btn-success { background:var(--success,#22c55e); color:#000; border-color:var(--success,#22c55e); }
+.btn-success:hover { opacity:0.85; }
+.run-status-failed    { color: var(--danger);  font-weight:600; }
+.run-status-pending   { color: var(--text-muted); }
+
+/* Progress bar */
+.review-progress-bar {
+    display:inline-block; width:100px; height:6px; border-radius:3px;
+    background:var(--surface-3); overflow:hidden; vertical-align:middle;
+}
+.rpb-fill { display:block; height:100%; background:var(--success); border-radius:3px; transition:width .3s; }
+
+/* Stats */
+.review-stat { font-size:0.78rem; font-weight:600; padding:0.15rem 0.4rem; border-radius:4px; }
+.review-stat.validated { color:var(--success); background:rgba(52,211,153,.12); }
+.review-stat.rejected  { color:var(--danger);  background:rgba(239,68,68,.1); }
+.review-stat.amended   { color:var(--warning); background:rgba(251,191,36,.1); }
+.review-stat.pending   { color:var(--text-muted); }
+
+/* Filter bar */
+.review-filter-bar {
+    display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;
+    margin-bottom:0.75rem; padding:0.5rem 0.75rem;
+    background:var(--surface); border:1px solid var(--border); border-radius:8px;
+}
+.rfilter-label { font-size:0.75rem; color:var(--text-muted); margin-right:0.25rem; }
+.rfilter-btn {
+    padding:0.2rem 0.65rem; border-radius:5px; font-size:0.78rem; cursor:pointer; border:none;
+    background:var(--surface-2); color:var(--text-muted); transition:all .15s;
+}
+.rfilter-btn:hover { background:var(--surface-3); color:var(--text); }
+.rfilter-btn.active { background:var(--primary-light); color:#fff; font-weight:600; }
+
+/* Review table rows */
+.review-table .proposal-row { cursor:pointer; }
+.review-table .proposal-row:hover td { background:var(--surface-2) !important; }
+.review-table .status-rejected td { opacity:.55; }
+.review-table .status-validated td:not(:last-child) { }
+
+/* Entity display */
+.entity-name { display:block; font-size:0.85rem; color:var(--text); }
+.entity-id   { display:block; font-size:0.75rem; color:var(--text-faint); font-family:monospace; }
+
+/* Matrix badge */
+.matrix-badge {
+    display:inline-block; font-size:0.75rem; font-weight:700; padding:0.15rem 0.45rem;
+    border-radius:4px; letter-spacing:.04em;
+    background:var(--surface-3); color:var(--text-muted);
+}
+
+/* Score badge 0–4 */
+.score-badge {
+    display:inline-flex; align-items:center; justify-content:center;
+    width:26px; height:26px; border-radius:50%; font-weight:700; font-size:0.85rem;
+}
+.score-0 { background:rgba(139,144,160,.2); color:var(--text-muted); }
+.score-1 { background:rgba(79,140,255,.2);  color:#4f8cff; }
+.score-2 { background:rgba(251,191,36,.2);  color:#fbbf24; }
+.score-3 { background:rgba(245,158,66,.2);  color:#f59e42; }
+.score-4 { background:rgba(239,68,68,.2);   color:#ef4444; }
+.score-amended { font-size:0.78rem; color:var(--warning); font-weight:600; margin-left:2px; }
+
+/* Confidence */
+.confidence-badge {
+    font-size:0.75rem; font-weight:600; padding:0.15rem 0.4rem; border-radius:4px;
+    text-transform:uppercase; letter-spacing:.03em;
+}
+.conf-high   { background:rgba(52,211,153,.15); color:var(--success); }
+.conf-medium { background:rgba(251,191,36,.15); color:#fbbf24; }
+.conf-low    { background:rgba(239,68,68,.12);  color:var(--danger); }
+
+/* Proposal status badge */
+.proposal-status-badge { font-size:0.78rem; font-weight:600; }
+.pstatus-proposed  { color:var(--text-muted); }
+.pstatus-validated { color:var(--success); }
+.pstatus-rejected  { color:var(--danger); }
+.pstatus-amended   { color:var(--warning); }
+
+/* Action buttons */
+.action-btns { display:flex; gap:0.25rem; justify-content:center; }
+.btn-tiny { padding:0.2rem 0.5rem; font-size:0.8rem; font-weight:700; border-radius:5px; cursor:pointer; border:none; }
+.btn-accept { background:rgba(52,211,153,.15); color:var(--success); }
+.btn-accept:hover { background:rgba(52,211,153,.3); }
+.btn-reject { background:rgba(239,68,68,.1);   color:var(--danger); }
+.btn-reject:hover { background:rgba(239,68,68,.25); }
+.btn-amend  { background:rgba(251,191,36,.12);  color:#fbbf24; }
+.btn-amend:hover  { background:rgba(251,191,36,.25); }
+
+/* Detail row */
+.proposal-detail-content {
+    padding:0.75rem 1rem; background:var(--surface-2);
+    border-radius:6px; margin:0.25rem 0;
+}
+.reasoning-block { }
+.reasoning-label {
+    font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em;
+    color:var(--text-muted); display:block; margin-bottom:0.25rem;
+}
+.reasoning-block p { font-size:0.85rem; color:var(--text); margin:0; line-height:1.5; }
+
+/* Amend form */
+.amend-form { margin-top:0.75rem; display:flex; flex-direction:column; gap:0.5rem; }
+.amend-row  { display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; }
+.amend-label { font-size:0.78rem; font-weight:600; color:var(--text-muted); min-width:80px; }
+
+/* Score picker */
+.score-picker { display:flex; gap:0.3rem; }
+.score-opt {
+    width:32px; height:32px; border-radius:6px; font-weight:700; font-size:0.9rem;
+    cursor:pointer; border:1px solid var(--border);
+    background:var(--surface-3); color:var(--text-muted); transition:all .12s;
+}
+.score-opt:hover  { border-color:var(--primary-light); color:var(--primary-light); }
+.score-opt.selected { background:var(--primary-light); color:#fff; border-color:var(--primary-light); }
+</style>
+
+<!-- ── Scripts ───────────────────────────────────────────── -->
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Description": _("Description"), "Raw excerpt": _("Raw excerpt"), "\u2713 Validate": _("\u2713 Validate"), "\u23f8 Defer": _("\u23f8 Defer"), "\u2717 Reject": _("\u2717 Reject"), "\u270f Reformulate": _("\u270f Reformulate"), "\u23f8 Deferred": _("\u23f8 Deferred"), "\u21a9 Apply": _("\u21a9 Apply")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Signal class": _("Signal class"), "AI confidence": _("AI confidence"), "DC anchor": _("DC anchor"), "Do not update": _("Do not update"), "Please select the current level before validating.": _("Please select the current level before validating.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// ── ANA-04: Multi-source filter ───────────────────────────
+let _multiSrcActive = false;
+function toggleMultiSrcFilter(btn) {
+    _multiSrcActive = !_multiSrcActive;
+    btn.style.background   = _multiSrcActive ? 'rgba(56,189,248,0.15)' : '';
+    btn.style.color        = _multiSrcActive ? '#38bdf8' : '';
+    btn.style.borderColor  = _multiSrcActive ? '#38bdf8' : '';
+    _applySigFilters();
+}
+
+// ── ANA-05: Sort by composite score ───────────────────────
+let _scoreSortActive = false;
+function toggleScoreSort(btn) {
+    _scoreSortActive = !_scoreSortActive;
+    btn.style.background  = _scoreSortActive ? 'rgba(52,211,153,0.15)' : '';
+    btn.style.color       = _scoreSortActive ? '#34d399' : '';
+    btn.style.borderColor = _scoreSortActive ? '#34d399' : '';
+    if (_scoreSortActive) _applySigSort();
+    else location.reload(); // reset to server-rendered order
+}
+
+function _applySigSort() {
+    document.querySelectorAll('.sig-group-content').forEach(container => {
+        const rows = [...container.querySelectorAll('tr.sig-row')];
+        if (!rows.length) return;
+        rows.sort((a, b) => {
+            const sa = parseInt(a.dataset.sigScore || '0', 10);
+            const sb = parseInt(b.dataset.sigScore || '0', 10);
+            return sb - sa;
+        });
+        // Re-insert sorted rows — keep their parent tbody
+        rows.forEach(r => {
+            const tbody = r.closest('tbody');
+            if (tbody) tbody.appendChild(r);
+        });
+    });
+}
+
+function _applySigFilters() {
+    document.querySelectorAll('tr.sig-row').forEach(row => {
+        const freq = parseInt(row.dataset.sigFreq || '1', 10);
+        const passFreq = !_multiSrcActive || freq >= 2;
+        row.style.display = passFreq ? '' : 'none';
+    });
+}
+
+// ── Filter ────────────────────────────────────────────────
+document.querySelectorAll('.rfilter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.rfilter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const f = btn.dataset.filter;
+        document.querySelectorAll('.proposal-row').forEach(row => {
+            const show = f === 'all' || row.dataset.status === f;
+            row.style.display = show ? '' : 'none';
+            const detail = document.getElementById('detail-' + row.dataset.proposalId);
+            if (detail && !show) detail.classList.add('hidden');
+        });
+    });
+});
+
+// ── Expand reasoning on row click ────────────────────────
+document.querySelectorAll('.proposal-row').forEach(row => {
+    row.addEventListener('click', e => {
+        if (e.target.closest('button')) return;
+        const id = row.dataset.proposalId;
+        const detail = document.getElementById('detail-' + id);
+        if (detail) detail.classList.toggle('hidden');
+    });
+});
+
+// ── Quick review (accept / reject) ───────────────────────
+function quickReview(proposalId, decision) {
+    apiFetch(`/projects/{{ project.id }}/documents/proposals/${proposalId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision })
+    }).then(r => r.json()).then(data => {
+        if (data.ok) updateRow(proposalId, decision, null, null);
+        else alert('Error: ' + (data.error || 'unknown'));
+    });
+}
+
+// ── Open/close amend panel ────────────────────────────────
+function openAmend(proposalId, currentScore) {
+    const detail = document.getElementById('detail-' + proposalId);
+    if (detail) {
+        detail.classList.remove('hidden');
+        pickScore(proposalId, currentScore);
+    }
+}
+function closeAmend(proposalId) {
+    const detail = document.getElementById('detail-' + proposalId);
+    if (detail) detail.classList.add('hidden');
+}
+
+// ── Score picker ──────────────────────────────────────────
+function pickScore(proposalId, score) {
+    document.querySelectorAll(`#picker-${proposalId} .score-opt`).forEach(btn => {
+        btn.classList.toggle('selected', parseInt(btn.textContent) === score);
+    });
+    const input = document.getElementById('score-val-' + proposalId);
+    if (input) input.value = score;
+}
+
+// ── Submit amend form ─────────────────────────────────────
+function submitAmend(e, proposalId, projectId) {
+    e.preventDefault();
+    const form = e.target;
+    const score = parseInt(document.getElementById('score-val-' + proposalId).value);
+    const comment = form.querySelector('input[name=comment]').value;
+    submitDecision(proposalId, projectId, 'amended', score, comment);
+}
+
+function submitDecision(proposalId, projectId, decision, score, comment) {
+    const body = { decision };
+    if (score !== undefined) body.amended_score = score;
+    if (comment) body.comment = comment;
+
+    apiFetch(`/projects/${projectId}/documents/proposals/${proposalId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    }).then(r => r.json()).then(data => {
+        if (data.ok) {
+            updateRow(proposalId, decision, score, comment);
+            closeAmend(proposalId);
+        } else {
+            alert('Error: ' + (data.error || 'unknown'));
+        }
+    });
+}
+
+// ── DOM update after review ───────────────────────────────
+function updateRow(proposalId, decision, score, comment) {
+    const row = document.querySelector(`.proposal-row[data-proposal-id="${proposalId}"]`);
+    if (!row) return;
+
+    row.dataset.status = decision;
+    row.classList.remove('status-proposed', 'status-validated', 'status-rejected', 'status-amended');
+    row.classList.add('status-' + decision);
+
+    // Status badge
+    const badge = row.querySelector('.proposal-status-badge');
+    if (badge) {
+        const icons = { validated: '✓', rejected: '✗', amended: '~' };
+        badge.className = 'proposal-status-badge pstatus-' + decision;
+        badge.textContent = (icons[decision] || '●') + ' ' + decision;
+    }
+
+    // Score amended display
+    if (decision === 'amended' && score !== null) {
+        let amended = row.querySelector('.score-amended');
+        if (!amended) {
+            amended = document.createElement('span');
+            amended.className = 'score-amended';
+            row.querySelector('.score-badge').after(amended);
+        }
+        amended.textContent = '→ ' + score;
+    }
+
+    // Action cell
+    const actionCell = row.querySelector('td:last-child');
+    if (actionCell) {
+        const finalScore = (decision === 'amended' && score !== null) ? score : null;
+        const editBtn = document.createElement('button');
+        editBtn.className = 'btn btn-tiny btn-ghost';
+        editBtn.setAttribute('data-on-click', JSON.stringify([["call", "openAmend",
+            [proposalId, finalScore !== null ? finalScore : row.querySelector('.score-badge').textContent], 0]]));
+        editBtn.textContent = 'Edit';
+        actionCell.replaceChildren(editBtn);
+    }
+
+    refreshStats();
+}
+
+// ── Refresh stats bar ─────────────────────────────────────
+function refreshStats() {
+    const rows = document.querySelectorAll('.proposal-row');
+    let total = rows.length, validated = 0, rejected = 0, amended = 0;
+    rows.forEach(r => {
+        if (r.dataset.status === 'validated') validated++;
+        else if (r.dataset.status === 'rejected') rejected++;
+        else if (r.dataset.status === 'amended') amended++;
+    });
+    const reviewed = validated + rejected + amended;
+
+    const fill = document.querySelector('.rpb-fill');
+    if (fill) fill.style.width = (total > 0 ? Math.round(reviewed / total * 100) : 0) + '%';
+
+    const stats = {
+        '.review-stat.validated': '✓ ' + validated,
+        '.review-stat.rejected':  '✗ ' + rejected,
+        '.review-stat.amended':   '~ ' + amended,
+        '.review-stat.pending':   (total - reviewed) + ' pending',
+    };
+    for (const [sel, text] of Object.entries(stats)) {
+        const el = document.querySelector(sel);
+        if (el) el.textContent = text;
+    }
+}
+function toggleReformulateForm(npId) {
+    const form = document.getElementById('reformulate-form-' + npId);
+    if (form) form.style.display = form.style.display === 'none' ? 'block' : 'none';
+}
+/* ── Split View ─────────────────────────────────────────────── */
+let _activeSigId = null;
+
+function openSigDetail(tr) {
+    const sid = tr.dataset.sigId;
+    if (_activeSigId === sid) { closeSigDetail(); return; }
+    _activeSigId = sid;
+
+    document.querySelectorAll('.sig-row').forEach(r => r.classList.remove('sig-row-active'));
+    tr.classList.add('sig-row-active');
+
+    const d = tr.dataset;
+    const dirColor = {reinforcement:'var(--success)', degradation:'var(--danger)', uncertain:'var(--text-muted)'}[d.sigDirection] || 'var(--text-muted)';
+    const dirLabel = {reinforcement:'↑ Reinforcement', degradation:'↓ Degradation', uncertain:'~ Uncertain'}[d.sigDirection] || d.sigDirection;
+    const ppsdColor = {people:'#a78bfa', process:'#f59e42', system:'#4f8cff', data:'#34d399'}[d.sigPpsd] || 'var(--text-muted)';
+
+    let html = `
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.9rem;">
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+                <span style="color:${ppsdColor}; font-size:0.75rem; font-weight:700; text-transform:uppercase;">${d.sigPpsd || '—'}</span>
+                <span style="color:${dirColor}; font-size:0.82rem;">${dirLabel}</span>
+            </div>
+            <button data-on-click="${dataOn([["call","closeSigDetail",[],0]])}" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:1.2rem;line-height:1;padding:0.1rem 0.3rem;">&times;</button>
+        </div>
+        <div style="margin-bottom:0.8rem;">
+            <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.3rem;">${_t('Description')}</div>
+            <div style="font-size:0.87rem; color:var(--text); line-height:1.55;">${escHtml(d.sigDesc || '—')}</div>
+        </div>`;
+
+    if (d.sigExcerpt) {
+        html += `<div style="margin-bottom:0.8rem;">
+            <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.3rem;">${_t('Raw excerpt')}</div>
+            <blockquote style="margin:0; padding:0.4rem 0.6rem; border-left:2px solid var(--border); font-size:0.78rem; color:var(--text-muted); font-style:italic; line-height:1.5;">${escHtml(d.sigExcerpt)}</blockquote>
+        </div>`;
+    }
+
+    html += `<div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem; margin-bottom:0.8rem;">
+        ${_detailBadge(_t('Signal class'), d.sigClass)}
+        ${_detailBadge('Temporality', d.sigTemporality)}
+        ${_detailBadge('Motivation', d.sigMotivation)}
+        ${_detailBadge(_t('AI confidence'), d.sigConfidence)}
+        ${d.sigDc ? _detailBadge(_t('DC anchor'), d.sigDc) : ''}
+        ${d.sigIntensity ? _detailBadge('Intensity', d.sigIntensity) : ''}
+    </div>`;
+
+    const status = d.sigStatus;
+    const isStrong = d.sigIsStrong === 'true';
+
+    // v0.39 — strong signal block (only for proposed strong signals)
+    if (isStrong && status === 'proposed') {
+        html += `<div id="strong-signal-block" style="
+            border:1.5px solid #0F9B7E; border-radius:10px;
+            background:rgba(15,155,126,0.06); padding:0.85rem 1rem;
+            margin-bottom:0.9rem;">
+          <div style="font-size:0.75rem;font-weight:700;color:#0F9B7E;
+                      text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.5rem;">
+            ⬛ {{ _("Strong signal — PPSD update") }}
+          </div>
+          <div id="ss-loading" style="font-size:0.78rem;color:var(--text-muted);">{{ _("Loading suggestion") }}…</div>
+          <div id="ss-content" style="display:none;">
+            <div style="font-size:0.8rem;color:var(--text);margin-bottom:0.6rem;">
+              {{ _("Dimension") }}: <strong id="ss-dim"></strong>
+              &nbsp;·&nbsp; {{ _("Current level") }}: <span id="ss-current" style="color:var(--text-muted);"></span>
+              &nbsp;·&nbsp; {{ _("Target level") }}: <strong id="ss-commitment"></strong>
+            </div>
+            <div style="margin-bottom:0.6rem;">
+              <label style="font-size:0.75rem;font-weight:600;color:var(--text-muted);
+                            text-transform:uppercase;display:block;margin-bottom:0.3rem;">
+                {{ _("Current level to record") }}
+              </label>
+              <select id="ss-level" style="width:100%;padding:0.35rem 0.5rem;font-size:0.82rem;
+                                           border:1px solid var(--border);border-radius:6px;
+                                           background:var(--surface);color:var(--text);">
+                <option value="leading">{{ _("Leading") }}</option>
+                <option value="on_par">{{ _("On Par") }}</option>
+                <option value="basic">{{ _("Basic") }}</option>
+                <option value="absent">{{ _("Absent") }}</option>
+              </select>
+            </div>
+            <div style="margin-bottom:0.6rem;">
+              <label style="font-size:0.75rem;font-weight:600;color:var(--text-muted);
+                            text-transform:uppercase;display:block;margin-bottom:0.3rem;">
+                {{ _("When?") }}
+              </label>
+              <div id="ss-radio-group" style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                <label class="ss-radio-btn" data-val="now"
+                  style="cursor:pointer;padding:0.3rem 0.6rem;border:1.5px solid var(--border);
+                         border-radius:6px;font-size:0.75rem;font-weight:600;user-select:none;">
+                  {{ _("Now") }}</label>
+                <label class="ss-radio-btn" data-val="defer"
+                  style="cursor:pointer;padding:0.3rem 0.6rem;border:1.5px solid var(--border);
+                         border-radius:6px;font-size:0.75rem;font-weight:600;user-select:none;">
+                  {{ _("Upcoming (planned)") }}</label>
+                <label class="ss-radio-btn" data-val="skip"
+                  style="cursor:pointer;padding:0.3rem 0.6rem;border:1.5px solid var(--border);
+                         border-radius:6px;font-size:0.75rem;font-weight:600;user-select:none;">
+                  {{ _("Do not update") }}</label>
+              </div>
+            </div>
+            <textarea id="ss-note" rows="2" placeholder="{{ _('Analyst note (optional)') }}"
+              style="width:100%;font-size:0.8rem;border:1px solid var(--border);
+                     border-radius:6px;padding:0.35rem 0.5rem;resize:vertical;
+                     background:var(--surface);color:var(--text);box-sizing:border-box;"></textarea>
+          </div>
+          <div id="ss-rationale" style="font-size:0.75rem;color:var(--text-muted);margin-top:0.5rem;"></div>
+        </div>`;
+
+        // Fetch suggestion async. Until it arrives (or if it fails) the mode stays _t("Do not update"):
+        // validating never records a PPSD level the analyst has not seen.
+        _ssSelectedMode = 'skip';
+        const _ssCtl = new AbortController();
+        const _ssTimer = setTimeout(() => _ssCtl.abort(), 15000);
+        const _ssUnavailable = () => {
+            const l = document.getElementById('ss-loading');
+            if (l) l.textContent = {{ _("Suggestion unavailable — you can still validate without updating the PPSD level.") | tojson }};
+        };
+        fetch(`/projects/{{ project.id }}/documents/signals/${sid}/ppsd-suggestion`, {signal: _ssCtl.signal})
+          .then(r => r.ok ? r.json() : {ok: false})
+          .then(data => {
+            clearTimeout(_ssTimer);
+            if (String(_activeSigId) !== String(sid)) return;
+            if (!data.ok) { _ssUnavailable(); return; }
+            document.getElementById('ss-loading').style.display = 'none';
+            const c = document.getElementById('ss-content');
+            if (!c) return;
+            c.style.display = 'block';
+            document.getElementById('ss-dim').textContent = data.ppsd_sub || '—';
+            document.getElementById('ss-current').textContent = (data.current_level || 'not set').replace('_', ' ');
+            document.getElementById('ss-commitment').textContent = (data.target_level || 'not set').replace('_', ' ');
+            const lvl = document.getElementById('ss-level');
+            if (lvl && data.suggested_level && ['leading','on_par','basic','absent'].includes(data.suggested_level)) {
+              lvl.value = data.suggested_level;
+            }
+            const rat = document.getElementById('ss-rationale');
+            if (rat && data.rationale) rat.textContent = data.rationale;
+            // Default temporality selection
+            const defaultMode = (data.temporality === 'planned') ? 'defer' : 'now';
+            _ssSelectMode(defaultMode);
+          })
+          .catch(() => { clearTimeout(_ssTimer); _ssUnavailable(); });
+    }
+
+    if (status === 'proposed') {
+        if (isStrong) {
+            html += `<div style="display:flex;gap:0.4rem;flex-wrap:wrap;padding-top:0.6rem;border-top:1px solid var(--border);">
+                <button data-on-click="${dataOn([["call","submitStrongValidation",[((sid))],0]])}" class="btn btn-small btn-success">⬛ {{ _("Validate") }}</button>
+                <button data-on-click="${dataOn([["call","quickAction",[((sid)),"reject"],0]])}" class="btn btn-small btn-danger">✗ {{ _("Reject") }}</button>
+                <button class="btn btn-small btn-ghost" data-on-click="${dataOn([["call","toggleSignalForm",[((sid))],0]])}">✏ {{ _("Reformulate") }}</button>
+            </div>`;
+        } else {
+            html += `<div style="display:flex; gap:0.4rem; flex-wrap:wrap; padding-top:0.6rem; border-top:1px solid var(--border);">
+                <button data-on-click="${dataOn([["call","quickAction",[((sid)),"validate"],0]])}" class="btn btn-small btn-success">${_t('✓ Validate')}</button>
+                <button data-on-click="${dataOn([["call","quickAction",[((sid)),"defer"],0]])}"    class="btn btn-small btn-secondary">${_t('⏸ Defer')}</button>
+                <button data-on-click="${dataOn([["call","quickAction",[((sid)),"reject"],0]])}"   class="btn btn-small btn-danger">${_t('✗ Reject')}</button>
+                <button class="btn btn-small btn-ghost" data-on-click="${dataOn([["call","toggleSignalForm",[((sid))],0]])}">${_t('✏ Reformulate')}</button>
+            </div>`;
+        }
+    } else if (status === 'deferred') {
+        html += `<div style="padding-top:0.6rem; border-top:1px solid var(--border);">
+            <span style="color:var(--accent); font-size:0.8rem;">${_t('⏸ Deferred')}</span>`;
+        if (isStrong) {
+            html += ` <button class="btn btn-small btn-success" style="margin-left:0.5rem;"
+                data-on-click="${dataOn([["call","openStrongValidation",[((sid)),String(((((d.sigDc))))),String(((((d.sigPpsd)))))],0]])}">${_t('↩ Apply')}</button>`;
+        } else {
+            html += ` <button class="btn btn-small btn-success" style="margin-left:0.5rem;"
+                data-on-click="${dataOn([["call","quickAction",[((sid)),"validate"],0]])}">${_t('↩ Apply')}</button>`;
+        }
+        html += `</div>`;
+    } else {
+        const stColor = {validated:'var(--success)', reformulated:'var(--success)', rejected:'var(--text-muted)'}[status] || 'var(--text-muted)';
+        const stIcon = (status === 'validated' || status === 'reformulated') ? '✓' : '✗';
+        html += `<div style="padding-top:0.6rem; border-top:1px solid var(--border); font-size:0.8rem; color:${stColor};">
+            ${stIcon} ${status.charAt(0).toUpperCase() + status.slice(1)}
+        </div>`;
+    }
+
+    document.getElementById('review-detail-inner').innerHTML = html;
+    if (isStrong && status === 'proposed' && document.getElementById('ss-radio-group')) _ssSelectMode(_ssSelectedMode);
+    const pane = document.getElementById('review-detail-pane');
+    pane.style.display = 'block';
+    requestAnimationFrame(() => {
+        pane.style.width = '360px';
+        pane.style.opacity = '1';
+    });
+}
+
+function closeSigDetail() {
+    _activeSigId = null;
+    document.querySelectorAll('.sig-row').forEach(r => r.classList.remove('sig-row-active'));
+    const pane = document.getElementById('review-detail-pane');
+    pane.style.width = '0';
+    pane.style.opacity = '0';
+    setTimeout(() => { pane.style.display = 'none'; }, 220);
+}
+
+function _detailBadge(label, val) {
+    if (!val) return '';
+    return `<div style="background:var(--surface-2); border-radius:6px; padding:0.3rem 0.5rem;">
+        <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:0.15rem;">${escHtml(label)}</div>
+        <div style="font-size:0.78rem; color:var(--text); font-weight:500;">${escHtml(val)}</div>
+    </div>`;
+}
+
+function toggleSignalForm(sigId) {
+    // Legacy alias — delegates to modal
+    openReformulateDialog(sigId);
+}
+
+function openReformulateDialog(sigId) {
+    // Find the signal row to read its data attributes
+    const tr = document.querySelector('tr[data-sig-id="' + sigId + '"]');
+    if (!tr) return;
+    const d = tr.dataset;
+
+    // Populate summary
+    const summary = document.getElementById('rf-signal-summary');
+    if (summary) {
+        const ppsdColor = {people:'#a78bfa',process:'#f59e42',system:'#4f8cff',data:'#34d399'}[d.sigPpsd] || 'var(--text-muted)';
+        const dirColor  = {reinforcement:'var(--success)',degradation:'var(--danger)',uncertain:'var(--text-muted)'}[d.sigDirection] || 'var(--text-muted)';
+        summary.innerHTML =
+            '<div style="display:flex;gap:0.75rem;align-items:center;margin-bottom:0.35rem;">'
+          + '<span style="color:' + ppsdColor + ';font-weight:700;font-size:0.75rem;text-transform:uppercase;">' + (d.sigPpsd||'') + '</span>'
+          + '<span style="color:' + dirColor  + ';font-size:0.78rem;">' + (d.sigDirection||'') + '</span>'
+          + '<span style="color:var(--text-muted);font-size:0.75rem;margin-left:auto;">' + (d.sigDc||'') + '</span>'
+          + '</div>'
+          + '<div style="color:var(--text);font-size:0.82rem;line-height:1.5;">' + (d.sigDesc||'—') + '</div>';
+    }
+
+    // Set form action
+    const form = document.getElementById('reformulate-form');
+    form.action = '/projects/{{ project.id }}/documents/signals/' + sigId + '/reformulate';
+
+    // Pre-fill fields from data attributes
+    const descEl      = document.getElementById('rf-desc');
+    const ppsdEl      = document.getElementById('rf-ppsd');
+    const intensityEl = document.getElementById('rf-intensity');
+    const nameGroup   = document.getElementById('rf-name-group');
+    const nameEl      = document.getElementById('rf-name');
+
+    if (descEl)      descEl.value      = d.sigDesc      || '';
+    if (ppsdEl)      ppsdEl.value      = d.sigPpsd      || 'data';
+    if (intensityEl) intensityEl.value = d.sigIntensity  || '';
+
+    // Direction radio buttons
+    document.querySelectorAll('.rf-radio').forEach(r => r.checked = false);
+    document.querySelectorAll('.rf-radio-btn').forEach(b => {
+        b.style.borderColor = 'var(--border)';
+        b.style.background  = 'transparent';
+    });
+    if (d.sigDirection) {
+        const radio = document.getElementById('rf-dir-' + d.sigDirection);
+        if (radio) {
+            radio.checked = true;
+            const btn = radio.nextElementSibling;
+            if (btn) { btn.style.borderColor = 'var(--strada-accent)'; btn.style.background = 'rgba(91,79,211,0.08)'; }
+        }
+    }
+
+    // Show name field only for create signals
+    if (nameGroup) nameGroup.style.display = d.sigAction === 'create' ? 'block' : 'none';
+    if (nameEl) nameEl.value = d.sigName || '';
+
+    // Assessment stated in the document: BT / CC / BP only; disabled (not sent) otherwise
+    const assessGroup = document.getElementById('rf-assess-group');
+    if (assessGroup) {
+        const assessed = ['BT', 'CC', 'BP'].includes(d.sigLevel) && ['create', 'enrich'].includes(d.sigAction);
+        assessGroup.disabled = !assessed;
+        assessGroup.style.display = assessed ? 'block' : 'none';
+        document.getElementById('rf-assess-cur').value      = d.assessCur || '';
+        document.getElementById('rf-assess-cur-note').value = d.assessCurNote || '';
+        document.getElementById('rf-assess-tgt').value      = d.assessTgt || '';
+        document.getElementById('rf-assess-tgt-note').value = d.assessTgtNote || '';
+        document.getElementById('rf-assess-who').value      = d.assessWho || '';
+    }
+
+    // Time of the signal: an undated signal is validated only once dated
+    const vf = document.getElementById('rf-valid-from'), vt = document.getElementById('rf-valid-to');
+    if (vf) vf.value = d.validFrom || '';
+    if (vt) vt.value = d.validTo || '';
+    const undatedNote = document.getElementById('rf-undated-note');
+    if (undatedNote) undatedNote.style.display = (d.validFrom || d.validTo) ? 'none' : 'block';
+
+    // Open the dialog
+    const dialog = document.getElementById('reformulate-dialog');
+    dialog.classList.remove('hidden');
+    requestAnimationFrame(() => { if (descEl) descEl.focus(); });
+}
+
+// Convert a proposed "new DC" that is not a capability into a signal on an existing DC (13 Dec 2026)
+const T_CV = {{ {"proposed": _("Proposed new DC:")} | tojson }};
+function openConvertDialog(d) {
+    const form = document.getElementById('convert-dc-form');
+    form.action = '/projects/{{ project.id }}/documents/signals/' + d.sigId + '/convert-to-dc-signal';
+    document.getElementById('cv-proposed').textContent = T_CV.proposed + ' ' + (d.sigName || '—');
+    const all = document.getElementById('cv-dc');
+    const group = document.getElementById('cv-candidates');
+    group.replaceChildren();
+    let ids = [];
+    try { ids = JSON.parse(d.candidates || '[]'); } catch (e) { ids = []; }
+    ids.map(c => (c && typeof c === 'object') ? (c.id || c.dc_anchor_id) : c).filter(Boolean).forEach(id => {
+        const source = all.querySelector('optgroup:last-child option[value="' + CSS.escape(String(id)) + '"]');
+        if (!source) return;
+        const opt = document.createElement('option');
+        opt.value = source.value;
+        opt.textContent = source.textContent;
+        group.appendChild(opt);
+    });
+    group.hidden = !group.children.length;
+    all.value = group.children.length ? group.children[0].value : '';
+    document.getElementById('cv-ppsd').value = d.sigPpsd || 'people';
+    document.getElementById('cv-note').value = '';
+    document.getElementById('convert-dc-dialog').classList.remove('hidden');
+}
+function closeConvertDialog() {
+    document.getElementById('convert-dc-dialog').classList.add('hidden');
+}
+// A proposed "new DC" that the organisation runs as its own capability becomes a native DC (V75-2)
+function openNativeDialog(d) {
+    const form = document.getElementById('native-dc-form');
+    form.action = '/projects/{{ project.id }}/documents/signals/' + d.sigId + '/convert-to-native';
+    document.getElementById('nv-proposed').textContent = T_CV.proposed + ' ' + (d.sigName || '—');
+    document.getElementById('nv-name').value = d.sigName || '';
+    document.getElementById('nv-existing').value = '';
+    let ids = [];
+    try { ids = JSON.parse(d.candidates || '[]'); } catch (e) { ids = []; }
+    ids = ids.map(c => (c && typeof c === 'object') ? (c.id || c.dc_anchor_id) : c).filter(Boolean);
+    document.querySelectorAll('#native-dc-form .nv-anchor select').forEach((sel, i) => {
+        const group = sel.querySelector('.nv-candidates');
+        group.replaceChildren();
+        ids.forEach(id => {
+            const source = sel.querySelector('optgroup:last-child option[value="' + CSS.escape(String(id)) + '"]');
+            if (!source) return;
+            const opt = document.createElement('option');
+            opt.value = source.value;
+            opt.textContent = source.textContent;
+            group.appendChild(opt);
+        });
+        group.hidden = !group.children.length;
+        sel.value = (i < group.children.length) ? group.children[i].value : '';
+    });
+    document.getElementById('nv-ppsd').value = d.sigPpsd || 'data';
+    document.getElementById('nv-note').value = '';
+    document.getElementById('native-dc-dialog').classList.remove('hidden');
+}
+// V75-4: open the first anchor-check flag of a kind and bring it into view
+function acJump(verdict) {
+    const el = document.querySelector('[data-anchor-check="' + verdict + '"]');
+    if (!el) return;
+    el.open = true;
+    el.scrollIntoView({block: 'center', behavior: 'smooth'});
+}
+function closeNativeDialog() {
+    document.getElementById('native-dc-dialog').classList.add('hidden');
+}
+
+function closeReformulateDialog() {
+    document.getElementById('reformulate-dialog').classList.add('hidden');
+}
+
+// Radio button visual selection
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.rf-radio-btn');
+    if (!btn) return;
+    document.querySelectorAll('.rf-radio-btn').forEach(b => {
+        b.style.borderColor = 'var(--border)';
+        b.style.background  = 'transparent';
+    });
+    btn.style.borderColor = 'var(--strada-accent)';
+    btn.style.background  = 'rgba(91,79,211,0.08)';
+    const radio = document.getElementById('rf-dir-' + btn.dataset.val);
+    if (radio) radio.checked = true;
+});
+
+// Close on Escape
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        const dialog = document.getElementById('reformulate-dialog');
+        if (dialog && !dialog.classList.contains('hidden')) closeReformulateDialog();
+    }
+});
+
+// Score proposal on analyst demand — only available after signal validation
+async function requestScoreProposal(sigId, dcAnchorId) {
+    const btn = event.target;
+    btn.disabled = true;
+    btn.textContent = '⏳ Generating…';
+    try {
+        const resp = await apiFetch(
+            '/projects/{{ project.id }}/documents/signals/' + sigId + '/score-proposal',
+            { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+        );
+        const data = await resp.json();
+        if (data.ok) {
+            btn.textContent = '✓ Score: ' + data.proposed_score + ' (' + data.confidence + ')';
+            btn.style.color = 'var(--success)';
+            btn.style.borderColor = 'var(--success)';
+            // Show reasoning inline below the button
+            const parent = btn.closest('div');
+            if (parent && data.reasoning) {
+                const note = document.createElement('div');
+                note.style.cssText = 'font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem;max-width:180px;white-space:normal;text-align:left;';
+                note.textContent = data.reasoning;
+                parent.appendChild(note);
+            }
+        } else {
+            btn.textContent = '⚠ ' + (data.error || 'Error');
+            btn.disabled = false;
+        }
+    } catch(e) {
+        btn.textContent = '⚠ Request failed';
+        btn.disabled = false;
+    }
+}
+
+// ── v0.39 Strong signal ─────────────────────────────────────────────────────────
+
+let _ssSelectedMode = 'skip';
+
+function _ssSelectMode(val) {
+    _ssSelectedMode = val;
+    document.querySelectorAll('.ss-radio-btn').forEach(btn => {
+        const active = btn.dataset.val === val;
+        btn.style.borderColor  = active ? '#0F9B7E' : 'var(--border)';
+        btn.style.background   = active ? 'rgba(15,155,126,0.10)' : '';
+        btn.style.color        = active ? '#0F9B7E' : 'var(--text)';
+    });
+    // Hide level/note when skipping
+    const levelWrap = document.getElementById('ss-level');
+    const noteWrap  = document.getElementById('ss-note');
+    const opacity   = (val === 'skip') ? '0.4' : '1';
+    const pointer   = (val === 'skip') ? 'none' : 'auto';
+    if (levelWrap) { levelWrap.style.opacity = opacity; levelWrap.style.pointerEvents = pointer; }
+    if (noteWrap)  { noteWrap.style.opacity  = opacity; noteWrap.style.pointerEvents  = pointer; }
+}
+
+// Wire radio buttons after panel is rendered (called via event delegation)
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.ss-radio-btn');
+    if (btn) _ssSelectMode(btn.dataset.val);
+});
+
+function openStrongValidation(sigId, dcAnchor, ppsdDim) {
+    // Called from the row-level validate button for strong signals: open the detail pane, which
+    // carries the strong-signal block. When the pane already shows this signal, keep it open
+    // (openSigDetail toggles) and bring the Validate button into view.
+    const tr = document.getElementById('sig-' + sigId);
+    if (!tr) return;
+    if (String(_activeSigId) !== String(sigId)) openSigDetail(tr);
+    const pane = document.getElementById('review-detail-pane');
+    if (pane) pane.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
+
+async function submitStrongValidation(sigId) {
+    const mode  = _ssSelectedMode || 'skip';
+    const level = (document.getElementById('ss-level')  || {}).value || '';
+    const note  = (document.getElementById('ss-note')   || {}).value || '';
+
+    if (mode === 'now' && !level) {
+        alert(_t('Please select the current level before validating.'));
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('_csrf_token', '{{ csrf_token }}');
+    formData.append('ppsd_update_mode', mode);
+    if (mode === 'now') {
+        formData.append('ppsd_level', level);
+        if (note) formData.append('ppsd_note', note);
+    }
+
+    try {
+        const resp = await apiFetch(
+            `/projects/{{ project.id }}/documents/signals/${sigId}/validate`,
+            { method: 'POST', body: formData }
+        );
+        if (resp.ok || resp.status === 303) {
+            _markSignalDone(sigId, 'validated');
+            resp.json().then(function (d) { if (window.StradaArbitrate) window.StradaArbitrate.showConsequences(d); }).catch(function () {});
+        } else {
+            const d = await resp.json().catch(() => ({}));
+            alert(d.error || `Validation failed (HTTP ${resp.status}). Please refresh.`);
+        }
+    } catch(e) {
+        alert('Network error: ' + e);
+    }
+}
+
+// ── quickAction: validate/defer/reject without page reload ─────────────────
+async function quickAction(sigId, action) {
+    const fd = new FormData();
+    fd.append('_csrf_token', '{{ csrf_token }}');
+    try {
+        const resp = await apiFetch(
+            `/projects/{{ project.id }}/documents/signals/${sigId}/${action}`,
+            { method: 'POST', body: fd }
+        );
+        if (resp.ok || resp.status === 303) {
+            _markSignalDone(sigId, action === 'validate' ? 'validated' : action);
+            resp.json().then(function (d) { if (window.StradaArbitrate) window.StradaArbitrate.showConsequences(d); }).catch(function () {});
+        } else {
+            const d = await resp.json().catch(() => ({}));
+            alert(d.error || `Action failed (HTTP ${resp.status}). Please refresh.`);
+        }
+    } catch(e) {
+        alert('Network error: ' + e);
+    }
+}
+
+// ── _markSignalDone: update row in-place, close panel, update counters ─────
+function _markSignalDone(sigId, newStatus) {
+    // 1. Update the row badge
+    const tr = document.getElementById('sig-' + sigId);
+    if (tr) {
+        tr.dataset.sigStatus = newStatus;
+        // Update status badge in the row
+        const badge = tr.querySelector('.status-badge, .np-proposed, .np-deferred');
+        if (badge) {
+            badge.textContent = newStatus;
+            badge.className = 'status-badge np-' + newStatus;
+        }
+        // Remove arbitration buttons from the row
+        const arbCell = tr.querySelector('.arb-btns');
+        if (arbCell) {
+            const icon = newStatus === 'validated' || newStatus === 'reformulated'
+                ? '✓ Validated' : newStatus === 'rejected' ? '✗ Rejected' : '⏸ Deferred';
+            const statusSpan = document.createElement('span');
+            statusSpan.style.cssText = 'font-size:0.75rem;color:var(--text-muted);';
+            statusSpan.textContent = icon;
+            arbCell.replaceChildren(statusSpan);
+        }
+        // Fade row slightly to indicate done
+        if (newStatus !== 'deferred') tr.style.opacity = '0.6';
+    }
+    // 2. Close detail panel
+    closeSigDetail();
+    // 3. Update pending counter
+    const pendingEl = document.querySelector('.review-pending-count, [data-pending]');
+    if (pendingEl) {
+        const n = parseInt(pendingEl.textContent) || 0;
+        if (n > 0) pendingEl.textContent = n - 1;
+    }
+    // 4. ANA-02: notify mini-dashboard to re-render
+    document.dispatchEvent(new CustomEvent('strada:signal-status-changed', {
+        detail: { sigId, newStatus }
+    }));
+}
+</script>
+
+
+
+<style>
+/* ── Screen: hide cover ──────────────────────────────────── */
+.print-cover { display: none; }
+
+/* ══════════════════════════════════════════════════════════
+   PRINT STYLES
+   ══════════════════════════════════════════════════════════ */
+@media print {
+
+    /* Page setup */
+    @page {
+        size: A4 landscape;
+        margin: 15mm 12mm 15mm 12mm;
+    }
+    @page :first {
+        margin-top: 0;
+    }
+
+    /* ── Hide all interactive / chrome elements ── */
+    .no-print,
+    .sidebar,
+    .topnav,
+    nav,
+    .breadcrumb,
+    .page-header,
+    .review-filter-bar,
+    .action-btns,
+    .amend-form,
+    .proposal-detail,
+    .sig-form-\*,
+    [id^="sig-form-"],
+    button,
+    form,
+    .toast-container,
+    #lex-tooltip,
+    .command-palette,
+    .dom-info-modal,
+    footer,
+    .page-footer,
+    a.btn,
+    .btn        { display: none !important; }
+
+    /* ── Reset layout to full-width print ── */
+    html, body  { background: #fff !important; color: #000 !important; font-size: 9pt; }
+    .main-content,
+    .content-area,
+    .page-content { margin: 0 !important; padding: 0 !important; max-width: 100% !important; }
+    * { box-shadow: none !important; text-shadow: none !important; }
+
+    /* ── Cover page ── */
+    .print-cover {
+        display: block !important;
+        page-break-after: always;
+        break-after: page;
+        page-break-before: avoid;
+        break-before: avoid;
+        text-align: center;
+        padding: 20mm 15mm;
+        background: #fff;
+    }
+    .print-cover-logo {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 11pt;
+        letter-spacing: 0.35em;
+        text-transform: uppercase;
+        color: #888;
+        margin-bottom: 18mm;
+    }
+    .print-cover-title {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 28pt;
+        font-weight: 700;
+        color: #1a1a2e;
+        margin-bottom: 4mm;
+        letter-spacing: -0.02em;
+    }
+    .print-cover-subtitle {
+        font-size: 14pt;
+        color: #444;
+        margin-bottom: 10mm;
+        font-style: italic;
+    }
+    .print-cover-meta {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 2mm 6mm;
+        font-size: 9pt;
+        color: #555;
+        margin-bottom: 10mm;
+        border-top: 1px solid #ddd;
+        border-bottom: 1px solid #ddd;
+        padding: 4mm 0;
+    }
+    .print-cover-stats {
+        display: flex;
+        justify-content: center;
+        gap: 6mm;
+        margin-top: 8mm;
+    }
+    .print-stat-box {
+        border: 1px solid #ddd;
+        border-radius: 4pt;
+        padding: 3mm 5mm;
+        text-align: center;
+        min-width: 20mm;
+    }
+    .print-stat-box.validated { border-color: #16a34a; }
+    .print-stat-box.amended   { border-color: #d97706; }
+    .print-stat-box.rejected  { border-color: #dc2626; }
+    .print-stat-box.pending   { border-color: #aaa; }
+    .print-stat-val {
+        font-size: 18pt;
+        font-weight: 700;
+        color: #1a1a2e;
+        line-height: 1;
+    }
+    .print-stat-lbl {
+        font-size: 7pt;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #888;
+        margin-top: 1mm;
+    }
+
+    /* ── Section headings ── */
+    h2 {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 13pt;
+        color: #1a1a2e;
+        border-bottom: 1.5pt solid #1a1a2e;
+        padding-bottom: 2mm;
+        margin: 6mm 0 3mm;
+        page-break-after: avoid;
+    }
+
+    /* ── Tables ── */
+    table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        font-size: 8pt !important;
+        page-break-inside: auto;
+        margin-bottom: 6mm;
+    }
+    thead { display: table-header-group; }   /* repeat header on each page */
+    tr    { page-break-inside: avoid; }
+
+    th {
+        background: #1a1a2e !important;
+        color: #fff !important;
+        padding: 2.5mm 3mm !important;
+        font-size: 7.5pt !important;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        text-align: left;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    td {
+        padding: 2mm 3mm !important;
+        border-bottom: 0.5pt solid #e0e0e0 !important;
+        vertical-align: top;
+    }
+    tr:nth-child(even) td { background: #f9f9f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    tr.proposal-row.status-validated td { background: #f0fdf4 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    tr.proposal-row.status-rejected  td { background: #fff5f5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    tr.proposal-row.status-amended   td { background: #fffbeb !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    tr.sig-row.sig-status-validated  td { background: #f0fdf4 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    tr.sig-row.sig-status-rejected   td { background: #fff5f5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+    /* ── Badges — keep colours in print ── */
+    .score-badge, .confidence-badge, .proposal-status-badge,
+    .matrix-badge, .status-badge, .action-badge,
+    span[style*="background"] {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        border: 1pt solid #ccc !important;
+        padding: 0.5mm 1.5mm !important;
+        border-radius: 2pt !important;
+        font-size: 7pt !important;
+    }
+    .score-badge.score-0 { background:#fee2e2!important; color:#991b1b!important; }
+    .score-badge.score-1 { background:#fef3c7!important; color:#92400e!important; }
+    .score-badge.score-2 { background:#fef9c3!important; color:#854d0e!important; }
+    .score-badge.score-3 { background:#dcfce7!important; color:#166534!important; }
+    .score-badge.score-4 { background:#bbf7d0!important; color:#14532d!important; }
+
+    /* ── Proposal detail expand rows — show reasoning in print ── */
+    .proposal-detail { display: table-row !important; }
+    .proposal-detail td { background: #f5f5f5 !important; font-size: 7.5pt !important; padding: 1.5mm 3mm 2.5mm 3mm !important; }
+    .reasoning-block { margin-bottom: 1.5mm; }
+    .reasoning-label { font-weight: 700; font-size: 7pt; text-transform: uppercase; letter-spacing: 0.06em; color: #555; margin-right: 2mm; }
+
+    /* ── Links: show as plain text ── */
+    a { color: #000 !important; text-decoration: none !important; }
+
+    /* ── Entity names ── */
+    .entity-name { font-weight: 600; color: #1a1a2e !important; }
+    .entity-id   { display: none; }
+
+    /* ── Signals PPSD section ── */
+    .excerpt-cell { font-style: italic; color: #666 !important; }
+    .ppsd-legend  { display: none; }
+}
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Creating\u2026": _("Creating\u2026"), "Decision Case #": _("Decision Case #"), "Enter judgment:": _("Enter judgment:"), "Expected DC anchor ID (or leave blank to use current):": _("Expected DC anchor ID (or leave blank to use current):"), "Signal #": _("Signal #")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+document.getElementById('print-date').textContent = new Date().toLocaleString();
+
+// Move cover to <body> first child before printing so it appears on page 1,
+// then restore it after printing.
+(function () {
+    const cover = document.getElementById('print-cover');
+    let placeholder = null;
+
+    window.addEventListener('beforeprint', function () {
+        // Insert a placeholder where the cover currently lives
+        placeholder = document.createComment('print-cover-placeholder');
+        cover.parentNode.insertBefore(placeholder, cover);
+        // Move cover to the very top of <body>
+        document.body.insertBefore(cover, document.body.firstChild);
+    });
+
+    window.addEventListener('afterprint', function () {
+        // Restore cover to its original position
+        if (placeholder && placeholder.parentNode) {
+            placeholder.parentNode.insertBefore(cover, placeholder);
+            placeholder.parentNode.removeChild(placeholder);
+        }
+        placeholder = null;
+    });
+})();
+
+/* ── Load active tensions for this run ─────────────────────── */
+async function loadTensions() {
+    try {
+        const r = await apiFetch(
+            `/api/v1/projects/{{ project.id }}/tensions/?status=active&limit=20`
+        );
+        if (!r.ok) return;
+        const d = await r.json();
+        const tensions = d.data || [];
+        if (!tensions.length) return;
+
+        const section = document.getElementById('tensions-section');
+        const list    = document.getElementById('tensions-list');
+        const count   = document.getElementById('tensions-count');
+        section.style.display = 'block';
+        count.textContent = tensions.length + ' active';
+
+        tensions.forEach(t => {
+            const el = document.createElement('div');
+            el.style.cssText = 'padding:0.5rem 0.8rem; background:var(--surface); ' +
+                'border:1px solid var(--border); border-left:3px solid var(--danger); ' +
+                'border-radius:4px; font-size:0.8rem;';
+            el.innerHTML = `
+                <strong style="color:var(--text);">${escHtml(String(t.dc_name || t.dc_id || ''))}</strong>
+                <span style="margin:0 0.4rem;color:var(--text-muted);">·</span>
+                <span style="color:var(--danger);">Signal #${t.signal_a_id} ${t.kind === 'expired_promise' ? '⌛ RE #' + t.re_node_id : '↔ #' + t.signal_b_id}</span>
+                ${t.reason ? `<div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.2rem;">${escHtml(t.reason)}</div>` : ''}
+            `;
+            list.appendChild(el);
+        });
+    } catch(e) { /* non-blocking */ }
+}
+loadTensions();
+
+function toggleSigGroup(dim) {
+    const content = document.getElementById('sgcontent-' + dim);
+    const toggle  = document.getElementById('sgtoggle-'  + dim);
+    if (!content) return;
+    const isOpen  = content.classList.contains('open');
+    content.classList.toggle('open', !isOpen);
+    if (toggle) toggle.textContent = isOpen ? '▶' : '▼';
+    // Persist state so it survives page reload after signal action
+    try {
+        const key = 'strada_siggroups_' + window.location.pathname;
+        const saved = JSON.parse(sessionStorage.getItem(key) || '{}');
+        saved[dim] = !isOpen;
+        sessionStorage.setItem(key, JSON.stringify(saved));
+    } catch(e) {}
+}
+
+function restoreSigGroupState() {
+    try {
+        const key = 'strada_siggroups_' + window.location.pathname;
+        const saved = JSON.parse(sessionStorage.getItem(key) || '{}');
+        Object.entries(saved).forEach(([dim, isOpen]) => {
+            const content = document.getElementById('sgcontent-' + dim);
+            const toggle  = document.getElementById('sgtoggle-'  + dim);
+            if (!content) return;
+            if (isOpen) {
+                content.classList.add('open');
+                if (toggle) toggle.textContent = '▼';
+            } else {
+                content.classList.remove('open');
+                if (toggle) toggle.textContent = '▶';
+            }
+        });
+        // Also scroll to the anchor signal if present in URL
+        revealSignal(window.location.hash);
+    } catch(e) {}
+}
+
+// Open the group holding a signal row (groups start closed), then scroll to it
+function revealSignal(hash) {
+    if (!hash || !hash.startsWith('#sig-')) return;
+    const el = document.querySelector(hash);
+    if (!el) return;
+    const content = el.closest('[id^="sgcontent-"]');
+    if (content && !content.classList.contains('open')) toggleSigGroup(content.id.replace('sgcontent-', ''));
+    setTimeout(() => el.scrollIntoView({behavior:'smooth', block:'center'}), 150);
+}
+window.addEventListener('hashchange', () => revealSignal(window.location.hash));
+
+// Event delegation fallback — catches clicks anywhere on the header row
+document.addEventListener('DOMContentLoaded', function() {
+    restoreSigGroupState();
+    document.querySelectorAll('.sig-group-header').forEach(function(header) {
+        header.addEventListener('click', function() {
+            var group = header.closest('.sig-group');
+            if (!group) return;
+            var id    = group.id.replace('siggroup-', '');
+            toggleSigGroup(id);
+        });
+    });
+    document.querySelectorAll('.doc-group-header').forEach(function(header) {
+        header.addEventListener('click', function() {
+            var group = header.closest('.doc-group');
+            if (!group) return;
+            var id    = group.id.replace('docgroup-', '');
+            toggleDocGroup(id);
+        });
+    });
+});
+
+// ── WP4: Decision Case integration ──────────────────────────────────────────
+const _PROJECT_ID_DC = {{ project.id }};
+
+const _CASE_BADGES = {{ case_badges | tojson }};      // {signal id: its open case, or its readiness for one}
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('button[id^="case-btn-"]').forEach(btn => showCaseBadge(btn, btn.id.replace('case-btn-', '')));
+});
+
+function showCaseBadge(btn, sigId) {
+    const d = _CASE_BADGES[sigId] || {}, label = document.getElementById('case-btn-label-' + sigId);
+    btn.style.display = 'inline-flex';
+    btn.style.alignItems = 'center';
+    btn.setAttribute('data-case-exists', d.case ? 'true' : 'false');
+    if (!d.case) {
+        label.textContent = '+ Decision Case';
+        if (d.level) showReadinessBadge(sigId, d);
+        return;
+    }
+    btn.setAttribute('data-case-id', d.case.case_id);
+    btn.title = d.case.title;
+    label.textContent = '↗ Case #' + d.case.case_id;
+    const badge = document.getElementById('case-badge-' + sigId);
+    if (badge) {
+        const a = document.createElement('a');
+        a.href = d.case.url; a.style.cssText = 'font-size:0.75rem;color:#7c3aed;'; a.textContent = d.case.status.replace('_', ' ');
+        badge.replaceChildren(a);
+    }
+}
+
+function showReadinessBadge(sigId, d) {
+    const el = document.getElementById('ready-badge-' + sigId);
+    if (!el) return;
+    const color = d.level === 'alert' ? '#ef4444' : '#f59e0b';
+    el.innerHTML = `<span style="font-size:0.75rem;padding:0.1rem 0.4rem;background:${escHtml(color)}20;color:${escHtml(color)};border:1px solid ${escHtml(color)}40;border-radius:4px;cursor:default;white-space:nowrap;"
+        title="Readiness score: ${escHtml(d.score)}/100">${d.level === 'alert' ? 'Case needed' : 'Case suggested'} (${escHtml(d.score)})</span>`;
+}
+
+async function createOrOpenCase(sigId, btn) {
+    if (btn.getAttribute('data-case-exists') === 'true') {
+        window.location.href = `/projects/${_PROJECT_ID_DC}/decisions/${btn.getAttribute('data-case-id')}`;
+        return;
+    }
+    btn.disabled = true;
+    const labelEl = document.getElementById('case-btn-label-' + sigId);
+    const orig = labelEl.textContent;
+    labelEl.textContent = _t('Creating…');
+    try {
+        const r = await apiFetch(
+            `/projects/${_PROJECT_ID_DC}/documents/signals/${sigId}/create-decision-case`,
+            { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({}) }
+        );
+        const data = await r.json();
+        if (r.status === 409 && data.case_id) { window.location.href = `/projects/${_PROJECT_ID_DC}/decisions/${data.case_id}`; return; }
+        if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+        showToast(_t('Decision Case #') + data.case_id + ' created', 'success');
+        setTimeout(() => { window.location.href = data.redirect; }, 600);
+    } catch(e) {
+        showToast('Failed: ' + e.message, 'error');
+        btn.disabled = false;
+        labelEl.textContent = orig;
+    }
+}
+
+/* ── R-LLM-2: Golden dataset annotation ─────────────────────────────────── */
+async function annotateGolden(signalId, dcAnchorId) {
+    const judgment = prompt(
+        '★ Add signal #' + signalId + ' to golden dataset\n\n'
+        + 'Judgment:\n'
+        + '  correct         — signal is accurate and well-anchored\n'
+        + '  false_positive  — signal should not have been detected\n'
+        + '  misclassified   — signal correct but wrong DC anchor\n'
+        + '  incomplete      — signal partially correct\n\n'
+        + _t('Enter judgment:'),
+        'correct'
+    );
+    if (!judgment) return;
+    const VALID = ['correct','false_positive','misclassified','incomplete'];
+    if (!VALID.includes(judgment.trim())) {
+        showToast('Invalid judgment. Use: ' + VALID.join(', '), 'error');
+        return;
+    }
+    const notes = judgment === 'misclassified'
+        ? prompt(_t('Expected DC anchor ID (or leave blank to use current):')) || ''
+        : '';
+    const btn = document.getElementById('golden-btn-' + signalId);
+    if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+    try {
+        const r = await apiFetch(
+            '/api/v1/projects/{{ project.id }}/golden-signals',
+            { method: 'POST',
+              body: JSON.stringify({
+                signal_id:             signalId,
+                judgment:              judgment.trim(),
+                expected_dc_anchor_id: notes || dcAnchorId || undefined,
+              }),
+            }
+        );
+        const d = await r.json();
+        if (d.ok) {
+            if (btn) { btn.style.color = '#34d399'; btn.textContent = '★'; btn.disabled = false; }
+            showToast(_t('Signal #') + signalId + ' added to golden dataset (' + judgment + ')', 'success');
+        } else {
+            if (btn) { btn.disabled = false; btn.textContent = '★'; }
+            showToast('Error: ' + (d.error || 'Unknown'), 'error');
+        }
+    } catch(e) {
+        if (btn) { btn.disabled = false; btn.textContent = '★'; }
+        showToast('Network error: ' + e.message, 'error');
+    }
+}
+
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "signal" %}
+{% set ann_object_id        = 0 %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{{ set_aside_dialog(project.id, csrf_token) }}
+{% endblock %}

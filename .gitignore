@@ -1,0 +1,115 @@
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+.env/
+ENV/
+
+# ── Secrets & environment ─────────────────────────────────────────────────────
+.env
+.env.local
+.env.production
+*.key
+secrets.toml
+
+# ── Database ──────────────────────────────────────────────────────────────────
+db/*.db
+db/*.db-shm
+db/*.db-wal
+db/*.sqlite
+db/*.sqlite3
+db/.strada_jwt_secret
+db/.strada_data_key
+# Keep the db/ directory itself (has .gitkeep)
+!db/.gitkeep
+
+# ── Vector store (ChromaDB — rebuilt at startup) ──────────────────────────────
+db/vector_store/
+
+# ── Compiled i18n (rebuilt from .po sources) ─────────────────────────────────
+locales/**/*.mo
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── OS artefacts ─────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# ── pytest / coverage ────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# ── mypy / type checking ─────────────────────────────────────────────────────
+.mypy_cache/
+.dmypy.json
+
+# ── Node (if any frontend tooling) ───────────────────────────────────────────
+node_modules/
+
+# ── Temp / output files ───────────────────────────────────────────────────────
+*.tmp
+*.bak
+*.swp
+~$*
+db/strada.db 
+db/chroma/ 
+logs/ 
+*.log 
+pytest_out.txt 
+migrations/__pycache__/ 
+*.pyc 
+
+# ── Migration export (artefact dev — ne pas committer) ───────────────────────
+migration_export.json
+
+# ── Markdown files — belong in IA Markdowns/ only ────────────────────────────
+/*.md
+!README.md
+!INSTALL.md
+!POSTGRES_SETUP.md
+
+# ── IA context files — private, not for public repo ─────────────────────────
+# Ces fichiers contiennent le contexte de développement assisté par IA,
+# des informations clients, et des échanges privés.
+IA Markdowns/*
+CONVERSATIONS.md
+CONTEXT-*.md
+# Published on 25 December 2026: architecture, code map and area notes. Specifications, reviews and audits stay private.
+!IA Markdowns/ARCHITECTURE.md
+!IA Markdowns/CODE-MAP.md
+!IA Markdowns/CONTEXT-*.md
+STRADA_Sanity_Check.md
+
+# Local attic: files set aside during the Dec 2026 cleanup (not part of STRADA)
+_attic/
+uploads/
+exports/
+
+# Anchor-check bench outputs (tools/anchor_check_bench.py)
+tools/bench_*.txt
+
+# Database backups (scripts/clean_orphans.py)
+db/strada.db.*

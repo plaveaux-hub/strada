@@ -1,0 +1,1079 @@
+{# user_project_role and is_writer available in context #}
+{% extends "base.html" %}
+{% block title %}SDRI — {{ project.name }} — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <span>{{ _("SDRI") }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="sdri-page">
+
+    <!-- ── Header ── -->
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;">
+        <div>
+            <h1 style="font-size:1.4rem;font-weight:700;margin:0;">{{ _("Strategic Data Risk Index") }}</h1>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["sdri",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+            <p style="color:var(--text-muted);font-size:0.85rem;margin:0.25rem 0 0;">{{ project.name }}</p>
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+            <button class="btn btn-secondary btn-sm" data-on-click='[["call","switchTab",["score"],0]]' id="tab-score">{{ _("Score") }}</button>
+            <button class="btn btn-ghost btn-sm" data-on-click='[["call","switchTab",["alerts"],0]]' id="tab-alerts">{{ _("Alerts") }} <span class="badge-count" id="alert-count">—</span></button>
+            <button class="btn btn-ghost btn-sm" data-on-click='[["call","switchTab",["history"],0]]' id="tab-history">{{ _("History") }}</button>
+            <button class="btn btn-ghost btn-sm" data-on-click='[["call","switchTab",["tif"],0]]' id="tab-tif">{{ _("TIF") }} <span class="badge-count" id="tif-drift-count" style="background:var(--warning);display:none;"></span></button>
+        </div>
+    </div>
+
+    <!-- ══ TAB: SCORE ════════════════════════════════════════════════════════ -->
+    <div id="panel-score">
+
+        <div class="sdri-layout" style="display:grid;grid-template-columns:280px 1fr;gap:1.5rem;">
+
+            <!-- Gauge -->
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1.5rem;display:flex;flex-direction:column;align-items:center;gap:1rem;">
+                <div style="font-size:0.75rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px;">{{ _("Current SDRI") }}</div>
+                <div style="position:relative;width:180px;height:90px;overflow:hidden;">
+                    <canvas id="sdri-gauge" width="180" height="90"></canvas>
+                    <div id="gauge-value" style="position:absolute;bottom:0;left:0;right:0;text-align:center;">
+                        <span id="gauge-number" style="font-size:2.5rem;font-weight:800;color:var(--text);">—</span>
+                        <span style="font-size:1rem;color:var(--text-muted);">/100</span>
+                    </div>
+                </div>
+                <div id="gauge-label" style="font-size:0.85rem;font-weight:600;color:var(--text-muted);">{{ _("No data yet") }}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);text-align:center;line-height:1.4;">
+                    {{ _("Higher = higher risk exposure.") }}<br>{{ _("Target: below 40.") }}
+                </div>
+                <div id="sdri-motivation-note" style="display:none;margin-top:0.75rem;padding:0.5rem 0.75rem;
+                     background:rgba(167,139,250,0.08);border:1px solid rgba(167,139,250,0.2);
+                     border-radius:6px;font-size:0.75rem;color:var(--text-muted);line-height:1.4;">
+                    <strong style="color:#a78bfa;">{{ _("★ Motivation-weighted") }}</strong> {{ _("— Risk signals amplify the score
+                    (risk ×1.35, lost_value ×1.20), opportunity signals attenuate it (×0.90, ×0.85).") }}
+                </div>
+            </div>
+
+            <!-- Dimension breakdown -->
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1.5rem;">
+                <div style="font-size:0.85rem;font-weight:600;margin-bottom:1rem;">{{ _("Risk by PPSD Dimension") }}</div>
+                <div id="sdri-dimensions" style="display:flex;flex-direction:column;gap:0.75rem;">
+                    {% for dim, label, color in [
+                        ("people",  "People",  "var(--c-bt)"),
+                        ("process", "Process", "var(--c-cc)"),
+                        ("system",  "System",  "var(--c-bp)"),
+                        ("data",    "Data",    "var(--c-dc)"),
+                    ] %}
+                    <div class="dim-row" id="dim-{{ dim }}">
+                        <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;">
+                            <span style="font-size:0.82rem;font-weight:500;">{{ label }}</span>
+                            <span class="dim-score" style="font-size:0.82rem;color:var(--text-muted);">—</span>
+                        </div>
+                        <div style="height:8px;background:var(--surface-3);border-radius:4px;overflow:hidden;">
+                            <div class="dim-bar" style="height:100%;width:0%;background:{{ color }};border-radius:4px;transition:width 0.4s;"></div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <div style="margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--border);">
+                    <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.75rem;">{{ _("Top exposed DC nodes") }}</div>
+                    <div id="sdri-top-dc" style="color:var(--text-muted);font-size:0.82rem;">{{ _("Loading…") }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SDRI Legend -->
+        <div style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+            {% for label, color, range in [
+                ("Low risk", "var(--success,#22c55e)", "0–30"),
+                ("Moderate", "var(--c-dc)", "31–55"),
+                ("Elevated", "var(--warning,#f59e0b)", "56–75"),
+                ("Critical", "var(--c-re)", "76–100"),
+            ] %}
+            <div style="display:flex;align-items:center;gap:0.35rem;font-size:0.75rem;color:var(--text-muted);">
+                <span style="width:10px;height:10px;border-radius:50%;background:{{ color }};flex-shrink:0;"></span>
+                {{ label }} ({{ range }})
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- v0.32: Mapping Consistency KPI card -->
+        <div id="mapping-consistency-card" style="margin-top:1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1rem;display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
+                <div style="font-size:0.82rem;font-weight:600;color:var(--text);">{{ _("Mapping Consistency") }}</div>
+                <span id="mc-rate-badge" style="font-size:1.2rem;font-weight:800;"></span>
+            </div>
+            <div style="height:6px;background:var(--surface-3);border-radius:3px;overflow:hidden;margin-bottom:0.4rem;">
+                <div id="mc-rate-bar" style="height:100%;border-radius:3px;transition:width 0.4s;width:0%;"></div>
+            </div>
+            <div style="font-size:0.75rem;color:var(--text-muted);" title="{{ _('Percentage of SDRI-contributing DC anchors with at least one validated SKOS mapping. Low values increase the discount applied to signal weights.') }}">
+                {{ _("Percentage of active DC anchors with validated SKOS mapping · affects signal weight discount") }}
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ══ TAB: ALERTS ═══════════════════════════════════════════════════════ -->
+    <div id="panel-alerts" style="display:none;">
+        <div id="alerts-container">
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:2rem;text-align:center;color:var(--text-muted);">
+                <div style="font-size:2rem;margin-bottom:0.5rem;">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;opacity:0.4">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                </div>
+                <div style="font-weight:600;margin-bottom:0.25rem;">{{ _("No active alerts") }}</div>
+                <div style="font-size:0.82rem;">{{ _("Alerts are generated from validated high-intensity degradation signals.") }}</div>
+            </div>
+        </div>
+
+        <!-- v0.32: Spotlight candidates -->
+        <div id="spotlight-section" style="margin-top:1.25rem;display:none;">
+            <div style="font-size:0.85rem;font-weight:600;color:var(--text);margin-bottom:0.75rem;">
+                {{ _("Phase 2 Spotlight Candidates") }}
+                <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);margin-left:0.5rem;">{{ _("DCs with low mapping confidence and high signal density") }}</span>
+            </div>
+            <div id="spotlight-list"></div>
+        </div>
+    </div>
+
+    <!-- ══ TAB: HISTORY ══════════════════════════════════════════════════════ -->
+    <div id="panel-history" style="display:none;">
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1.5rem;">
+            <div style="font-size:0.85rem;font-weight:600;margin-bottom:1rem;">{{ _("SDRI Evolution") }}</div>
+            <div id="sdri-chart-container" style="height:200px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:0.85rem;">
+                <div style="text-align:center;">
+                    <div style="margin-bottom:0.5rem;opacity:0.5;">
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                        </svg>
+                    </div>
+                    {{ _("At least 2 SDRI snapshots required to display a trend.") }}<br>
+                    {{ _("SDRI is computed automatically when DC states are updated.") }}
+                </div>
+            </div>
+            <div id="sdri-history-table" style="margin-top:1rem;display:none;">
+                <table style="width:100%;border-collapse:collapse;font-size:0.82rem;">
+                    <thead>
+                        <tr style="border-bottom:1px solid var(--border);">
+                            <th style="padding:0.5rem;text-align:left;color:var(--text-muted);">{{ _("Date") }}</th>
+                            <th style="padding:0.5rem;text-align:center;color:var(--text-muted);">{{ _("Score") }}</th>
+                            <th style="padding:0.5rem;text-align:center;color:var(--text-muted);">{{ _("People") }}</th>
+                            <th style="padding:0.5rem;text-align:center;color:var(--text-muted);">{{ _("Process") }}</th>
+                            <th style="padding:0.5rem;text-align:center;color:var(--text-muted);">{{ _("System") }}</th>
+                            <th style="padding:0.5rem;text-align:center;color:var(--text-muted);">{{ _("Data") }}</th>
+                            <th style="padding:0.5rem;text-align:left;color:var(--text-muted);">{{ _("Delta") }}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sdri-history-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<style>
+.sdri-page { max-width:900px; }
+.badge-count {
+    display:inline-block;background:var(--c-re);color:white;
+    border-radius:10px;padding:0 0.4rem;font-size:0.75rem;font-weight:700;
+    vertical-align:middle;margin-left:0.2rem;
+}
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Alerts are generated from DC nodes whose commitments are largely not met.": _("Alerts are generated from DC nodes whose commitments are largely not met."), "Phase 2 Spotlight": _("Phase 2 Spotlight")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Low risk": _("Low risk"), "No data available.": _("No data available."), "Running\u2026": _("Running\u2026"), "Phase 2 Spotlight": _("Phase 2 Spotlight"), "Spotlight failed": _("Spotlight failed")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID = {{ project.id }};
+
+// DC tree hierarchy for grouped display (from Jinja2 context)
+const DC_TREE = {{ dc_tree | tojson if dc_tree is defined else '[]' }};
+// Build lookup maps from dc_tree
+const DC_TO_MACRO = {};
+const DC_TO_L1 = {};
+DC_TREE.forEach(function(macro) {
+    (macro.l1s || []).forEach(function(l1) {
+        DC_TO_MACRO[l1.id] = macro.label;
+        DC_TO_L1[l1.id] = l1.id;
+        (l1.l2s || []).forEach(function(l2) {
+            DC_TO_MACRO[l2.id] = macro.label;
+            DC_TO_L1[l2.id] = l1.id;
+        });
+    });
+});
+let activeTab = 'score';
+
+function switchTab(tab) {
+    ['score','alerts','history'].forEach(t => {
+        document.getElementById('panel-' + t).style.display = t === tab ? '' : 'none';
+        const btn = document.getElementById('tab-' + t);
+        btn.className = t === tab ? 'btn btn-secondary btn-sm' : 'btn btn-ghost btn-sm';
+    });
+    activeTab = tab;
+    if (tab === 'score' && !window._sdriLoaded) loadSDRI();
+    if (tab === 'alerts') loadAlerts();
+    if (tab === 'history') loadHistory();
+}
+
+function riskColor(score) {
+    if (score <= 30) return '#22c55e';
+    if (score <= 55) return 'var(--c-dc)';
+    if (score <= 75) return '#f59e0b';
+    return 'var(--c-re)';
+}
+
+function riskLabel(score) {
+    if (score <= 30) return _t('Low risk');
+    if (score <= 55) return 'Moderate';
+    if (score <= 75) return 'Elevated';
+    return 'Critical';
+}
+
+// A canvas does not read CSS variables: give it the colour itself.
+function ink(c) { return c.replace(/var\((--[\w-]+)(?:,[^)]*)?\)/g, (m, n) => getComputedStyle(document.body).getPropertyValue(n).trim() || '#888'); }
+
+function drawGauge(score) {
+    const canvas = document.getElementById('sdri-gauge');
+    const ctx = canvas.getContext('2d');
+    const cx = 90, cy = 88, r = 72;
+    ctx.clearRect(0, 0, 180, 90);
+
+    // Background arc
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, Math.PI, 0);
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = ink('var(--surface-3)');
+    ctx.stroke();
+
+    // Score arc
+    const angle = Math.PI + (score / 100) * Math.PI;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, Math.PI, angle);
+    ctx.strokeStyle = ink(riskColor(score));
+    ctx.stroke();
+
+    // Needle
+    const needleAngle = Math.PI + (score / 100) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(needleAngle) * 60, cy + Math.sin(needleAngle) * 60);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = ink(riskColor(score));
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Center dot
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, 2 * Math.PI);
+    ctx.fillStyle = ink(riskColor(score));
+    ctx.fill();
+}
+
+async function loadSDRI() {
+    try {
+        // ANA-10: load authoritative score from compute_sdri (includes motivation weighting)
+        let authScore = null;
+        try {
+            const sr = await apiFetch(`/api/v1/projects/${PROJECT_ID}/dc-dashboard/sdri`);
+            if (sr.ok) {
+                const sd = await sr.json();
+                if (sd.data && sd.data.sdri_score !== undefined) {
+                    authScore = sd.data;
+                    // Show motivation-weighted note if signals exist
+                    if (sd.data.signal_count > 0) {
+                        document.getElementById('sdri-motivation-note').style.display = 'block';
+                    }
+                }
+            }
+        } catch(_e) { /* fallback to DC overview calc below */ }
+
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/dc-dashboard/`);
+        const json = await r.json();
+        const overview = json.data || [];
+        window._sdriLoaded = true;
+
+        if (!overview.length) return;
+
+        // Compute visual PPSD dimension bars from DC overview
+        // risk carried by a commitment status: 0 = met, 100 = not met
+        const statusRisk = {met:0, partially_met:50, not_met:100, unknown:50};
+        let dimScores = {people:[], process:[], system:[], data:[]};
+
+        overview.forEach(row => {
+            Object.keys(dimScores).forEach(dim => {
+                const val = (row.ppsd || {})[dim] || 'unknown';
+                dimScores[dim].push(statusRisk[val] ?? 50);
+            });
+        });
+
+        let globalScore = 0;
+        Object.entries(dimScores).forEach(([dim, scores]) => {
+            const avg = scores.reduce((a,b) => a+b, 0) / (scores.length || 1);
+            globalScore += avg;
+            const pct = avg;
+            const row = document.getElementById('dim-' + dim);
+            if (row) {
+                row.querySelector('.dim-score').textContent = Math.round(avg);
+                row.querySelector('.dim-bar').style.width = pct + '%';
+            }
+        });
+        // ANA-10: prefer authoritative score; fallback to visual approximation
+        globalScore = authScore ? Math.round(authScore.sdri_score) : Math.round(globalScore / 4);
+
+        drawGauge(globalScore);
+        document.getElementById('gauge-number').textContent = globalScore;
+        document.getElementById('gauge-label').textContent = riskLabel(globalScore);
+        document.getElementById('gauge-label').style.color = riskColor(globalScore);
+
+        // Top exposed DCs (highest average unmet-commitment risk)
+        const dcScores = overview.map(row => {
+            const ppsd = row.ppsd || {};
+            const avg = Object.values(ppsd).reduce((a, v) => a + (statusRisk[v] ?? 50), 0) / 4;
+            return {label: row.dc_label, score: Math.round(avg), id: row.dc_anchor_id};
+        }).sort((a,b) => b.score - a.score).slice(0, 5);
+
+        const topEl = document.getElementById('sdri-top-dc');
+        if (dcScores.length) {
+            let lastMacro = '';
+            topEl.innerHTML = dcScores.map(dc => {
+                const macro = DC_TO_MACRO[dc.id] || '';
+                let header = '';
+                if (macro && macro !== lastMacro) {
+                    lastMacro = macro;
+                    header = `<div style="padding:0.25rem 0;font-size:0.75rem;font-weight:700;letter-spacing:0.07em;color:var(--text-muted);text-transform:uppercase;">${macro}</div>`;
+                }
+                const l1Id = DC_TO_L1[dc.id];
+                const isL2 = l1Id && l1Id !== dc.id;
+                return header + `<div style="display:flex;align-items:center;gap:0.4rem;padding:0.35rem 0;border-bottom:1px solid var(--border);font-size:0.8rem;${isL2 ? 'padding-left:0.75rem;' : ''}">
+                    <span style="flex:1;">${escHtml(dc.label||"")}</span>
+                    <span style="font-weight:600;color:${riskColor(dc.score)};">${dc.score}</span>
+                    <button class="mx-hdr-btn mx-hdr-info" data-on-click="${dataOn([["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[String(((((dc.id))))),{"$":"event"}],0]]]])}" title="View DOM details">?</button>
+                </div>`;
+            }).join('');
+        } else {
+            topEl.textContent = _t('No data available.');
+        }
+
+        // Alerts count (high-risk DCs)
+        const alertCount = dcScores.filter(dc => dc.score >= 75).length;
+        const badge = document.getElementById('alert-count');
+        badge.textContent = alertCount || '0';
+        badge.style.display = alertCount ? '' : 'none';
+
+        // v0.32: Mapping Consistency KPI
+        loadMappingConsistency();
+
+    } catch(e) {
+        console.error('SDRI load error:', e);
+    }
+}
+
+async function loadMappingConsistency() {
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/skos-mappings/coverage`);
+        if (!r.ok) return;
+        const json = await r.json();
+        const cov = json.data || [];
+        if (!cov.length) return;
+
+        const total  = cov.length;
+        const mapped = cov.filter(c => c.validated_count > 0).length;
+        const rate   = total ? Math.round(mapped / total * 100) : 0;
+
+        const card = document.getElementById('mapping-consistency-card');
+        const bar  = document.getElementById('mc-rate-bar');
+        const bdg  = document.getElementById('mc-rate-badge');
+        if (!card) return;
+
+        card.style.display = '';
+        bar.style.width = rate + '%';
+        bar.style.background = rate >= 70 ? '#22c55e' : rate >= 40 ? 'var(--c-dc,#C47B0C)' : 'var(--c-re,#E85542)';
+        bdg.textContent = rate + '%';
+        bdg.style.color = rate >= 70 ? '#22c55e' : rate >= 40 ? 'var(--c-dc,#C47B0C)' : 'var(--c-re,#E85542)';
+    } catch(e) {}
+}
+
+async function loadAlerts() {
+    // Alerts = validated high-intensity degradation signals on active DCs
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/dc-dashboard/`);
+        const json = await r.json();
+        const overview = json.data || [];
+        // risk carried by a commitment status: 0 = met, 100 = not met
+        const statusRisk = {met:0, partially_met:50, not_met:100, unknown:50};
+        const alerts = overview.filter(row => {
+            const avg = Object.values(row.ppsd || {}).reduce((a,v) => a + (statusRisk[v] ?? 50), 0) / 4;
+            return avg >= 75;
+        });
+        const container = document.getElementById('alerts-container');
+        if (!alerts.length) {
+            container.innerHTML = `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:2rem;text-align:center;color:var(--text-muted);">
+                <div style="font-weight:600;margin-bottom:0.25rem;">No active alerts</div>
+                <div style="font-size:0.82rem;">${_t('Alerts are generated from DC nodes whose commitments are largely not met.')}</div>
+            </div>`;
+        } else {
+            container.innerHTML = alerts.map(row => `
+                <div style="background:var(--surface);border:1px solid rgba(232,85,66,0.3);border-left:4px solid var(--c-re);border-radius:var(--radius-md);padding:1rem;margin-bottom:0.75rem;">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                        <div>
+                            <div style="font-weight:600;">${escHtml(row.dc_label)}</div>
+                            <div style="font-size:0.75rem;color:var(--text-muted);">${row.dc_anchor_id}</div>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:0.4rem;">
+                            <span style="background:rgba(232,85,66,0.1);color:var(--c-re);padding:0.2rem 0.6rem;border-radius:4px;font-size:0.75rem;font-weight:700;">{{ _("Critical") }}
+                            <button class="mx-hdr-btn mx-hdr-info" data-on-click="${dataOn([["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[String(((((row.dc_anchor_id))))),{"$":"event"}],0]]]])}" title="View DOM details">?</button>
+                        </div>
+                    </div>
+                    <div style="margin-top:0.5rem;font-size:0.8rem;color:var(--text-muted);">
+                        DO Cycle: ${row.do_cycle_state.replace(/_/g,' ')} · Roadmap: ${row.roadmap_state.replace(/_/g,' ')}
+                    </div>
+                </div>
+            `).join('');
+        }
+    } catch(e) {}
+
+    // v0.32: Spotlight candidates (DCs with low discount + enough signals)
+    loadSpotlightCandidates();
+}
+
+async function loadSpotlightCandidates() {
+    try {
+        // Use dedicated /spotlight-candidates endpoint (min 2 signals, discount < 0.70)
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/skos-mappings/spotlight-candidates?min_signals=2&max_discount=0.70`);
+        if (!r.ok) return;
+        const json = await r.json();
+        const candidates = json.data || [];
+        const section = document.getElementById('spotlight-section');
+        const list    = document.getElementById('spotlight-list');
+        if (!section || !list) return;
+        if (!candidates.length) { section.style.display = 'none'; return; }
+
+        section.style.display = '';
+        list.innerHTML = candidates.map(c => {
+            const discColor = c.best_discount < 0.40 ? 'var(--c-re,#E85542)'
+                            : c.best_discount < 0.60 ? 'var(--c-dc,#C47B0C)'
+                            : 'var(--warning,#f59e0b)';
+            const phase = c.current_phase || 1;
+            return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);
+                        padding:0.75rem 1rem;margin-bottom:0.5rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+                <div style="flex:1;min-width:160px;">
+                    <div style="font-size:0.83rem;font-weight:600;">${escHtml(c.dc_label)}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);">${c.dc_id} · ${c.signal_count} signals · Phase ${phase}</div>
+                </div>
+                <div style="text-align:center;min-width:80px;">
+                    <div style="font-size:1.1rem;font-weight:800;color:${discColor};">${c.best_discount.toFixed(2)}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);">best discount</div>
+                </div>
+                <button class="btn btn-ghost btn-small" style="display:flex;align-items:center;gap:0.35rem;white-space:nowrap;"
+                    data-on-click="${dataOn([["call","triggerSpotlight",[String(((((c.dc_id))))),{"$":"el"}],0]])}">
+                    <svg width="13" height="13" viewBox="0 0 100 80" style="color:var(--strada-accent,#5B4FD3);display:block;flex-shrink:0;"><use href="#strada-logo"/></svg>
+                    ${_t('Phase 2 Spotlight')}
+                </button>
+            </div>`;
+        }).join('');
+    } catch(e) {}
+}
+
+async function triggerSpotlight(dcId, btn) {
+    btn.disabled = true; btn.textContent = _t('Running…');
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/skos-mappings/scaffold`, {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({phase: 2, dc_ids: [dcId]}),
+        });
+        const d = await r.json();
+        if (r.ok) {
+            const info = d.data || {};
+            btn.textContent = `Done (${info.created || 0} new)`;
+            setTimeout(() => loadSpotlightCandidates(), 1200);
+        } else {
+            btn.disabled = false; btn.textContent = _t('Phase 2 Spotlight');
+            showToast((d.error && d.error.message) || _t('Spotlight failed'), 'error');
+        }
+    } catch(e) {
+        btn.disabled = false; btn.textContent = _t('Phase 2 Spotlight');
+    }
+}
+
+async function loadHistory() {
+    try {
+        const hr = await apiFetch(`/api/v1/projects/${PROJECT_ID}/dc-dashboard/sdri/history?limit=90`);
+        const hd = await hr.json();
+        const snaps = hd.data || [];
+        const histTable = document.getElementById('sdri-history-table');
+        const chartContainer = document.getElementById('sdri-chart-container');
+
+        if (snaps.length < 2) {
+            chartContainer.style.display = 'flex';
+            histTable.style.display = 'none';
+        } else {
+            chartContainer.style.display = 'none';
+            histTable.style.display = 'block';
+
+            // Upgrade: Chart.js trend with confidence band + benchmark line
+            const canvas = document.getElementById('sdri-trend-canvas');
+            if (canvas && snaps.length > 1) {
+                const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+                const labels = snaps.map(s => s.snapshot_at.slice(0, 10));
+                const scores = snaps.map(s => parseFloat(s.sdri_score.toFixed(1)));
+
+                // Simple ±5pt confidence band (proxy for EWMA std dev)
+                const upper = scores.map(s => Math.min(100, s + 5));
+                const lower = scores.map(s => Math.max(0,   s - 5));
+
+                // Lazy-load Chart.js
+                const loadChart = () => new Promise(resolve => {
+                    if (window.Chart) { resolve(); return; }
+                    const s = document.createElement('script');
+                    s.src = '/static/vendor/chartjs/chart.umd.js';
+                    s.onload = resolve;
+                    document.head.appendChild(s);
+                });
+
+                loadChart().then(() => {
+                    if (canvas._chartInst) canvas._chartInst.destroy();
+                    canvas._chartInst = new Chart(canvas.getContext('2d'), {
+                        type: 'line',
+                        data: {
+                            labels,
+                            datasets: [
+                                // Upper band (transparent fill down)
+                                {
+                                    data: upper, fill: '+1',
+                                    backgroundColor: 'rgba(79,140,255,0.08)',
+                                    borderColor: 'transparent',
+                                    pointRadius: 0, tension: 0.35,
+                                },
+                                // Lower band
+                                {
+                                    data: lower, fill: false,
+                                    backgroundColor: 'transparent',
+                                    borderColor: 'transparent',
+                                    pointRadius: 0, tension: 0.35,
+                                },
+                                // Main SDRI trend line
+                                {
+                                    label: 'SDRI',
+                                    data: scores,
+                                    borderColor: '#4f8cff',
+                                    backgroundColor: 'transparent',
+                                    borderWidth: 2.5,
+                                    pointRadius: 4,
+                                    pointBackgroundColor: '#4f8cff',
+                                    tension: 0.35,
+                                    fill: false,
+                                },
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                legend: { display: false },
+                                annotation: {
+                                    annotations: {
+                                        benchmark: {
+                                            type: 'line', yMin: 35, yMax: 35,
+                                            borderColor: '#f59e0b',
+                                            borderWidth: 1.5,
+                                            borderDash: [5, 3],
+                                            label: {
+                                                display: true,
+                                                content: 'Alert threshold',
+                                                position: 'start',
+                                                color: '#f59e0b',
+                                                font: { size: 10 },
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            scales: {
+                                x: { ticks: { color: isDark?'#888':'#666', font:{size:10},
+                                              maxTicksLimit: 6 },
+                                     grid: { color: isDark?'#2a2a2a':'#f0f0f0' } },
+                                y: { min: 0, max: 100,
+                                     ticks: { color: isDark?'#888':'#666', font:{size:10} },
+                                     grid: { color: isDark?'#2a2a2a':'#f0f0f0' } },
+                            }
+                        }
+                    });
+                });
+            }
+
+            // Fill history table
+            const tbody = document.getElementById('sdri-history-body');
+            tbody.innerHTML = '';
+            [...snaps].reverse().slice(0, 20).forEach(s => {
+                const date = s.snapshot_at.slice(0, 10);
+                const score = s.sdri_score.toFixed(1);
+                const riskCls = s.sdri_score >= 60 ? 'color:var(--danger)' :
+                                s.sdri_score >= 35 ? 'color:var(--warning)' : 'color:var(--success)';
+                tbody.innerHTML += `<tr>
+                    <td style="font-size:.8rem;">${date}</td>
+                    <td style="text-align:center;font-weight:700;${riskCls}">${score}</td>
+                    <td style="text-align:center;font-size:.78rem;">${s.ppsd_score.toFixed(0)}</td>
+                    <td style="text-align:center;font-size:.78rem;">${s.budget_score.toFixed(0)}</td>
+                    <td style="text-align:center;font-size:.78rem;">${s.roadmap_score.toFixed(0)}</td>
+                    <td style="text-align:center;font-size:.78rem;">${s.dc_count}</td>
+                    <td style="font-size:.75rem;color:var(--text-muted);">${escHtml(s.notes || '')}</td>
+                </tr>`;
+            });
+        }
+    } catch (e) {
+        console.warn('SDRI history load failed:', e);
+    }
+}
+
+// Init
+document.addEventListener('DOMContentLoaded', () => {
+    loadSDRI();
+});
+</script>
+
+<!-- ══ TAB: TIF ══════════════════════════════════════════════════════════ -->
+<div id="panel-tif" style="display:none;">
+  <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:1.25rem; flex-wrap:wrap;">
+    <h2 style="font-size:1rem; font-weight:700; margin:0;">{{ _("Temporal Intelligence Framework — Phase 1 &amp; 2") }}</h2>
+    <button class="btn btn-secondary btn-sm" data-on-click='[["call","computeTIF",[],0]]' id="tif-compute-btn">
+      {{ _("⟳ Compute Phase 1") }}
+    </button>
+    <button class="btn btn-secondary btn-sm" data-on-click='[["call","computeTIFPhase2",[],0]]' id="tif-compute2-btn">
+      {{ _("⟳ Compute Phase 2 + Profile") }}
+    </button>
+    <span id="tif-last-computed" style="font-size:0.75rem; color:var(--text-muted);"></span>
+  </div>
+
+  <!-- Overview KPIs -->
+  <div id="tif-overview-kpis" style="display:grid; grid-template-columns:repeat(5,1fr); gap:0.6rem; margin-bottom:1.5rem;"></div>
+
+  <!-- DM Performance Profile radar -->
+  <div id="tif-profile-wrap" style="display:none; margin-bottom:1.5rem;">
+    <h3 style="font-size:0.85rem; font-weight:700; color:var(--text); margin-bottom:0.75rem;">
+      {{ _("DM Performance Profile") }}
+      <span id="tif-global-score" style="font-size:1.1rem; font-weight:800; color:var(--strada-accent); margin-left:0.5rem;"></span>
+    </h3>
+    <div id="tif-radar-kpis" style="display:grid; grid-template-columns:repeat(7,1fr); gap:0.4rem; margin-bottom:0.5rem;"></div>
+    <canvas id="tif-radar-canvas" width="500" height="280"
+            style="display:block; max-width:500px; margin:0 auto;"></canvas>
+  </div>
+
+  <!-- DC metrics table -->
+  <div id="tif-table-wrap">
+    <table class="data-table" id="tif-dc-table" style="display:none;">
+      <thead>
+        <tr>
+          <th>{{ _("Data Capability") }}</th>
+          <th style="text-align:center;">{{ _("Predictive Accuracy") }}</th>
+          <th style="text-align:center;">{{ _("Stability") }}</th>
+          <th style="text-align:center;">{{ _("Silent Drift") }}</th>
+          <th style="text-align:center;">{{ _("Fact. Revision") }}</th>
+          <th style="text-align:center;">{{ _("Interp. Revision") }}</th>
+          <th style="text-align:center;">{{ _("Response Velocity") }}</th>
+          <th style="text-align:center;">{{ _("Decisions") }}</th>
+          <th style="text-align:center;">{{ _("Effective") }}</th>
+        </tr>
+      </thead>
+      <tbody id="tif-dc-tbody"></tbody>
+    </table>
+    <div id="tif-empty" class="empty-state" style="display:none;">
+      {{ _("No TIF metrics yet. Click") }} <strong>{{ _("Compute Phase 1") }}</strong> to run the initial analysis.
+    </div>
+  </div>
+
+  <!-- Projection form -->
+  <details style="margin-top:1.5rem; background:var(--surface); border:1px solid var(--border);
+                  border-radius:var(--radius-md); padding:1rem;">
+    <summary style="font-size:0.85rem; font-weight:600; cursor:pointer; color:var(--text);">
+      {{ _("+ Create forward projection") }}
+    </summary>
+    <div style="margin-top:1rem; display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+      <div>
+        <label class="form-label">{{ _("DC Anchor ID") }}</label>
+        <input id="proj-dc" class="form-control" placeholder="{{ _('e.g. dom:dc:data_quality') }}">
+      </div>
+      <div>
+        <label class="form-label">{{ _("Horizon (quarters)") }}</label>
+        <input id="proj-horizon" class="form-control" type="number" min="1" max="12" value="2">
+      </div>
+      <div>
+        <label class="form-label">{{ _("Projected commitment status") }}</label>
+        <select id="proj-ppsd" class="form-control">
+          <option value="unknown">{{ _("Not assessed") }}</option>
+          <option value="not_met">{{ _("Not met") }}</option>
+          <option value="partially_met" selected>{{ _("Partially met") }}</option>
+          <option value="met">{{ _("Met") }}</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label">{{ _("Budget projected") }}</label>
+        <select id="proj-budget" class="form-control">
+          <option value="unknown">{{ _("Unknown") }}</option>
+          <option value="unfunded">{{ _("Unfunded") }}</option>
+          <option value="partial">{{ _("Partial") }}</option>
+          <option value="funded" selected>{{ _("Funded") }}</option>
+        </select>
+      </div>
+      <div style="grid-column:span 2;">
+        <label class="form-label">{{ _("Projection basis (analyst note)") }}</label>
+        <textarea id="proj-basis" class="form-control" rows="2"
+                  placeholder="{{ _('Signals and assumptions driving this projection...') }}"></textarea>
+      </div>
+    </div>
+    <div style="margin-top:0.75rem; display:flex; gap:0.5rem; justify-content:flex-end;">
+      <button class="btn btn-primary btn-sm" data-on-click='[["call","submitProjection",[],0]]'>{{ _("Save projection") }}</button>
+    </div>
+    <div id="proj-msg" style="margin-top:0.5rem; font-size:0.8rem;"></div>
+  </details>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"\u27f3 Compute Phase 2 + Profile": _("\u27f3 Compute Phase 2 + Profile"), "DC Anchor ID is required.": _("DC Anchor ID is required.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// Add TIF to switchTab
+const _origSwitch = switchTab;
+switchTab = function(tab) {
+    ['score','alerts','history','tif'].forEach(t => {
+        const p = document.getElementById('panel-' + t);
+        if (p) p.style.display = t === tab ? '' : 'none';
+        const btn = document.getElementById('tab-' + t);
+        if (btn) btn.className = t === tab ? 'btn btn-secondary btn-sm' : 'btn btn-ghost btn-sm';
+    });
+    activeTab = tab;
+    if (tab === 'score' && !window._sdriLoaded) loadSDRI();
+    if (tab === 'alerts') loadAlerts();
+    if (tab === 'history') loadHistory();
+    if (tab === 'tif' && !window._tifLoaded) loadTIF();
+};
+
+async function loadTIF() {
+    window._tifLoaded = true;
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/tif/summary`);
+        const d = await r.json();
+        const ov = d.data || {};
+        renderTIFOverview(ov);
+
+        if (ov.computed) {
+            // Load per-DC summaries
+            await loadDCMetricsTable();
+        } else {
+            document.getElementById('tif-empty').style.display = '';
+        }
+    } catch(e) {
+        console.warn('TIF load failed:', e);
+    }
+}
+
+function renderTIFOverview(ov) {
+    const kpis = [
+        {label: 'DCs analysed',   val: ov.dc_count ?? '—',  color: 'var(--text)'},
+        {label: 'Silent drift',   val: ov.silent_drift_count ?? '—', color: ov.silent_drift_count > 0 ? 'var(--warning)' : 'var(--success)'},
+        {label: 'Avg accuracy',   val: ov.avg_accuracy != null ? (ov.avg_accuracy*100).toFixed(0)+'%' : '—', color: 'var(--strada-accent)'},
+        {label: 'Avg stability',  val: ov.avg_stability != null ? (ov.avg_stability*100).toFixed(0)+'%' : '—', color: 'var(--strada-accent)'},
+        {label: 'Open projections', val: ov.open_projections ?? '—', color: 'var(--text-muted)'},
+    ];
+    const wrap = document.getElementById('tif-overview-kpis');
+    wrap.innerHTML = kpis.map(k => `
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:0.65rem;text-align:center;">
+            <div style="font-size:1.4rem;font-weight:800;color:${k.color};line-height:1;">${k.val}</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">${escHtml(k.label||"")}</div>
+        </div>`).join('');
+
+    if (ov.silent_drift_count > 0) {
+        const badge = document.getElementById('tif-drift-count');
+        badge.textContent = ov.silent_drift_count;
+        badge.style.display = '';
+    }
+    if (ov.last_computed) {
+        document.getElementById('tif-last-computed').textContent = 'Last computed: ' + ov.last_computed;
+    }
+}
+
+async function loadDCMetricsTable() {
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/tif/windows`);
+        const d = await r.json();
+        const windows = d.data || [];
+
+        const tbody = document.getElementById('tif-dc-tbody');
+        document.getElementById('tif-dc-table').style.display = '';
+        document.getElementById('tif-empty').style.display = 'none';
+
+        if (!windows.length) {
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:1rem;">Click ⟳ Compute Phase 1 to generate DC-level data.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = windows.map(m => {
+            const acc  = m.predictive_accuracy  != null ? (m.predictive_accuracy*100).toFixed(0)+'%'  : '—';
+            const stab = m.stability_index       != null ? (m.stability_index*100).toFixed(0)+'%'      : '—';
+            const fac  = m.factual_revision_rate != null ? (m.factual_revision_rate*100).toFixed(1)+'%': '—';
+            const int_ = m.interpretive_revision_rate != null ? (m.interpretive_revision_rate*100).toFixed(1)+'%' : '—';
+            const vel  = m.response_velocity_days != null ? m.response_velocity_days.toFixed(0)+'d'  : '—';
+            const dec  = m.decision_count  != null ? m.decision_count  : '—';
+            const eff  = m.effective_decisions != null ? m.effective_decisions : '—';
+            const drift = m.silent_drift
+                ? '<span style="color:var(--warning);font-weight:700;">⚠ Yes</span>'
+                : '<span style="color:var(--success);">✓ No</span>';
+            return `<tr>
+                <td style="font-weight:500;font-size:0.82rem;">${escHtml(m.dc_name || m.dc_anchor_id)}</td>
+                <td style="text-align:center;">${acc}</td>
+                <td style="text-align:center;">${stab}</td>
+                <td style="text-align:center;">${drift}</td>
+                <td style="text-align:center;">${fac}</td>
+                <td style="text-align:center;">${int_}</td>
+                <td style="text-align:center;">${vel}</td>
+                <td style="text-align:center;">${dec}</td>
+                <td style="text-align:center;">${eff}</td>
+            </tr>`;
+        }).join('');
+    } catch(e) {
+        console.warn('TIF windows load failed:', e);
+    }
+}
+
+async function computeTIFPhase2() {
+    const btn = document.getElementById('tif-compute2-btn');
+    btn.disabled = true;
+    btn.textContent = '⟳ Computing Phase 2…';
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/tif/compute-phase2`, {method:'POST'});
+        const d = await r.json();
+        const profile = d.data?.profile;
+        if (profile && profile.computed) {
+            renderDMProfile(profile);
+        }
+        // Refresh table with Phase 2 data
+        await loadDCMetricsTable();
+        window._tifLoaded = false;
+        await loadTIF();
+    } catch(e) {
+        alert('TIF Phase 2 compute failed: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = _t('⟳ Compute Phase 2 + Profile');
+    }
+}
+
+function renderDMProfile(profile) {
+    const wrap = document.getElementById('tif-profile-wrap');
+    wrap.style.display = '';
+
+    // Global score
+    const gs = document.getElementById('tif-global-score');
+    if (profile.global_score != null) {
+        gs.textContent = (profile.global_score * 100).toFixed(0) + ' / 100';
+    }
+
+    // KPI tiles
+    const dims = profile.dimensions || {};
+    const kpiWrap = document.getElementById('tif-radar-kpis');
+    kpiWrap.innerHTML = Object.entries(dims).map(([key, dim]) => {
+        const score = dim.score != null ? (dim.score * 100).toFixed(0) + '%' : '—';
+        const color = dim.score == null ? 'var(--text-muted)'
+            : dim.score >= 0.7 ? 'var(--success)'
+            : dim.score >= 0.4 ? 'var(--warning)'
+            : 'var(--danger)';
+        return `<div style="background:var(--surface);border:1px solid var(--border);
+                    border-radius:var(--radius-md);padding:0.4rem;text-align:center;">
+            <div style="font-size:1.1rem;font-weight:800;color:${color};line-height:1;">${score}</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;line-height:1.2;">${escHtml(dim.label)}</div>
+        </div>`;
+    }).join('');
+
+    // Simple canvas radar chart
+    const canvas = document.getElementById('tif-radar-canvas');
+    const ctx = canvas.getContext('2d');
+    const labels = Object.values(dims).map(d => d.label.split(' ')[0]);
+    const scores = Object.values(dims).map(d => d.score != null ? d.score : 0);
+    drawRadar(ctx, canvas.width, canvas.height, labels, scores);
+}
+
+function drawRadar(ctx, W, H, labels, scores) {
+    const cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 40;
+    const n = labels.length;
+    const angle = (i) => (i / n) * 2 * Math.PI - Math.PI / 2;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Grid rings
+    for (let ring = 1; ring <= 5; ring++) {
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+            const r = R * ring / 5;
+            const x = cx + r * Math.cos(angle(i));
+            const y = cy + r * Math.sin(angle(i));
+            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = 'rgba(130,130,160,0.2)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    }
+
+    // Spokes
+    for (let i = 0; i < n; i++) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + R * Math.cos(angle(i)), cy + R * Math.sin(angle(i)));
+        ctx.strokeStyle = 'rgba(130,130,160,0.3)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    }
+
+    // Data polygon
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+        const r = R * scores[i];
+        const x = cx + r * Math.cos(angle(i));
+        const y = cy + r * Math.sin(angle(i));
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(59,111,232,0.18)';
+    ctx.fill();
+    ctx.strokeStyle = '#3B6FE8';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Data points
+    for (let i = 0; i < n; i++) {
+        const r = R * scores[i];
+        const x = cx + r * Math.cos(angle(i));
+        const y = cy + r * Math.sin(angle(i));
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, 2 * Math.PI);
+        ctx.fillStyle = '#3B6FE8';
+        ctx.fill();
+    }
+
+    // Labels
+    ctx.fillStyle = 'rgba(130,130,160,0.9)';
+    ctx.font = '10px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < n; i++) {
+        const x = cx + (R + 22) * Math.cos(angle(i));
+        const y = cy + (R + 22) * Math.sin(angle(i));
+        ctx.fillText(labels[i], x, y);
+    }
+}
+
+async function computeTIF() {
+    const btn = document.getElementById('tif-compute-btn');
+    btn.disabled = true;
+    btn.textContent = '⟳ Computing…';
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/tif/compute`, {method:'POST'});
+        const d = await r.json();
+        const results = d.data || [];
+
+        // Render results table
+        const tbody = document.getElementById('tif-dc-tbody');
+        document.getElementById('tif-dc-table').style.display = '';
+        document.getElementById('tif-empty').style.display = 'none';
+
+        if (!results.length) {
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">{{ _("No DC anchors with validated signals found.") }}</td></tr>';
+        } else {
+            tbody.innerHTML = results.map(m => {
+                const acc  = m.predictive_accuracy  != null ? (m.predictive_accuracy*100).toFixed(0)+'%'  : '—';
+                const stab = m.stability_index       != null ? (m.stability_index*100).toFixed(0)+'%'      : '—';
+                const fac  = m.factual_revision_rate != null ? (m.factual_revision_rate*100).toFixed(1)+'%': '—';
+                const int_ = m.interpretive_revision_rate != null ? (m.interpretive_revision_rate*100).toFixed(1)+'%' : '—';
+                const drift = m.silent_drift
+                    ? '<span style="color:var(--warning);font-weight:700;">⚠ Yes</span>'
+                    : '<span style="color:var(--success);">✓ No</span>';
+                return `<tr>
+                    <td style="font-weight:500;font-size:0.82rem;">${m.dc_anchor_id}</td>
+                    <td style="text-align:center;">${acc}</td>
+                    <td style="text-align:center;">${stab}</td>
+                    <td style="text-align:center;">${drift}</td>
+                    <td style="text-align:center;">${fac}</td>
+                    <td style="text-align:center;">${int_}</td>
+                    <td style="text-align:center;">—</td>
+                    <td style="text-align:center;">—</td>
+                    <td style="text-align:center;">—</td>
+                </tr>`;
+            }).join('');
+        }
+
+        // Check if profile already computed (Phase 2 run previously)
+        try {
+            const pr = await apiFetch(`/api/v1/projects/${PROJECT_ID}/tif/profile`);
+            const pd = await pr.json();
+            if (pd.data?.computed) renderDMProfile(pd.data);
+        } catch(_) {}
+
+        // Refresh overview
+        window._tifLoaded = false;
+        await loadTIF();
+
+    } catch(e) {
+        alert('TIF compute failed: ' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '⟳ Compute Phase 1';
+    }
+}
+
+async function submitProjection() {
+    const dc    = document.getElementById('proj-dc').value.trim();
+    const horiz = parseInt(document.getElementById('proj-horizon').value) || 2;
+    const ppsd  = document.getElementById('proj-ppsd').value;
+    const budget= document.getElementById('proj-budget').value;
+    const basis = document.getElementById('proj-basis').value.trim();
+    const msg   = document.getElementById('proj-msg');
+
+    if (!dc) { msg.style.color='var(--danger)'; msg.textContent=_t('DC Anchor ID is required.'); return; }
+
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/tif/projections`, {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({
+                dc_anchor_id:    dc,
+                horizon_periods: horiz,
+                projected_state: {ppsd, budget, roadmap: 'unknown', do_cycle: 'unknown'},
+                projection_basis: basis || null,
+            }),
+        });
+        const d = await r.json();
+        if (r.ok) {
+            msg.style.color = 'var(--success)';
+            msg.textContent = `Projection #${d.data.id} saved.`;
+            document.getElementById('proj-dc').value = '';
+            document.getElementById('proj-basis').value = '';
+            window._tifLoaded = false;
+            loadTIF();
+        } else {
+            msg.style.color = 'var(--danger)';
+            msg.textContent = d.detail || JSON.stringify(d);
+        }
+    } catch(e) {
+        msg.style.color = 'var(--danger)';
+        msg.textContent = 'Error: ' + e.message;
+    }
+}
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "sdri" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

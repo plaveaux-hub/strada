@@ -1,0 +1,352 @@
+{% extends "base.html" %}
+{% block title %}EUF Threshold Settings — {{ project.name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ _("EUF Threshold Settings") }}</h1>
+    <p class="page-subtitle">{{ _("%(name)s · DOM-DL governance parameters", name=project.name) }}</p>
+  </div>
+  <a href="/projects/{{ project.id }}/decisions/quality" class="btn btn-secondary btn-sm">
+    {{ _("← Quality Metrics") }}
+  </a>
+</div>
+
+<div class="alert alert-info" style="margin-bottom:20px;font-size:13px;">
+  {{ _("These settings control the Eligibility / Usability / Feasibility thresholds and option ranking weights used by the DOM-DL option engine.
+  Changes are stored in AppSettings and take effect on the next option generation run.") }}
+</div>
+
+<form id="euf-form" style="max-width:680px;">
+  <div class="card" style="margin-bottom:16px;">
+    <div class="card-header"><h3 class="card-title">{{ _("EUF Pipeline Thresholds") }}</h3></div>
+    <div class="card-body">
+      {% for s in settings %}
+      {% if 'euf' in s.key %}
+      <div style="margin-bottom:20px;">
+        <label style="font-size:13px;font-weight:500;display:block;margin-bottom:4px;">
+          {{ s.label }}
+        </label>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <input type="range"
+                 name="{{ s.key }}"
+                 id="range_{{ loop.index }}"
+                 min="{{ s.range[0] }}" max="{{ s.range[1] }}" step="0.05"
+                 value="{{ s.current_value }}"
+                 style="flex:1;"
+                 data-on-input='[["show_value",{{ ("val_" ~ loop.index)|tojson }},2]]'>
+          <span id="val_{{ loop.index }}" style="font-size:13px;font-weight:500;min-width:36px;text-align:right;">
+            {{ s.current_value }}
+          </span>
+        </div>
+        <div style="font-size:12px;color:var(--color-text-tertiary);margin-top:3px;">
+          {{ _("%(description)s · default: %(default)s", description=s.description, default=s.default) }}
+        </div>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px;">
+    <div class="card-header"><h3 class="card-title">{{ _("Option Ranking Weights") }}<span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);margin-left:8px;">{{ _("trade-off profile") }}</span></h3></div>
+    <div class="card-body">
+      <p style="font-size:12px;color:var(--color-text-secondary);margin-bottom:16px;">
+        {{ _("These weights determine how options are ranked when multiple viable options exist.
+        Higher weight on Usability prioritises value; higher weight on Feasibility prioritises executability.
+        Usability + Feasibility + Reversibility weights should sum to ~1.0.") }}
+      </p>
+      {% for s in settings %}
+      {% if 'pareto' in s.key %}
+      <div style="margin-bottom:18px;">
+        <label style="font-size:13px;font-weight:500;display:block;margin-bottom:4px;">
+          {{ s.label }}
+        </label>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <input type="range"
+                 name="{{ s.key }}"
+                 id="range_{{ loop.index }}"
+                 min="{{ s.range[0] }}" max="{{ s.range[1] }}" step="0.05"
+                 value="{{ s.current_value }}"
+                 style="flex:1;"
+                 data-on-input='[["show_value",{{ ("val_" ~ loop.index)|tojson }},2]]'>
+          <span id="val_{{ loop.index }}" style="font-size:13px;font-weight:500;min-width:36px;text-align:right;">
+            {{ s.current_value }}
+          </span>
+        </div>
+        <div style="font-size:12px;color:var(--color-text-tertiary);margin-top:3px;">
+          {{ _("%(description)s · default: %(default)s", description=s.description, default=s.default) }}
+        </div>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:20px;">
+    <div class="card-header"><h3 class="card-title">{{ _("AI Policy Profile") }}</h3></div>
+    <div class="card-body">
+      {% for s in settings %}
+      {% if 'ai_policy' in s.key %}
+      <div style="margin-bottom:18px;">
+        <label style="font-size:13px;font-weight:500;display:block;margin-bottom:4px;">
+          {{ s.label }}
+        </label>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <input type="range"
+                 name="{{ s.key }}"
+                 id="range_{{ loop.index }}"
+                 min="{{ s.range[0] }}" max="{{ s.range[1] }}" step="0.05"
+                 value="{{ s.current_value }}"
+                 style="flex:1;"
+                 data-on-input='[["show_value",{{ ("val_" ~ loop.index)|tojson }},2]]'>
+          <span id="val_{{ loop.index }}" style="font-size:13px;font-weight:500;min-width:36px;text-align:right;">
+            {{ s.current_value }}
+          </span>
+        </div>
+        <div style="font-size:12px;color:var(--color-text-tertiary);margin-top:3px;">
+          {{ _("%(description)s · default: %(default)s", description=s.description, default=s.default) }}
+        </div>
+      </div>
+      {% endif %}
+      {% endfor %}
+      <div id="ai-policy-banner" style="margin-top:0.75rem;padding:0.6rem 0.75rem;background:rgba(91,79,211,0.06);border-radius:6px;border:1px solid rgba(91,79,211,0.2);font-size:0.78rem;">
+        <strong style="color:var(--strada-accent);">{{ _("Versioned AI Policy Profile (Gap 2)") }}</strong>
+        <span style="color:var(--text-muted);margin-left:0.5rem;">{{ _("Posture · Regulatory scope · Component deployability · Propagation to active options.") }}</span>
+        <button data-on-click='[["call","loadAiPolicyPanel",[],0]]' class="btn btn-ghost btn-sm" style="font-size:0.75rem;margin-left:0.5rem;">{{ _("Load active profile") }}</button>
+        <div id="ai-policy-detail" style="display:none;margin-top:0.5rem;font-size:0.75rem;color:var(--text-muted);"></div>
+        <!-- RC-R2: the designated CDO authorises every revision (the project admin while no CDO is designated) -->
+        <div id="ai-policy-form" style="display:none;margin-top:0.6rem;">
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:end;">
+            <label>{{ _("Posture") }}<br><select id="aip-posture"><option value="low">{{ _("Low") }}</option><option value="moderate" selected>{{ _("Moderate") }}</option><option value="progressive">{{ _("Progressive") }}</option><option value="advanced">{{ _("Advanced") }}</option></select></label>
+            <label>{{ _("Multiplier (1.0–1.5)") }}<br><input id="aip-mult" type="number" min="1" max="1.5" step="0.05" value="1.0" style="width:6rem;"></label>
+            <label>{{ _("Deployability threshold (0–1)") }}<br><input id="aip-thr" type="number" min="0" max="1" step="0.05" value="0.6" style="width:6rem;"></label>
+          </div>
+          <div style="margin-top:0.5rem;">{{ _("What AI may do, lever by lever. An approval still awaited counts for nothing until it is given.") }}</div>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.25rem;">
+            {% for k, n in [('people', _('People')), ('process', _('Process')), ('system', _('System')), ('data', _('Data')), ('budget', _('Budget')), ('roadmap', _('Roadmap'))] %}
+            <label>{{ n }}<br><select class="aip-scope" data-lever="{{ k }}"><option value="1">{{ _("Authorised") }}</option><option value="p">{{ _("Approval awaited") }}</option><option value="0">{{ _("Excluded") }}</option></select>
+            <input class="aip-days" data-lever="{{ k }}" type="number" min="0" style="width:4.5rem;" placeholder="{{ _('days') }}" aria-label="{{ _('Days until the approval') }} — {{ n }}"></label>
+            {% endfor %}
+          </div>
+          <label style="display:block;margin-top:0.4rem;">{{ _("Reason of this revision (required)") }}<br><input id="aip-reason" type="text" style="width:100%;"></label>
+          <label style="display:block;margin-top:0.4rem;">{{ _("Constraints, in words") }}<br><textarea id="aip-constraints" rows="2" style="width:100%;"></textarea></label>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-top:0.4rem;" data-on-click='[["call","saveAiPolicy",[],0]]'>{{ _("Authorise this profile") }}</button>
+          <span id="aip-msg" role="status"></span>
+        </div>
+        <div id="ai-policy-denied" style="display:none;margin-top:0.5rem;color:var(--text-muted);">{{ _("Only the project's designated CDO authorises this profile (the project admin while no CDO is designated).") }}</div>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;gap:0.5rem;align-items:center;">
+    <button type="button" class="btn btn-primary" data-on-click='[["call","saveSettings",[],0]]'>{{ _("Save Settings") }}</button>
+    <button type="button" class="btn btn-secondary" data-on-click='[["call","resetSettings",[],0]]'>{{ _("Reset to Defaults") }}</button>
+    <span id="save-status" style="font-size:12px;color:var(--color-text-secondary);"></span>
+  </div>
+</form>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Saving\u2026": _("Saving\u2026"), "Network error": _("Network error"), "Reset all DOM-DL settings to defaults?": _("Reset all DOM-DL settings to defaults?"), "Reset failed": _("Reset failed")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+async function saveSettings() {
+  const form = document.getElementById('euf-form');
+  const inputs = form.querySelectorAll('input[type=range]');
+  const settings = Array.from(inputs).map(inp => ({
+    key: inp.name, value: inp.value
+  }));
+
+  const status = document.getElementById('save-status');
+  status.textContent = _t('Saving…');
+
+  try {
+    const res = await apiFetch(
+      '/api/v1/projects/{{ project_id }}/decisions/admin/euf-settings',
+      {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({settings})
+      }
+    );
+    const data = await res.json();
+    if (res.ok) {
+      status.textContent = `✓ ${data.count} setting(s) saved`;
+      setTimeout(loadSettingsHistory, 300);
+      status.style.color = 'var(--color-text-success)';
+      setTimeout(loadSettingsHistory, 300);
+    } else {
+      status.textContent = `Error: ${JSON.stringify(data.errors || data.error)}`;
+      status.style.color = 'var(--color-text-danger)';
+    }
+  } catch (e) {
+    status.textContent = _t('Network error');
+    status.style.color = 'var(--color-text-danger)';
+  }
+  setTimeout(() => { status.textContent = ''; }, 4000);
+}
+
+async function resetSettings() {
+  if (!confirm(_t('Reset all DOM-DL settings to defaults?'))) return;
+  const status = document.getElementById('save-status');
+  try {
+    const res = await apiFetch(
+      '/api/v1/projects/{{ project_id }}/decisions/admin/euf-settings/reset',
+      {method: 'POST'}
+    );
+    if (res.ok) {
+      status.textContent = '✓ Reset — reloading…';
+      setTimeout(() => location.reload(), 800);
+    }
+  } catch(e) {
+    status.textContent = _t('Reset failed');
+  }
+}
+</script>
+
+<div class="card" style="margin-top:24px;">
+  <div class="card-header"><h3 class="card-title">{{ _("What past decisions say about the thresholds") }}</h3></div>
+  <div class="card-body" style="font-size:12px;">
+    {% if recalibration.ok %}
+    <p>{{ _("Decisions followed up: %(n)s. Average of the options carried out: feasibility %(f)s, usability %(u)s.", n=recalibration.options_analyzed, f=recalibration.avg_feasibility_realized if recalibration.avg_feasibility_realized is not none else '—', u=recalibration.avg_usability_realized if recalibration.avg_usability_realized is not none else '—') }}</p>
+    {% if recalibration.recommendations %}
+    <ul>{% for x in recalibration.recommendations %}<li>{{ x }}</li>{% endfor %}</ul>
+    <button type="button" class="btn btn-secondary btn-sm" data-on-click='[["call","applyRecalibration",[],0]]'>{{ _("Apply the suggested thresholds") }}</button> <span id="recal-msg" role="status"></span>
+    {% else %}<p>{{ _("They confirm the current thresholds.") }}</p>{% endif %}
+    {% else %}<p>{{ _("No decision has been followed to its end yet: nothing to learn from.") }}</p>{% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:24px;margin-bottom:16px;">
+  <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
+    <h3 class="card-title">{{ _("Change History") }}</h3>
+    <span style="font-size:12px;color:var(--color-text-tertiary);">{{ _("Last 20 modifications to DOM-DL settings") }}</span>
+  </div>
+  <div class="card-body">
+    <div id="settings-history">
+      <div style="font-size:12px;color:var(--color-text-tertiary);">{{ _("Loading history…") }}</div>
+    </div>
+  </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"\u00b7 Posture:": _("\u00b7 Posture:")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Loading\u2026": _("Loading\u2026"), "Not available.": _("Not available."), "No AI Policy Profile defined yet.": _("No AI Policy Profile defined yet.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+
+async function loadSettingsHistory() {
+  const el = document.getElementById('settings-history');
+  try {
+    const r = await fetch('/api/v1/projects/{{ project_id }}/decisions/admin/euf-settings/history');
+    if (!r.ok) {
+      // Fallback: query audit log directly
+      renderHistoryFallback(el);
+      return;
+    }
+    const d = await r.json();
+    renderHistory(el, d.history || []);
+  } catch(e) {
+    renderHistoryFallback(el);
+  }
+}
+
+function renderHistory(el, entries) {
+  if (!entries.length) {
+    el.innerHTML = '<div style="font-size:12px;color:var(--color-text-tertiary);">No changes recorded yet. Settings are at default values.</div>';
+    return;
+  }
+  el.innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <thead>
+        <tr style="border-bottom:1.5px solid var(--border);">
+          <th style="text-align:left;padding:6px 8px;color:var(--color-text-tertiary);font-weight:600;text-transform:uppercase;font-size:12px;letter-spacing:.06em;">{{ _("When") }}</th>
+          <th style="text-align:left;padding:6px 8px;color:var(--color-text-tertiary);font-weight:600;text-transform:uppercase;font-size:12px;letter-spacing:.06em;">By</th>
+          <th style="text-align:left;padding:6px 8px;color:var(--color-text-tertiary);font-weight:600;text-transform:uppercase;font-size:12px;letter-spacing:.06em;">{{ _("Change") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${entries.map(e => `
+          <tr style="border-bottom:1px solid var(--border);">
+            <td style="padding:5px 8px;white-space:nowrap;color:var(--color-text-tertiary);">${(e.timestamp||'').slice(0,16)}</td>
+            <td style="padding:5px 8px;white-space:nowrap;">${escHtml(e.user||'—')}</td>
+            <td style="padding:5px 8px;">${escHtml(e.description||'')}</td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function renderHistoryFallback(el) {
+  // Silently query audit log via the artefact-consumption endpoint as proxy
+  el.innerHTML = '<div style="font-size:12px;color:var(--color-text-tertiary);">Change history available in the audit trail once settings are modified.</div>';
+}
+
+document.addEventListener('DOMContentLoaded', loadSettingsHistory);
+
+// Gap 2 — AI Policy Profile panel
+const aipField = (cls, lever) => document.querySelector(`.${cls}[data-lever="${lever}"]`);
+function aiScope() {
+  const out = {};
+  document.querySelectorAll('.aip-scope').forEach(s => {
+    const k = s.dataset.lever;
+    out[k] = s.value === 'p' ? {pending_days: parseInt(aipField('aip-days', k).value) || 0} : Number(s.value);
+  });
+  return out;
+}
+async function applyRecalibration() {
+  const values = {{ {'dom_dl.euf.feasibility.threshold': recalibration.get('suggested_feasibility_threshold'), 'dom_dl.euf.usability.threshold': recalibration.get('suggested_usability_threshold')} | tojson }};
+  const r = await apiFetch('/api/v1/projects/{{ project_id }}/decisions/admin/euf-settings', {method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({settings: Object.entries(values).filter(e => e[1] !== null && e[1] !== undefined).map(([key, value]) => ({key, value: String(value)}))})}).catch(() => null);
+  if (r && r.ok) location.reload();
+  else document.getElementById('recal-msg').textContent = _t('Network error');
+}
+async function saveAiPolicy() {
+  const v = id => document.getElementById(id).value;
+  const msg = document.getElementById('aip-msg');
+  const r = await apiFetch('/api/v1/projects/{{ project_id }}/decisions/admin/ai-policy', {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ai_posture: v('aip-posture'),
+      component_deployability: aiScope(), global_multiplier: parseFloat(v('aip-mult')) || 1, deployability_threshold: parseFloat(v('aip-thr')) || 0,
+      revision_reason: v('aip-reason').trim(), constraints_narrative: v('aip-constraints').trim() || null})}).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  msg.textContent = r && r.ok ? '✓' : String(d.error || '—');
+  if (r && r.ok) loadAiPolicyPanel();
+}
+if (location.hash === '#ai-policy-banner') document.addEventListener('DOMContentLoaded', () => loadAiPolicyPanel());
+async function loadAiPolicyPanel() {
+  const detail = document.getElementById('ai-policy-detail');
+  if (!detail) return;
+  detail.style.display = 'block';
+  detail.textContent = _t('Loading…');
+  try {
+    const r = await apiFetch('/api/v1/projects/{{ project_id }}/decisions/admin/ai-policy');
+    if (!r.ok) { detail.textContent = _t('Not available.'); return; }
+    const d = await r.json();
+    const p = d.active;
+    document.getElementById('ai-policy-form').style.display = d.can_authorise ? '' : 'none';
+    document.getElementById('ai-policy-denied').style.display = d.can_authorise ? 'none' : '';
+    if (p) {
+      document.getElementById('aip-posture').value = p.ai_posture;
+      document.getElementById('aip-mult').value = p.global_multiplier;
+      document.getElementById('aip-thr').value = p.deployability_threshold;
+      document.getElementById('aip-constraints').value = p.constraints_narrative || '';
+      Object.entries(p.component_deployability || {}).forEach(([k, rule]) => {
+        if (!aipField('aip-scope', k)) return;
+        const waiting = rule !== null && typeof rule === 'object';
+        aipField('aip-scope', k).value = waiting ? 'p' : (Number(rule) ? '1' : '0');
+        aipField('aip-days', k).value = waiting ? rule.pending_days : '';
+      });
+    }
+    if (!p) { detail.textContent = _t('No AI Policy Profile defined yet.'); return; }
+    const scope = p.regulatory_scope && p.regulatory_scope.length
+      ? ' · Scope: ' + p.regulatory_scope.join(', ') : '';
+    detail.innerHTML =
+      `<strong>v${p.version}</strong> ${_t('· Posture:')} <strong>${p.ai_posture}</strong>` +
+      ` · ×${p.global_multiplier} · threshold ${p.deployability_threshold}` +
+      ` · ${escHtml(p.authorized_by_name || '—')} (${p.authorization_role})` +
+      ` · ${(p.effective_date||'').slice(0,10)}${scope}` +
+      (p.revision_reason ? `<br><em style="color:var(--text-faint);">${escHtml(p.revision_reason)}</em>` : '') +
+      (d.history.length > 1 ? `<br><span style="color:var(--text-faint);">${d.history.length} versions on record.</span>` : '');
+  } catch(e) { detail.textContent = 'Error: ' + e.message; }
+}
+</script>
+
+{% endblock %}

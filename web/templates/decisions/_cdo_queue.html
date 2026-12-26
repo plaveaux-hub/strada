@@ -1,0 +1,40 @@
+{# What waits for the CDO (RC-R5 / RC-R8). Expects `cdo_queue`, `project`. #}
+<div class="ws-card" id="cdo-queue" style="border-color:rgba(91,79,211,.45);">
+  <div class="ws-card-head"><span class="ws-card-title">⚖ {{ _("What waits for the CDO") }} · {{ cdo_queue.total }}</span></div>
+  {% for c in cdo_queue.to_sign %}
+  <a class="ib-item" style="display:block;padding:0.5rem 0.9rem;border-bottom:1px solid var(--border);font-size:0.82rem;color:var(--text);text-decoration:none;" href="/projects/{{ project.id }}/decisions/{{ c.id }}"><strong>{{ _("To sign") }}</strong> · #{{ c.id }} {{ c.title }} <span style="color:var(--text-muted);">· {{ _("since %(d)s", d=c.since) }}{% if c.level == 'level_3' %} · {{ _("approved by the ExCom") }}{% endif %}{% if c.reversibility is not none and c.reversibility < 0.3 %} · {{ _("hard to reverse") }}{% endif %}</span></a>
+  {% endfor %}
+  {% for c in cdo_queue.to_record %}
+  <a class="ib-item" style="display:block;padding:0.5rem 0.9rem;border-bottom:1px solid var(--border);font-size:0.82rem;color:var(--text);text-decoration:none;" href="/projects/{{ project.id }}/decisions/{{ c.id }}"><strong>{{ _("ExCom decision to record") }}</strong> · #{{ c.id }} {{ c.title }} <span style="color:var(--text-muted);">· {{ _("since %(d)s", d=c.since) }}</span></a>
+  {% endfor %}
+  {% for r in cdo_queue.to_publish %}
+  <a class="ib-item" style="display:block;padding:0.5rem 0.9rem;border-bottom:1px solid var(--border);font-size:0.82rem;color:var(--text);text-decoration:none;" href="/projects/{{ project.id }}/decisions/reviews/{{ r.id }}"><strong>{{ _("Review to publish") }}</strong> · {{ r.label }}</a>
+  {% endfor %}
+  {% for r in cdo_queue.proposals %}
+  <a class="ib-item" style="display:block;padding:0.5rem 0.9rem;border-bottom:1px solid var(--border);font-size:0.82rem;color:var(--text);text-decoration:none;" href="/projects/{{ project.id }}/reference-proposals/{{ r.id }}"><strong>{{ _("Proposal to the DOM model to validate") }}</strong> · {{ r.dcs }} — {{ r.change }} <span style="color:var(--text-muted);">· {{ _("since %(d)s", d=r.since) }}</span></a>
+  {% endfor %}
+  {% if cdo_queue.policy_missing %}
+  <a class="ib-item" style="display:block;padding:0.5rem 0.9rem;border-bottom:1px solid var(--border);font-size:0.82rem;color:var(--text);text-decoration:none;" href="/projects/{{ project.id }}/decisions/admin/euf-settings-ui#ai-policy-banner"><strong>{{ _("AI Policy Profile to authorise") }}</strong> <span style="color:var(--text-muted);">· {{ _("no profile says how much AI may weigh on the scoring") }}</span></a>
+  {% endif %}
+  {% if cdo_queue.first_review %}
+  <div style="padding:0.5rem 0.9rem;font-size:0.82rem;"><strong>{{ _("First cadenced review") }}</strong> <span style="color:var(--text-muted);">· {{ cdo_queue.first_review.label }} — {{ _("created as a draft with today's portfolio; you publish it") }}</span>
+    <button class="btn btn-secondary btn-sm" type="button" data-on-click='[["call","startFirstReview",[{"$":"el"}],0]]'>{{ _("Prepare it") }}</button></div>
+  <script nonce="{{ csp_nonce() }}">
+  window.startFirstReview = async function(btn) {
+    btn.disabled = true;
+    const base = '/api/v1/projects/' + {{ project.id | tojson }} + '/reviews';
+    const f = {{ cdo_queue.first_review | tojson }};
+    const post = (u, b) => apiFetch(u, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)});
+    try {
+      const r = await post(base, {review_label: f.label, period_start: f.period_start, period_end: f.period_end});
+      if (!r.ok) throw new Error();
+      const id = (await r.json()).id;
+      await post(base + '/' + id + '/snapshot', {});
+      window.location = '/projects/' + {{ project.id | tojson }} + '/decisions/reviews/' + id;
+    } catch (e) { btn.disabled = false; alert({{ _("The review could not be prepared.") | tojson }}); }
+  };
+  </script>
+  {% endif %}
+  {% if cdo_queue.preparing %}<div style="padding:0.5rem 0.9rem;font-size:0.8rem;color:var(--text-muted);">{{ _("Being prepared by the analysts, nothing to do yet:") }} {% for c in cdo_queue.preparing %}<a href="/projects/{{ project.id }}/decisions/{{ c.id }}">#{{ c.id }} {{ c.title }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+  {% if not cdo_queue.total %}<div style="padding:0.8rem 0.9rem;color:var(--text-muted);font-size:0.82rem;">✓ {{ _("Nothing waits for your signature.") }}</div>{% endif %}
+</div>

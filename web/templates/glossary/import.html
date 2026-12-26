@@ -1,0 +1,386 @@
+{% extends "base.html" %}
+{% block title %}Import Glossary — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/glossary/">{{ _("Business Glossary") }}</a> / <strong>{{ _("Import") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="import-page">
+    <h1>{{ _("Import Glossary from Excel") }}</h1>
+    <p class="text-muted mb-md">{{ _("Upload an Excel or CSV file containing glossary terms. You'll be able to map columns and set default values before importing.") }}</p>
+    
+    <div class="import-steps">
+        <!-- Step 1: Upload -->
+        <div class="import-step" id="step-upload">
+            <h2><span class="step-num">1</span> {{ _("Upload File") }}</h2>
+            <div class="upload-zone" id="upload-zone">
+                <input type="file" id="file-input" accept=".xlsx,.xls,.csv" style="display:none;">
+                <div class="upload-content">
+                    <div class="upload-icon">📄</div>
+                    <p>{{ _("Drag & drop your file here, or") }} <button type="button" class="link-btn" id="browse-btn">{{ _("browse") }}</button></p>
+                    <p class="text-sm text-muted">{{ _("Supported: XLSX, XLS, CSV") }}</p>
+                </div>
+            </div>
+            <div id="file-info" class="file-info hidden">
+                <span id="file-name"></span>
+                <button type="button" data-on-click='[["call","clearFile",[],0]]' class="btn btn-sm btn-secondary">{{ _("× Remove") }}</button>
+            </div>
+        </div>
+        
+        <!-- Step 2: Map columns -->
+        <div class="import-step hidden" id="step-mapping">
+            <h2><span class="step-num">2</span> {{ _("Map Columns") }}</h2>
+            <p class="text-muted">{{ _("Match your spreadsheet columns to glossary fields.") }}</p>
+            
+            <div class="mapping-grid">
+                <div class="mapping-row">
+                    <label>{{ _("Term *") }}</label>
+                    <select name="term" id="map-term" class="map-select" required></select>
+                </div>
+                <div class="mapping-row">
+                    <label>{{ _("Definition") }}</label>
+                    <select name="definition" id="map-definition" class="map-select"></select>
+                </div>
+                <div class="mapping-row">
+                    <label>{{ _("Domain") }}</label>
+                    <select name="domain" id="map-domain" class="map-select"></select>
+                </div>
+                <div class="mapping-row">
+                    <label>{{ _("Abbreviation") }}</label>
+                    <select name="abbreviation" id="map-abbreviation" class="map-select"></select>
+                </div>
+                <div class="mapping-row">
+                    <label>{{ _("Tags") }}</label>
+                    <select name="tags" id="map-tags" class="map-select"></select>
+                </div>
+                <div class="mapping-row">
+                    <label>{{ _("Example") }}</label>
+                    <select name="example" id="map-example" class="map-select"></select>
+                </div>
+                <div class="mapping-row">
+                    <label>{{ _("Source") }}</label>
+                    <select name="source" id="map-source" class="map-select"></select>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Step 3: Default Values -->
+        <div class="import-step hidden" id="step-defaults">
+            <h2><span class="step-num">3</span> {{ _("Default Values") }}</h2>
+            <p class="text-muted">{{ _("Set default values for fields not in the file or when empty.") }}</p>
+            
+            <div class="defaults-grid">
+                <div class="default-row">
+                    <label>{{ _("Default Domain") }}</label>
+                    <div class="default-input-group">
+                        <select id="default-domain" class="form-control">
+                            <option value="">{{ _("— No default —") }}</option>
+                            {% for d in domains %}
+                            <option value="{{ d }}">{{ d }}</option>
+                            {% endfor %}
+                        </select>
+                        <span class="or-text">{{ _("or") }}</span>
+                        <input type="text" id="default-domain-new" class="form-control" placeholder="{{ _('Enter new domain...') }}">
+                    </div>
+                </div>
+                <div class="default-row">
+                    <label>{{ _("Default Owner") }}</label>
+                    <div class="default-input-group">
+                        <select id="default-owner" class="form-control">
+                            <option value="">{{ _("— Current user —") }}</option>
+                            {% for u in users %}
+                            <option value="{{ u.id }}">{{ u.display_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="default-row">
+                    <label>{{ _("Default Language") }}</label>
+                    <div class="default-input-group">
+                        <select id="import-lang" class="form-control">
+                            {% for l in languages %}
+                            <option value="{{ l }}" {% if l == current_user.default_language %}selected{% endif %}>
+                                {{ l|upper }} — {{ {'en':'English','fr':'Français','nl':'Nederlands','de':'Deutsch','es':'Español','it':'Italiano','pt':'Português'}[l] }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="default-row">
+                    <label>{{ _("Default Status") }}</label>
+                    <div class="default-input-group">
+                        <select id="import-status" class="form-control">
+                            <option value="draft">{{ _("Draft") }}</option>
+                            <option value="validated">{{ _("Validated") }}</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="default-row">
+                    <label>{{ _("Default Term Type") }}</label>
+                    <div class="default-input-group">
+                        <select id="default-term-type" class="form-control">
+                            <option value="vocabulary">{{ _("Vocabulary") }}</option>
+                            <option value="acronym">{{ _("Acronym") }}</option>
+                            <option value="concept">{{ _("Concept") }}</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="default-row">
+                    <label>{{ _("If term exists") }}</label>
+                    <div class="default-input-group">
+                        <select id="merge-mode" class="form-control">
+                            <option value="skip">{{ _("Skip (keep existing)") }}</option>
+                            <option value="update">{{ _("Update existing") }}</option>
+                            <option value="create_alias">{{ _("Create as alias") }}</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Step 4: Preview -->
+        <div class="import-step hidden" id="step-preview">
+            <h2><span class="step-num">4</span> {{ _("Preview & Import") }}</h2>
+            <p class="text-muted"><span id="row-count"></span> {{ _("rows detected. First 10 shown:") }}</p>
+            
+            <div class="preview-table-wrap">
+                <table class="data-table preview-table" id="preview-table">
+                    <thead></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            
+            <form method="POST" action="/glossary/import/execute" id="import-form" enctype="multipart/form-data">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="mapping" id="mapping-json">
+                <input type="hidden" name="language" id="form-lang">
+                <input type="hidden" name="default_status" id="form-status">
+                <input type="hidden" name="merge_mode" id="form-merge">
+                <input type="hidden" name="default_domain" id="form-domain">
+                <input type="hidden" name="default_owner_id" id="form-owner">
+                <input type="hidden" name="default_term_type" id="form-term-type">
+                <div class="import-actions">
+                    <button type="submit" class="btn btn-primary btn-lg">{{ _("🚀 Import All Rows") }}</button>
+                    <a href="/glossary/" class="btn btn-secondary">{{ _("Cancel") }}</a>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    {% if recent_imports %}
+    <div class="recent-imports mt-lg">
+        <h3>{{ _("Recent Imports") }}</h3>
+        <table class="data-table">
+            <thead>
+                <tr><th>{{ _("File") }}</th><th>{{ _("Date") }}</th><th>{{ _("Status") }}</th><th>{{ _("Imported") }}</th><th>{{ _("Conflicts") }}</th></tr>
+            </thead>
+            <tbody>
+                {% for imp in recent_imports %}
+                <tr>
+                    <td>{{ imp.filename }}</td>
+                    <td>{{ imp.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td><span class="status-pill status-{{ imp.status }}">{{ imp.status }}</span></td>
+                    <td>{{ imp.imported_count }} / {{ imp.total_rows }}</td>
+                    <td>{% if imp.conflict_count > 0 %}<a href="/glossary/import/result/{{ imp.id }}">{{ _("%(conflict_count)s conflicts", conflict_count=imp.conflict_count) }}</a>{% else %}—{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+.import-page { max-width:900px; }
+.import-steps { margin-top:1.5rem; }
+.import-step { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1.5rem; margin-bottom:1rem; }
+.import-step h2 { font-size:1.1rem; margin-bottom:1rem; display:flex; align-items:center; gap:0.75rem; }
+.step-num { background:var(--primary-light); color:#fff; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.85rem; flex-shrink:0; }
+
+.upload-zone { border:2px dashed var(--border); border-radius:var(--radius-md); padding:3rem; text-align:center; cursor:pointer; transition:border-color 0.2s; }
+.upload-zone:hover, .upload-zone.dragover { border-color:var(--primary-light); background:var(--surface-2); }
+.upload-icon { font-size:3rem; margin-bottom:0.5rem; }
+.link-btn { background:none; border:none; color:var(--primary-light); cursor:pointer; text-decoration:underline; font-size:inherit; padding:0; }
+.file-info { display:flex; align-items:center; gap:0.5rem; margin-top:0.75rem; padding:0.5rem 0.75rem; background:var(--surface-2); border-radius:var(--radius-sm); }
+
+.mapping-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:0.75rem; }
+.mapping-row { display:flex; align-items:center; gap:0.5rem; }
+.mapping-row label { width:120px; font-size:0.85rem; color:var(--text-muted); flex-shrink:0; }
+.map-select { flex:1; }
+
+.defaults-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(350px, 1fr)); gap:1rem; }
+.default-row { display:flex; align-items:center; gap:0.75rem; }
+.default-row label { width:120px; font-size:0.85rem; color:var(--text-muted); flex-shrink:0; }
+.default-input-group { display:flex; align-items:center; gap:0.5rem; flex:1; }
+.default-input-group select, .default-input-group input { flex:1; min-width:0; }
+.or-text { color:var(--text-faint); font-size:0.8rem; flex-shrink:0; }
+
+.preview-table-wrap { max-height:350px; overflow:auto; margin-bottom:1rem; border:1px solid var(--border); border-radius:var(--radius-sm); }
+.preview-table { font-size:0.8rem; margin:0; }
+.preview-table th, .preview-table td { white-space:nowrap; max-width:200px; overflow:hidden; text-overflow:ellipsis; }
+.import-actions { display:flex; gap:0.5rem; }
+.btn-lg { padding:0.75rem 1.5rem; font-size:1rem; }
+
+.recent-imports { margin-top:2rem; }
+.recent-imports h3 { font-size:1rem; margin-bottom:0.75rem; }
+.status-pill.status-completed { background:rgba(52,211,153,0.15); color:var(--success); }
+.status-pill.status-failed { background:rgba(239,68,68,0.15); color:var(--danger); }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Error reading file": _("Error reading file"), "Please map the Term column": _("Please map the Term column")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+let uploadedFile = null;
+let previewData = null;
+let columns = [];
+
+const fileInput = document.getElementById('file-input');
+const uploadZone = document.getElementById('upload-zone');
+const browseBtn = document.getElementById('browse-btn');
+const fileInfo = document.getElementById('file-info');
+const fileName = document.getElementById('file-name');
+
+// Browse button - prevent event bubbling
+browseBtn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    fileInput.click();
+});
+
+// Drag & drop
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+
+// Click on zone (but not on browse button)
+uploadZone.addEventListener('click', function(e) {
+    if (e.target !== browseBtn && !browseBtn.contains(e.target)) {
+        fileInput.click();
+    }
+});
+
+// File input change
+fileInput.addEventListener('change', e => { 
+    if (e.target.files.length) handleFile(e.target.files[0]); 
+});
+
+function handleFile(file) {
+    uploadedFile = file;
+    fileName.textContent = file.name + ' (' + formatSize(file.size) + ')';
+    fileInfo.classList.remove('hidden');
+    uploadZone.style.display = 'none';
+    
+    // Preview
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    apiFetch('/glossary/import/preview', { method: 'POST', body: formData })
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) { alert(data.error); clearFile(); return; }
+            previewData = data;
+            columns = data.columns;
+            setupMapping(data);
+            document.getElementById('step-mapping').classList.remove('hidden');
+            document.getElementById('step-defaults').classList.remove('hidden');
+            document.getElementById('step-preview').classList.remove('hidden');
+        })
+        .catch(err => { alert(_t('Error reading file')); clearFile(); });
+}
+
+function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+    return (bytes/1024/1024).toFixed(1) + ' MB';
+}
+
+function clearFile() {
+    uploadedFile = null;
+    previewData = null;
+    fileInput.value = '';
+    fileInfo.classList.add('hidden');
+    uploadZone.style.display = '';
+    document.getElementById('step-mapping').classList.add('hidden');
+    document.getElementById('step-defaults').classList.add('hidden');
+    document.getElementById('step-preview').classList.add('hidden');
+}
+
+function setupMapping(data) {
+    const fields = ['term', 'definition', 'domain', 'abbreviation', 'tags', 'example', 'source'];
+    fields.forEach(field => {
+        const select = document.getElementById('map-' + field);
+        if (!select) return;
+        select.innerHTML = '<option value="">— Skip —</option>' + 
+            data.columns.map(c => `<option value="${c}" ${data.suggested_mapping[field] === c ? 'selected' : ''}>${c}</option>`).join('');
+    });
+    
+    // Preview table
+    const thead = document.querySelector('#preview-table thead');
+    const tbody = document.querySelector('#preview-table tbody');
+    thead.innerHTML = '<tr>' + data.columns.map(c => `<th>${escHtml(String(c))}</th>`).join('') + '</tr>';
+    tbody.innerHTML = data.preview.map(row =>
+        '<tr>' + data.columns.map(c => {
+            const v = (row[c] || '').toString().slice(0, 50);
+            return `<td title="${escHtml((row[c] || '').toString())}">${escHtml(v)}</td>`;
+        }).join('') + '</tr>'
+    ).join('');
+    
+    document.getElementById('row-count').textContent = data.row_count;
+}
+
+// Handle domain: select or new input
+document.getElementById('default-domain').addEventListener('change', function() {
+    if (this.value) {
+        document.getElementById('default-domain-new').value = '';
+    }
+});
+document.getElementById('default-domain-new').addEventListener('input', function() {
+    if (this.value) {
+        document.getElementById('default-domain').value = '';
+    }
+});
+
+// Form submit
+document.getElementById('import-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const mapping = {};
+    ['term', 'definition', 'domain', 'abbreviation', 'tags', 'example', 'source'].forEach(f => {
+        const el = document.getElementById('map-' + f);
+        if (el) {
+            const val = el.value;
+            if (val) mapping[f] = val;
+        }
+    });
+    
+    if (!mapping.term) { alert(_t('Please map the Term column')); return; }
+    
+    document.getElementById('mapping-json').value = JSON.stringify(mapping);
+    document.getElementById('form-lang').value = document.getElementById('import-lang').value;
+    document.getElementById('form-status').value = document.getElementById('import-status').value;
+    document.getElementById('form-merge').value = document.getElementById('merge-mode').value;
+    document.getElementById('form-term-type').value = document.getElementById('default-term-type').value;
+    
+    // Domain: prefer new value over select
+    const domainNew = document.getElementById('default-domain-new').value.trim();
+    const domainSelect = document.getElementById('default-domain').value;
+    document.getElementById('form-domain').value = domainNew || domainSelect;
+    
+    document.getElementById('form-owner').value = document.getElementById('default-owner').value;
+    
+    // Need to re-attach file
+    const formData = new FormData(this);
+    formData.set('file', uploadedFile);
+    
+    apiFetch('/glossary/import/execute', { method: 'POST', body: formData })
+        .then(r => { if (r.redirected) window.location = r.url; else return r.text(); })
+        .then(text => { if (text) alert('Error: ' + text); });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,381 @@
+{#
+  ui-kit/_task_panel.html
+  Universal background task panel — shown for any LLM task launched via HTTP 202.
+
+  Usage in any template:
+    {% include 'ui-kit/_task_panel.html' %}
+    Then in JS: TaskPanel.open(task_id, {title, onResults, onKilled})
+
+  The panel:
+  - Polls /api/v1/tasks/{task_id}/poll every 2s
+  - Shows progress bar and status
+  - Kill button → immediate OS kill → panel updates to "KILLED" state
+  - If user navigates away and returns: auto-reconnects from sessionStorage
+  - Results delivered via onResults(results) callback
+#}
+
+<div id="task-panel-overlay"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.25);z-index:1400;"
+     data-on-click='[["call","TaskPanel.close",[],0]]'></div>
+
+<div id="task-panel"
+     style="position:fixed;top:0;right:-480px;width:460px;height:100vh;
+            background:var(--surface-1,#fff);border-left:1px solid var(--border);
+            box-shadow:-4px 0 24px rgba(0,0,0,0.12);z-index:1401;
+            display:flex;flex-direction:column;transition:right .28s cubic-bezier(.4,0,.2,1);">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:center;gap:0.75rem;padding:1rem 1.25rem;
+              border-bottom:1px solid var(--border);flex-shrink:0;">
+    <span id="task-panel-icon" style="font-size:1.1rem;">⚙️</span>
+    <span id="task-panel-title" style="font-weight:600;font-size:0.95rem;flex:1;">{{ _("Background task") }}</span>
+    <span id="task-panel-live-badge"
+          style="display:none;background:var(--success,#22c55e);color:#fff;
+                 font-size:0.75rem;font-weight:700;padding:0.1rem 0.45rem;
+                 border-radius:9999px;letter-spacing:.04em;animation:pulse 2s infinite;">{{ _("LIVE") }}</span>
+    <button data-on-click='[["call","TaskPanel.close",[],0]]' title="{{ _('Close') }}"
+            style="background:none;border:none;cursor:pointer;font-size:1.1rem;
+                   color:var(--text-muted);padding:0.2rem;">✕</button>
+  </div>
+
+  <!-- Status bar -->
+  <div id="task-panel-status-bar"
+       style="padding:0.75rem 1.25rem;border-bottom:1px solid var(--border);flex-shrink:0;display:none;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.4rem;">
+      <span id="task-panel-status-text" style="font-size:0.82rem;color:var(--text-muted);"></span>
+      <span id="task-panel-elapsed" style="font-size:0.78rem;color:var(--text-muted);"></span>
+    </div>
+    <div style="width:100%;height:6px;background:var(--surface-3,#e5e7eb);border-radius:3px;overflow:hidden;">
+      <div id="task-panel-bar"
+           style="height:100%;background:var(--strada-accent,#5B4FD3);width:0%;transition:width .5s;"></div>
+    </div>
+    <!-- KILLED banner — shown when task is cancelled/interrupted -->
+    <div id="task-panel-killed-banner"
+         style="display:none;margin-top:0.5rem;padding:0.4rem 0.75rem;
+                background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;
+                color:#b91c1c;font-size:0.82rem;font-weight:600;text-align:center;">
+      {{ _("⛔ Task killed — results below are partial") }}
+    </div>
+  </div>
+
+  <!-- Results list -->
+  <div id="task-panel-list"
+       style="flex:1;overflow-y:auto;padding:0.75rem 1.25rem;"></div>
+
+  <!-- Footer -->
+  <div id="task-panel-footer"
+       style="padding:0.75rem 1.25rem;border-top:1px solid var(--border);
+              display:flex;align-items:center;gap:0.75rem;flex-shrink:0;">
+    <span id="task-panel-footer-status" style="flex:1;font-size:0.8rem;color:var(--text-muted);"></span>
+    <button id="task-panel-kill-btn"
+            style="display:none;padding:0.3rem 0.9rem;background:#dc2626;color:#fff;
+                   border:none;border-radius:6px;cursor:pointer;font-size:0.82rem;font-weight:600;"
+            data-on-click='[["call","TaskPanel.kill",[],0]]'>{{ _("⛔ Kill") }}</button>
+    <button id="task-panel-accept-btn"
+            style="display:none;padding:0.3rem 0.9rem;background:var(--strada-accent,#5B4FD3);
+                   color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.82rem;"
+            data-on-click='[["call","TaskPanel.acceptAll",[],0]]'>{{ _("✓ Accept all") }}</button>
+  </div>
+</div>
+
+<style>
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+.tp-card {
+  background:var(--surface-2,#f8fafc);border:1px solid var(--border);
+  border-radius:8px;padding:0.75rem 1rem;margin-bottom:0.5rem;font-size:0.83rem;
+}
+.tp-card .tp-score {
+  font-weight:700;font-size:1rem;margin-right:0.5rem;
+}
+.tp-card .tp-label { color:var(--text-muted);font-size:0.75rem; }
+.tp-killed { border-color:#fca5a5 !important;background:#fff5f5 !important; }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Background task": _("Background task"), "Kill this task NOW? The worker process will be terminated immediately.": _("Kill this task NOW? The worker process will be terminated immediately."), "Processing\u2026": _("Processing\u2026"), "Starting\u2026": _("Starting\u2026")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+(function() {
+'use strict';
+
+const POLL_INTERVAL_MS = 2000;
+const STORAGE_KEY_PREFIX = 'strada_task_panel_';
+
+let _taskId     = null;
+let _pollTimer  = null;
+let _onResults  = null;
+let _onKilled   = null;
+let _title      = _t('Background task');
+let _resultsAccepted = false;
+
+// ── Open / Close ─────────────────────────────────────────────────────────────
+
+window.TaskPanel = {
+
+  open(taskId, opts = {}) {
+    _taskId      = taskId;
+    _onResults   = opts.onResults || null;
+    _onKilled    = opts.onKilled  || null;
+    _title       = opts.title     || _t('Background task');
+    _resultsAccepted = false;
+
+    _persist(taskId);
+    _resetUI();
+    _show();
+    _startPolling();
+  },
+
+  close() {
+    _hide();
+    // Keep polling alive in background (task still runs)
+  },
+
+  kill() {
+    if (!_taskId) return;
+    if (!confirm(_t('Kill this task NOW? The worker process will be terminated immediately.'))) return;
+    apiFetch(`/api/v1/admin/tasks/${_taskId}/kill`, {method:'POST'})
+      .then(r => r.json())
+      .then(d => {
+        if (d.ok) {
+          _showKilled();
+          if (_onKilled) _onKilled(_taskId);
+        } else {
+          alert('Kill failed: ' + (d.error || 'unknown error'));
+        }
+      })
+      .catch(e => alert('Kill request failed: ' + e));
+  },
+
+  acceptAll() {
+    // Delegate to the page's accept handler
+    if (window.TaskPanelAcceptAll) {
+      window.TaskPanelAcceptAll();
+    }
+  },
+
+  // Called on DOMContentLoaded — reconnects if a task was running when user navigated away
+  reconnect(storageKey) {
+    const saved = _getStorage(storageKey || '');
+    if (!saved) return;
+    // Ask server — if task still exists, reconnect
+    fetch(`/api/v1/tasks/${saved.task_id}/poll`)
+      .then(r => r.json())
+      .then(d => {
+        if (!d.ok) { _clearStorage(storageKey || ''); return; }
+        _taskId    = saved.task_id;
+        _onResults = saved.on_results_fn ? window[saved.on_results_fn] : null;
+        _onKilled  = saved.on_killed_fn  ? window[saved.on_killed_fn]  : null;
+        _title     = saved.title || _t('Background task');
+        _resetUI();
+        _applySnapshot(d);
+        if (d.status === 'running' || d.status === 'pending') {
+          _show();
+          _startPolling();
+        } else {
+          _show();
+          _applyTerminal(d);
+        }
+      })
+      .catch(() => _clearStorage(storageKey || ''));
+  },
+};
+
+// ── Polling ───────────────────────────────────────────────────────────────────
+
+function _startPolling() {
+  if (_pollTimer) return;
+  _pollTimer = setInterval(_poll, POLL_INTERVAL_MS);
+}
+
+function _stopPolling() {
+  clearInterval(_pollTimer);
+  _pollTimer = null;
+}
+
+async function _poll() {
+  if (!_taskId) { _stopPolling(); return; }
+  try {
+    const r = await fetch(`/api/v1/tasks/${_taskId}/poll`);
+    const d = await r.json();
+    if (!d.ok) { _stopPolling(); return; }
+    _applySnapshot(d);
+    if (d.status !== 'running' && d.status !== 'pending') {
+      _stopPolling();
+      _applyTerminal(d);
+    }
+  } catch(e) {
+    console.warn('TaskPanel poll error:', e);
+  }
+}
+
+// ── UI updates ────────────────────────────────────────────────────────────────
+
+function _applySnapshot(d) {
+  const pct = d.progress_pct || 0;
+  const processed = d.processed || 0;
+  const total     = d.total     || 0;
+  const errors    = d.errors    || 0;
+
+  _el('task-panel-bar').style.width = pct + '%';
+  _el('task-panel-status-bar').style.display = '';
+
+  let statusText = d.status_detail || '';
+  if (total > 0) {
+    statusText = `${processed} / ${total}` + (errors ? ` · ${errors} errors` : '');
+    if (d.inner_total > 0) {
+      statusText += ` · scoring ${d.inner_scored}/${d.inner_total}`;
+    }
+  } else if (d.status === 'running') {
+    statusText = _t('Processing…');
+  }
+  _el('task-panel-status-text').textContent = statusText;
+  _el('task-panel-elapsed').textContent = d.elapsed_s ? _fmt(d.elapsed_s) : '';
+
+  // Render new results
+  const results = d.results || [];
+  if (results.length) {
+    const list = _el('task-panel-list');
+    list.innerHTML = '';
+    results.forEach(r => {
+      const card = _makeCard(r);
+      if (card) list.appendChild(card);
+    });
+    if (results.length > 0) {
+      _el('task-panel-accept-btn').style.display = '';
+    }
+  }
+}
+
+function _applyTerminal(d) {
+  _el('task-panel-live-badge').style.display = 'none';
+  _el('task-panel-kill-btn').style.display = 'none';
+  _el('task-panel-bar').style.width = d.status === 'completed' ? '100%' : _el('task-panel-bar').style.width;
+
+  const results = d.results || [];
+
+  if (d.status === 'cancelled' || d.status === 'interrupted') {
+    _showKilled(results.length);
+  } else if (d.status === 'completed') {
+    _el('task-panel-footer-status').textContent =
+      `Completed — ${results.length} proposal${results.length !== 1 ? 's' : ''}`;
+    if (_onResults && results.length) _onResults(results);
+    _clearStorage();
+  } else if (d.status === 'failed') {
+    _el('task-panel-footer-status').textContent = '⚠ Failed: ' + (d.error_msg || 'unknown error');
+    _clearStorage();
+  }
+
+  if (results.length) {
+    _el('task-panel-accept-btn').style.display = '';
+  }
+}
+
+function _showKilled(partialCount) {
+  _stopPolling();
+  _el('task-panel-killed-banner').style.display = '';
+  _el('task-panel-live-badge').style.display = 'none';
+  _el('task-panel-kill-btn').style.display = 'none';
+  const n = partialCount != null ? partialCount : 0;
+  _el('task-panel-footer-status').textContent =
+    `⛔ KILLED — ${n} partial result${n !== 1 ? 's' : ''} available`;
+
+  // Style all cards as partial/killed
+  document.querySelectorAll('.tp-card').forEach(c => c.classList.add('tp-killed'));
+  if (_onKilled) _onKilled(_taskId);
+  _clearStorage();
+}
+
+function _makeCard(result) {
+  if (!result) return null;
+  const div = document.createElement('div');
+  div.className = 'tp-card';
+  const score    = result.proposed_score   != null ? result.proposed_score   : '?';
+  const conf     = result.confidence       || '';
+  const tgtName  = result.target_name      || result.target_id || '';
+  const reason   = result.reasoning        || '';
+  div.innerHTML = `
+    <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem;">
+      <span class="tp-score">${escHtml(String(score))}</span>
+      <span style="flex:1;font-weight:500;">${escHtml(tgtName)}</span>
+      ${conf ? `<span class="tp-label">${escHtml(conf)}</span>` : ''}
+    </div>
+    ${reason ? `<div style="color:var(--text-muted);font-size:0.78rem;">${escHtml(reason)}</div>` : ''}
+  `;
+  return div;
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
+function _resetUI() {
+  document.getElementById('task-panel-title').textContent = _title;
+  document.getElementById('task-panel-list').innerHTML = '';
+  document.getElementById('task-panel-killed-banner').style.display = 'none';
+  document.getElementById('task-panel-bar').style.width = '0%';
+  document.getElementById('task-panel-status-text').textContent = _t('Starting…');
+  document.getElementById('task-panel-elapsed').textContent = '';
+  document.getElementById('task-panel-footer-status').textContent = '';
+  document.getElementById('task-panel-live-badge').style.display = 'inline-block';
+  document.getElementById('task-panel-kill-btn').style.display = 'inline-block';
+  document.getElementById('task-panel-accept-btn').style.display = 'none';
+  document.getElementById('task-panel-status-bar').style.display = '';
+}
+
+function _show() {
+  document.getElementById('task-panel-overlay').style.display = 'block';
+  document.getElementById('task-panel').style.right = '0';
+}
+
+function _hide() {
+  document.getElementById('task-panel').style.right = '-480px';
+  setTimeout(() => {
+    document.getElementById('task-panel-overlay').style.display = 'none';
+  }, 300);
+}
+
+function _el(id) { return document.getElementById(id); }
+
+function _fmt(s) {
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.floor(s/60) + 'm' + (s%60) + 's';
+  return Math.floor(s/3600) + 'h' + Math.floor((s%3600)/60) + 'm';
+}
+
+function _persist(taskId) {
+  try { sessionStorage.setItem(STORAGE_KEY_PREFIX + (window.__PANEL_KEY__ || 'global'),
+        JSON.stringify({task_id: taskId, title: _title})); } catch(e) {}
+}
+
+function _clearStorage(key) {
+  try { sessionStorage.removeItem(STORAGE_KEY_PREFIX + (key || window.__PANEL_KEY__ || 'global')); } catch(e) {}
+}
+
+function _getStorage(key) {
+  try {
+    const v = sessionStorage.getItem(STORAGE_KEY_PREFIX + (key || window.__PANEL_KEY__ || 'global'));
+    return v ? JSON.parse(v) : null;
+  } catch(e) { return null; }
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── Auto-reconnect on page load ───────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function() {
+  setTimeout(function() {
+    const key = window.__PANEL_KEY__ || 'global';
+    const saved = sessionStorage.getItem(STORAGE_KEY_PREFIX + key);
+    if (saved) {
+      try {
+        const data = JSON.parse(saved);
+        if (data && data.task_id) {
+          TaskPanel.reconnect(key);
+        }
+      } catch(e) {}
+    }
+  }, 500);
+});
+
+})();
+</script>

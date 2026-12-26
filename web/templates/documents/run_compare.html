@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Replay and compare") }} — {{ project.name }}{% endblock %}
+
+{% block extra_css %}<style>
+.rc-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:0.75rem; margin-bottom:1rem; }
+.rc-card { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:0.8rem 1rem; }
+.rc-k { font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; }
+.rc-n { font-size:1.4rem; font-weight:800; color:var(--strada-accent,#5B4FD3); }
+.rc-table { width:100%; border-collapse:collapse; font-size:0.78rem; }
+.rc-table th, .rc-table td { text-align:left; padding:0.3rem 0.4rem; border-top:1px solid var(--border); vertical-align:top; }
+.rc-muted { color:var(--text-muted); font-size:0.76rem; }
+.rc-warn { color:var(--warning,#f59e0b); font-size:0.8rem; }
+</style>{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/documents">{{ _("Document Store") }}</a> /
+    <a href="/projects/{{ project.id }}/documents/corpus/{{ run_id }}">{{ _("Run") }}</a> /
+    <strong>{{ _("Replay and compare") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ _("Replay and compare") }}</h1>
+        <p class="page-subtitle">{{ _("Read the same passages again — with another model, with today's context or in written order — and compare. A replay is a shadow run: its signals stay out of every analysis until you promote one.") }}</p>
+    </div>
+</div>
+
+{% if not plan.replayable %}
+<div class="alert">{{ plan.reason or _("This run cannot be replayed.") }}</div>
+{% else %}
+<div class="rc-grid">
+  <div class="rc-card">
+    <div class="rc-k">{{ _("Passages read") }}</div><div class="rc-n">{{ plan.passages }}</div>
+    <div class="rc-muted">{{ _("Order") }}: {{ plan.order_rule }}{% if plan.has_snapshot %} · {{ _("context snapshot kept") }}{% else %} · {{ _("no context snapshot") }}{% endif %}</div>
+    {% if plan.changed %}<div class="rc-warn">{{ _("%(n)s passage(s) changed since the run", n=plan.changed | length) }}</div>{% endif %}
+    {% if plan.missing %}<div class="rc-warn">{{ _("%(n)s passage(s) no longer exist", n=plan.missing | length) }}</div>{% endif %}
+    {% if plan.prompt_changed %}<div class="rc-warn">{{ _("The signal prompt changed since the run (%(a)s → %(b)s)", a=plan.prompt_ver, b=plan.prompt_ver_now) }}</div>{% endif %}
+  </div>
+  <div class="rc-card">
+    <div class="rc-k">{{ _("LLM of the run") }}</div>
+    <div>{{ plan.llm.backend or '—' }} · {{ plan.llm.model or '—' }}</div>
+    <div class="rc-k" style="margin-top:0.4rem;">{{ _("LLM configured now") }}</div>
+    <div>{{ plan.llm_now.backend or '—' }} · {{ plan.llm_now.model or '—' }}</div>
+  </div>
+  {% if can_replay %}
+  <div class="rc-card">
+    <form method="post" action="/projects/{{ project.id }}/documents/analysis/{{ run_id }}/replay">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <label class="rc-k" for="rc-mode">{{ _("Replay mode") }}</label>
+      <select id="rc-mode" name="mode" class="map-select" style="width:100%;margin:0.25rem 0 0.5rem;">
+        {% if plan.has_snapshot %}<option value="model">{{ _("Model against model — same passages, same context, the LLM configured now") }}</option>{% endif %}
+        <option value="context">{{ _("Context — same passages and LLM, today's glossary, DCs and thresholds") }}</option>
+        <option value="chronological">{{ _("Chronological — same passages in written order, everything current") }}</option>
+      </select>
+      {% if plan.changed %}
+      <label class="rc-k" for="rc-changed">{{ _("Passages changed since the run") }}</label>
+      <select id="rc-changed" name="on_changed" class="map-select" style="width:100%;margin:0.25rem 0 0.5rem;">
+        <option value="skip">{{ _("Leave them out") }}</option>
+        <option value="current">{{ _("Read their current text") }}</option>
+      </select>
+      {% endif %}
+      <button class="btn btn-primary" type="submit">{{ _("Start the replay") }}</button>
+    </form>
+    {% if plan.resumable %}
+    <form method="post" action="/projects/{{ project.id }}/documents/analysis/{{ run_id }}/resume" style="margin-top:0.6rem;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-secondary" type="submit">{{ _("Resume this run (%(done)s of %(total)s passages read)", done=plan.processed, total=plan.passages) }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if replays %}
+<form method="get" style="margin-bottom:0.8rem;">
+  <label class="rc-k" for="rc-with">{{ _("Compare with") }}</label>
+  <select id="rc-with" name="with" class="map-select" data-autosubmit>
+    {% for r in replays %}<option value="{{ r.id }}" {{ 'selected' if r.id == other }}>{{ _("Replay #%(n)s", n=r.run_number) }} · {{ r.mode }} · {{ r.status }} · {{ r.signals }} {{ _("signals") }}</option>{% endfor %}
+  </select>
+</form>
+{% endif %}
+
+{% if error %}<div class="alert">{{ error }}</div>{% endif %}
+
+{% if report %}
+<div class="rc-grid">
+  <div class="rc-card"><div class="rc-k">{{ _("In both") }}</div><div class="rc-n">{{ report.both }}</div><div class="rc-muted">{{ _("over %(n)s common passages", n=report.common_passages) }}</div></div>
+  <div class="rc-card"><div class="rc-k">{{ _("Only in run #%(n)s", n=report.a.run_number) }}</div><div class="rc-n">{{ report.only_a }}</div></div>
+  <div class="rc-card"><div class="rc-k">{{ _("Only in replay #%(n)s", n=report.b.run_number) }}</div><div class="rc-n">{{ report.only_b }}</div></div>
+</div>
+{% for w in report.warnings %}<div class="rc-warn">⚠ {{ w }}</div>{% endfor %}
+<p class="rc-muted">{{ report.note }}</p>
+
+<table class="rc-table" style="margin-bottom:1rem;">
+  <thead><tr><th></th><th>{{ _("Run #%(n)s", n=report.a.run_number) }}</th><th>{{ _("Replay #%(n)s", n=report.b.run_number) }}</th></tr></thead>
+  <tbody>
+    <tr><td>{{ _("LLM") }}</td><td>{{ report.a.llm.backend or '—' }} · {{ report.a.llm.model or '—' }}</td><td>{{ report.b.llm.backend or '—' }} · {{ report.b.llm.model or '—' }}</td></tr>
+    <tr><td>{{ _("Signals") }}</td><td>{{ report.a.signals }}</td><td>{{ report.b.signals }}</td></tr>
+    <tr><td>{{ _("Duplicates merged") }}</td><td>{{ report.a.duplicates_merged }}</td><td>{{ report.b.duplicates_merged }}</td></tr>
+    <tr><td>{{ _("Unanchored DC proposals") }}</td><td>{{ report.a.unanchored_dc }}</td><td>{{ report.b.unanchored_dc }}</td></tr>
+    <tr><td>{{ _("LLM calls") }}</td><td>{{ report.a.calls if report.a.calls is not none else '—' }}</td><td>{{ report.b.calls if report.b.calls is not none else '—' }}</td></tr>
+    <tr><td>{{ _("Tokens in / out") }}</td><td>{{ report.a.tokens_in or '—' }} / {{ report.a.tokens_out or '—' }}</td><td>{{ report.b.tokens_in or '—' }} / {{ report.b.tokens_out or '—' }}</td></tr>
+    <tr><td>{{ _("Retries at a higher temperature") }}</td><td>{{ report.a.retries }}</td><td>{{ report.b.retries }}</td></tr>
+    <tr><td>{{ _("Time") }}</td><td>{{ report.a.seconds ~ ' s' if report.a.seconds is not none else '—' }}</td><td>{{ report.b.seconds ~ ' s' if report.b.seconds is not none else '—' }}</td></tr>
+    {% for f, v in report.agreement.items() %}
+    <tr><td>{{ _("Same %(field)s where matched", field=f | replace('_', ' ')) }}</td><td colspan="2">{{ v.same }} / {{ v.of }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<div class="rc-grid">
+  <div class="rc-card">
+    <div class="rc-k">{{ _("Only in run #%(n)s (examples)", n=report.a.run_number) }}</div>
+    {% for s in report.examples.only_a %}<div style="font-size:0.78rem;margin-top:0.35rem;">{{ s.dc or '—' }} · {{ s.dimension or '—' }} · {{ s.direction or '—' }}<br><span class="rc-muted">{{ s.description }}</span></div>{% else %}<div class="rc-muted">—</div>{% endfor %}
+  </div>
+  <div class="rc-card">
+    <div class="rc-k">{{ _("Only in replay #%(n)s (examples)", n=report.b.run_number) }}</div>
+    {% for s in report.examples.only_b %}<div style="font-size:0.78rem;margin-top:0.35rem;">{{ s.dc or '—' }} · {{ s.dimension or '—' }} · {{ s.direction or '—' }}<br><span class="rc-muted">{{ s.description }}</span>
+      {% if can_replay and s.status == 'shadow' %}<br><button class="btn btn-sm" type="button" data-on-click='[["call","promoteSignal",[{{ s.id }}],0]]'>{{ _("Promote to the run") }}</button>{% endif %}
+    </div>{% else %}<div class="rc-muted">—</div>{% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<script nonce="{{ csp_nonce() }}">
+(function() {
+  const T = {{ {"done": _("Promoted: the signal waits in the run's review."), "failed": _("Promotion failed")} | tojson }};
+  const PROJECT = {{ project.id | tojson }};
+  window.promoteSignal = async function(id) {
+    const r = await apiFetch(`/projects/${PROJECT}/documents/signals/${id}/promote`, {method: 'POST'});
+    const d = await r.json().catch(() => ({}));
+    alert(r.ok ? T.done : (T.failed + ' — ' + (d.error || r.status)));
+  };
+})();
+</script>
+{% endblock %}

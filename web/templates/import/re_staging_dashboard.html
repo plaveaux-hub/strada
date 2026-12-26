@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}RE Staging Dashboard — {{ project.name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">{{ _("RE Staging — Admin Dashboard") }}</h1>
+        <p class="page-subtitle">{{ project.name }}</p>
+    </div>
+    <a href="/projects/{{ project.id }}/import/re/review" class="btn btn-primary">
+        {{ _("Go to review") }}
+    </a>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1rem;margin-bottom:1.5rem;">
+    <div class="metric-card">
+        <div class="metric-value">{{ summary.total }}</div>
+        <div class="metric-label">{{ _("Total staged") }}</div>
+    </div>
+</div>
+
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>{{ _("Analyst") }}</th>
+            <th style="text-align:center;">{{ _("Total") }}</th>
+            <th style="text-align:center;">{{ _("Selected") }}</th>
+            <th style="text-align:center;">{{ _("Rejected") }}</th>
+            <th style="text-align:center;">{{ _("Deferred") }}</th>
+            <th style="text-align:center;">{{ _("Pending") }}</th>
+            <th style="width:160px;">{{ _("Completion") }}</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for a in summary.analysts %}
+        <tr>
+            <td style="font-weight:{% if not a.user_id %}400{% else %}500{% endif %};">
+                {{ a.username }}
+            </td>
+            <td style="text-align:center;">{{ a.total }}</td>
+            <td style="text-align:center;color:var(--success);">{{ a.selected }}</td>
+            <td style="text-align:center;color:var(--danger);">{{ a.rejected }}</td>
+            <td style="text-align:center;color:var(--warning);">{{ a.deferred }}</td>
+            <td style="text-align:center;color:var(--text-muted);">{{ a.pending }}</td>
+            <td>
+                <div style="background:var(--surface-2);border-radius:3px;height:6px;overflow:hidden;">
+                    <div style="background:var(--primary);height:100%;width:{{ a.completion_pct }}%;"></div>
+                </div>
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:.2rem;">{{ a.completion_pct }}%</div>
+            </td>
+        </tr>
+    {% else %}
+        <tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-muted);">{{ _("No staged rows yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<div style="margin-top:1.25rem;display:flex;gap:.75rem;">
+    <a href="/projects/{{ project.id }}/import/re/dispatch-rules" class="btn btn-secondary btn-small">
+        {{ _("Manage dispatch rules") }}
+    </a>
+    <button class="btn btn-secondary btn-small" data-on-click='[["call","reapplyRules",[],0]]'>
+        {{ _("Re-apply dispatch rules") }}
+    </button>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+async function reapplyRules() {
+    const r = await apiFetch(`/api/v1/projects/{{ project.id }}/import/re/dispatch-rules/apply`, {
+        method: 'POST', headers: {'X-Requested-With':'XMLHttpRequest'}
+    });
+    const j = await r.json();
+    alert(`Dispatch applied: ${j.data.assigned} assigned, ${j.data.pooled} pooled.`);
+    location.reload();
+}
+</script>
+{% endblock %}

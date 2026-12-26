@@ -1,0 +1,5 @@
+<div class="tab-bar tx-tabs" role="tablist" aria-label="{{ _('DOM Taxonomy views') }}">
+    <a class="tab-btn{% if active_tab == 'capabilities' %} active{% endif %}" role="tab" href="/taxonomy"{% if active_tab == 'capabilities' %} aria-selected="true"{% endif %}>{{ _("Capabilities") }}</a>
+    <a class="tab-btn{% if active_tab == 'relations' %} active{% endif %}" role="tab" href="/taxonomy/relations"{% if active_tab == 'relations' %} aria-selected="true"{% endif %}>{{ _("DC-DC relations graph") }}</a>
+</div>
+<style>.tx-tabs{display:flex;gap:.25rem;border-bottom:0.5px solid var(--border);margin:0 0 1rem}.tx-tabs a.tab-btn{display:inline-block;padding:.55rem 1rem;font-size:.875rem;color:var(--text-muted);border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none}.tx-tabs a.tab-btn:hover{color:var(--text)}.tx-tabs a.tab-btn.active{color:var(--strada-accent);border-bottom-color:var(--strada-accent);font-weight:500}</style>

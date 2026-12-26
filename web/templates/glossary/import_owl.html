@@ -1,0 +1,486 @@
+{% extends "base.html" %}
+{% block title %}Import Ontology — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/glossary/">{{ _("Business Glossary") }}</a> / <strong>{{ _("Import Ontology") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ _("🦉 Import Ontology") }}</h1>
+    <p class="page-subtitle">{{ _("Import terms from OWL, RDF/XML, SKOS, Turtle, or JSON-LD ontologies") }}</p>
+</div>
+
+<div class="import-wizard" id="owlWizard">
+
+    <!-- Step indicators -->
+    <div class="wizard-steps">
+        <div class="wz-step active" id="owlStepInd1"><span class="wz-num">1</span> {{ _("Source") }}</div>
+        <div class="wz-step" id="owlStepInd2"><span class="wz-num">2</span> {{ _("Preview") }}</div>
+        <div class="wz-step" id="owlStepInd3"><span class="wz-num">3</span> {{ _("Options") }}</div>
+        <div class="wz-step" id="owlStepInd4"><span class="wz-num">4</span> {{ _("Result") }}</div>
+    </div>
+
+    <!-- ── STEP 1: Source ── -->
+    <div class="wz-panel" id="owlStep1">
+        <h2>{{ _("Ontology Source") }}</h2>
+        <p class="wz-hint">{{ _("Load from a URL or upload a file from your computer.") }}</p>
+
+        <!-- Source toggle -->
+        <div class="source-toggle" style="display:flex;gap:0;margin:1.5rem 0 1rem;">
+            <button class="btn btn-sm source-tab active" id="tab-url" data-on-click='[["call","owlSetSourceTab",["url"],0]]'>{{ _("🌐 From URL") }}</button>
+            <button class="btn btn-sm source-tab" id="tab-file" data-on-click='[["call","owlSetSourceTab",["file"],0]]'>{{ _("📁 From File") }}</button>
+        </div>
+
+        <!-- URL source -->
+        <div id="source-url" class="form-group" style="margin-bottom:1.5rem;">
+            <label class="form-label">{{ _("Ontology URL") }}</label>
+            <input type="text" id="owl-source" class="form-control" style="width:100%;max-width:700px;"
+                   placeholder="{{ _('https://raw.githubusercontent.com/obi-ontology/obi/v2025-12-18/obi.owl') }}">
+            <p class="wz-hint" style="margin-top:0.25rem;">{{ _("Supported: .owl, .rdf, .ttl, .nt, .jsonld") }}</p>
+        </div>
+
+        <!-- File source -->
+        <div id="source-file" class="form-group" style="margin-bottom:1.5rem;display:none;">
+            <label class="form-label">{{ _("Upload ontology file") }}</label>
+            <div class="upload-zone" id="owlUploadZone" data-on-click='[["el","owlFileInput","click"]]'
+                 style="border:2px dashed var(--border);border-radius:var(--radius-sm);padding:2rem;text-align:center;cursor:pointer;transition:border-color 0.2s;">
+                <div style="font-size:2rem;">📄</div>
+                <div id="owlUploadText" style="margin-top:0.5rem;">{{ _("Click to select or drag & drop an ontology file") }}</div>
+                <div style="font-size:0.85rem;color:var(--text-muted);margin-top:0.25rem;">{{ _(".owl &nbsp; .rdf &nbsp; .ttl &nbsp; .nt &nbsp; .jsonld") }}</div>
+                <input type="file" id="owlFileInput" accept=".owl,.rdf,.ttl,.nt,.jsonld,.xml,.json"
+                       style="display:none" data-on-change='[["call","owlFileSelected",[{"$":"el"}],0]]'>
+            </div>
+            <div id="owlFileInfo" style="display:none;margin-top:0.5rem;padding:0.5rem 0.75rem;background:var(--surface-1);border-radius:var(--radius-sm);display:none;">
+                <span id="owlFileName"></span>
+                <span id="owlFileSize" style="color:var(--text-muted);margin-left:0.5rem;"></span>
+                <button data-on-click='[["call","owlClearFile",[],0]]' style="float:right;background:none;border:none;cursor:pointer;color:var(--text-muted);">✕</button>
+            </div>
+        </div>
+
+        <div style="display:flex;gap:1.5rem;flex-wrap:wrap;">
+            <div class="form-group">
+                <label class="form-label">{{ _("Glossary domain name") }}</label>
+                <input type="text" id="owl-domain" class="form-control" style="width:250px;"
+                       placeholder="{{ _('e.g. OBI, DCAT, FOAF') }}">
+                <p class="wz-hint">{{ _("Terms will be tagged with this domain") }}</p>
+            </div>
+            <div class="form-group">
+                <label class="form-label">{{ _("Preferred language") }}</label>
+                <select id="owl-lang" class="form-control" style="width:150px;">
+                    <option value="en">{{ _("English") }}</option>
+                    <option value="fr">{{ _("Français") }}</option>
+                    <option value="nl">{{ _("Nederlands") }}</option>
+                    <option value="de">{{ _("Deutsch") }}</option>
+                    <option value="es">{{ _("Español") }}</option>
+                    <option value="it">{{ _("Italiano") }}</option>
+                    <option value="pt">{{ _("Português") }}</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">{{ _("URI filter (optional)") }}</label>
+                <input type="text" id="owl-uri-filter" class="form-control" style="width:300px;"
+                       placeholder="{{ _('e.g. obolibrary.org/obo/OBI_') }}">
+                <p class="wz-hint">{{ _("Only import classes whose URI contains this") }}</p>
+            </div>
+        </div>
+
+        <div class="wz-actions">
+            <button data-on-click='[["call","owlInspect",[],0]]' class="btn btn-primary" id="owl-inspect-btn">{{ _("Inspect Ontology →") }}</button>
+            <a href="/glossary/" class="btn btn-secondary">{{ _("Cancel") }}</a>
+        </div>
+    </div>
+
+    <!-- ── STEP 2: Preview ── -->
+    <div class="wz-panel hidden" id="owlStep2">
+        <h2>{{ _("Ontology Preview") }}</h2>
+
+        <div id="owl-stats" class="import-stats" style="margin-bottom:1.5rem;"></div>
+
+        <h3 style="margin-bottom:0.5rem;">{{ _("Sample classes (first 20)") }}</h3>
+        <div class="table-container" style="max-height:400px;overflow-y:auto;">
+            <table class="data-table" id="owl-preview-table">
+                <thead>
+                    <tr>
+                        <th>{{ _("Label") }}</th>
+                        <th>{{ _("Definition") }}</th>
+                        <th>{{ _("Parent") }}</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <div class="wz-actions">
+            <button data-on-click='[["call","owlGoToOptions",[],0]]' class="btn btn-primary">{{ _("Configure Import →") }}</button>
+            <button data-on-click='[["call","owlGoToStep",[1],0]]' class="btn btn-secondary">{{ _("← Back") }}</button>
+        </div>
+    </div>
+
+    <!-- ── STEP 3: Options ── -->
+    <div class="wz-panel hidden" id="owlStep3">
+        <h2>{{ _("Import Options") }}</h2>
+
+        <div id="owl-summary" style="margin-bottom:1.5rem;padding:1rem;background:var(--surface-1);border-radius:var(--radius-sm);"></div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;max-width:600px;">
+            <div class="form-group">
+                <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                    <input type="checkbox" id="owl-include-defs" checked>
+                    {{ _("Import definitions") }}
+                </label>
+                <p class="wz-hint">{{ _("Extract definition text for each class") }}</p>
+            </div>
+            <div class="form-group">
+                <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                    <input type="checkbox" id="owl-include-rels" checked>
+                    {{ _("Import relations") }}
+                </label>
+                <p class="wz-hint">{{ _("Create broader/narrower from subClassOf") }}</p>
+            </div>
+            <div class="form-group">
+                <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                    <input type="checkbox" id="owl-skip-deprecated" checked>
+                    {{ _("Skip deprecated classes") }}
+                </label>
+                <p class="wz-hint">{{ _("Ignore owl:deprecated = true") }}</p>
+            </div>
+            <div class="form-group">
+                <label class="form-label">{{ _("If term already exists:") }}</label>
+                <select id="owl-duplicate" class="form-control">
+                    <option value="skip">{{ _("Skip (keep existing)") }}</option>
+                    <option value="update">{{ _("Update (overwrite definition)") }}</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">{{ _("Term status:") }}</label>
+                <select id="owl-status" class="form-control">
+                    <option value="draft">{{ _("Draft") }}</option>
+                    <option value="validated">{{ _("Validated") }}</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">{{ _("Term type:") }}</label>
+                <select id="owl-term-type" class="form-control">
+                    <option value="concept">{{ _("Concept") }}</option>
+                    <option value="vocabulary">{{ _("Vocabulary") }}</option>
+                    <option value="technical">{{ _("Technical") }}</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="wz-actions">
+            <button data-on-click='[["call","owlImport",[],0]]' class="btn btn-primary" id="owl-import-btn">{{ _("📥 Import Now") }}</button>
+            <button data-on-click='[["call","owlGoToStep",[2],0]]' class="btn btn-secondary">{{ _("← Back") }}</button>
+        </div>
+    </div>
+
+    <!-- ── STEP 4: Result ── -->
+    <div class="wz-panel hidden" id="owlStep4">
+        <h2>{{ _("Import Complete") }}</h2>
+        <div id="owl-result"></div>
+        <div class="wz-actions">
+            <a href="/glossary/" class="btn btn-primary">{{ _("Go to Glossary") }}</a>
+            <button data-on-click='[["call","owlGoToStep",[1],0]]' class="btn btn-secondary">{{ _("Import Another") }}</button>
+        </div>
+    </div>
+</div>
+
+<style>
+.import-wizard { max-width: 900px; }
+.source-toggle { border-bottom: 2px solid var(--border); }
+.source-tab {
+    border: 1px solid var(--border); border-bottom: none;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    background: var(--surface-1); color: var(--text-muted);
+    padding: 0.5rem 1rem; cursor: pointer; font-size: 0.9rem;
+}
+.source-tab.active {
+    background: var(--bg); color: var(--text);
+    border-bottom: 2px solid var(--bg); margin-bottom: -2px;
+    font-weight: 600;
+}
+.upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--primary-light); background: var(--surface-1);
+}
+.wizard-steps {
+    display: flex; gap: 0; margin-bottom: 2rem;
+    border-bottom: 2px solid var(--border);
+}
+.wz-step {
+    flex: 1; padding: 0.75rem 1rem; text-align: center;
+    color: var(--text-muted); font-size: 0.9rem;
+    position: relative;
+}
+.wz-step.active { color: var(--primary-light); font-weight: 600; }
+.wz-step.active::after {
+    content: ''; position: absolute; bottom: -2px; left: 0; right: 0;
+    height: 2px; background: var(--primary-light);
+}
+.wz-step.done { color: var(--success); }
+.wz-num {
+    display: inline-flex; width: 1.5rem; height: 1.5rem; align-items: center;
+    justify-content: center; border-radius: 50%; background: var(--surface-2);
+    font-size: 0.8rem; margin-right: 0.25rem;
+}
+.wz-step.active .wz-num { background: var(--primary-light); color: #fff; }
+.wz-step.done .wz-num { background: var(--success); color: #fff; }
+.wz-panel { padding: 1rem 0; }
+.wz-panel.hidden { display: none; }
+.wz-hint { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem; }
+.wz-actions { margin-top: 2rem; display: flex; gap: 0.75rem; }
+.import-stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.75rem;
+}
+.import-stats .stat-card {
+    padding: 0.75rem 1rem; background: var(--surface-1);
+    border-radius: var(--radius-sm); text-align: center;
+}
+.import-stats .stat-card .stat-value {
+    font-size: 1.5rem; font-weight: 700; color: var(--primary-light);
+}
+.import-stats .stat-card .stat-label {
+    font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;
+}
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.data-table th { padding: 0.5rem 0.75rem; text-align: left; background: var(--surface-2); position: sticky; top: 0; }
+.data-table td { padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--border); }
+.result-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin: 1.5rem 0;
+}
+.result-card {
+    padding: 1rem; background: var(--surface-1); border-radius: var(--radius-sm);
+    text-align: center;
+}
+.result-card .result-value { font-size: 2rem; font-weight: 700; }
+.result-card .result-label { font-size: 0.85rem; color: var(--text-muted); }
+.source-tab {
+    padding: 0.5rem 1.25rem; border: 1px solid var(--border);
+    background: var(--surface-1); cursor: pointer; font-size: 0.9rem;
+    color: var(--text-muted); transition: all 0.15s;
+}
+.source-tab:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.source-tab:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; border-left: none; }
+.source-tab.active {
+    background: var(--primary-light); color: #fff; border-color: var(--primary-light);
+}
+.upload-zone {
+    border: 2px dashed var(--border); border-radius: var(--radius-sm);
+    padding: 2rem; text-align: center; cursor: pointer; transition: border-color 0.2s;
+}
+.upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--primary-light); background: var(--surface-1);
+}
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Classes": _("Classes"), "With labels": _("With labels"), "With definitions": _("With definitions"), "Triples": _("Triples"), "Languages": _("Languages"), "Imported": _("Imported"), "Skipped": _("Skipped"), "Updated": _("Updated"), "Relations": _("Relations"), "Domain": _("Domain"), "Ontology": _("Ontology")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Click to select or drag & drop an ontology file": _("Click to select or drag & drop an ontology file"), "Please select a file first.": _("Please select a file first."), "Upload failed": _("Upload failed"), "Please enter a glossary domain name.": _("Please enter a glossary domain name."), "Please enter a URL or select a file.": _("Please enter a URL or select a file."), "Inspect Ontology \u2192": _("Inspect Ontology \u2192")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+let _inspectData = null;
+let _uploadedFilePath = null;  // Server path after upload
+let _sourceMode = 'url';      // 'url' or 'file'
+
+function owlSetSourceTab(mode) {
+    _sourceMode = mode;
+    document.getElementById('tab-url').classList.toggle('active', mode === 'url');
+    document.getElementById('tab-file').classList.toggle('active', mode === 'file');
+    document.getElementById('source-url').style.display = mode === 'url' ? '' : 'none';
+    document.getElementById('source-file').style.display = mode === 'file' ? '' : 'none';
+}
+
+function owlFileSelected(input) {
+    if (!input.files || !input.files[0]) return;
+    const file = input.files[0];
+    document.getElementById('owlFileName').textContent = file.name;
+    document.getElementById('owlFileSize').textContent = (file.size / 1024).toFixed(1) + ' KB';
+    document.getElementById('owlFileInfo').style.display = 'block';
+    document.getElementById('owlUploadText').textContent = '✅ ' + file.name;
+    _uploadedFilePath = null;  // Will be set after upload
+}
+
+function owlClearFile() {
+    document.getElementById('owlFileInput').value = '';
+    document.getElementById('owlFileInfo').style.display = 'none';
+    document.getElementById('owlUploadText').textContent = _t('Click to select or drag & drop an ontology file');
+    _uploadedFilePath = null;
+}
+
+// Drag & drop
+const _dropZone = document.getElementById('owlUploadZone');
+if (_dropZone) {
+    _dropZone.addEventListener('dragover', e => { e.preventDefault(); _dropZone.classList.add('dragover'); });
+    _dropZone.addEventListener('dragleave', () => _dropZone.classList.remove('dragover'));
+    _dropZone.addEventListener('drop', e => {
+        e.preventDefault(); _dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) {
+            document.getElementById('owlFileInput').files = e.dataTransfer.files;
+            owlFileSelected(document.getElementById('owlFileInput'));
+        }
+    });
+}
+
+async function _ensureFileUploaded() {
+    if (_sourceMode !== 'file') return;
+    if (_uploadedFilePath) return;  // Already uploaded
+
+    const fileInput = document.getElementById('owlFileInput');
+    if (!fileInput.files || !fileInput.files[0]) {
+        throw new Error(_t('Please select a file first.'));
+    }
+
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+
+    const resp = await apiFetch('/glossary/import/owl/upload', {
+        method: 'POST',
+        body: formData,
+    });
+    if (!resp.ok) {
+        const err = await resp.json();
+        throw new Error(err.detail || err.error || _t('Upload failed'));
+    }
+    const data = await resp.json();
+    _uploadedFilePath = data.filepath;
+}
+
+function _getSource() {
+    if (_sourceMode === 'file') {
+        return _uploadedFilePath;
+    }
+    return document.getElementById('owl-source').value.trim();
+}
+
+function owlGoToStep(step) {
+    for (let i = 1; i <= 4; i++) {
+        document.getElementById('owlStep' + i).classList.toggle('hidden', i !== step);
+        const ind = document.getElementById('owlStepInd' + i);
+        ind.classList.toggle('active', i === step);
+        ind.classList.toggle('done', i < step);
+    }
+}
+
+async function owlInspect() {
+    const domain = document.getElementById('owl-domain').value.trim();
+    if (!domain) { alert(_t('Please enter a glossary domain name.')); return; }
+
+    const btn = document.getElementById('owl-inspect-btn');
+    btn.disabled = true; btn.textContent = '⏳ Inspecting…';
+
+    try {
+        if (_sourceMode === 'file') await _ensureFileUploaded();
+        const source = _getSource();
+        if (!source) { throw new Error(_t('Please enter a URL or select a file.')); }
+
+        const resp = await apiFetch('/api/v1/glossary/ontology/inspect', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ source, lang: document.getElementById('owl-lang').value }),
+        });
+        if (!resp.ok) { const e = await resp.json(); throw e; }
+        const json = await resp.json();
+        _inspectData = json.data;
+        const d = json.data;
+
+        document.getElementById('owl-stats').innerHTML = `
+            ${d.ontology_title ? `<div class="stat-card" style="grid-column:1/-1;text-align:left;"><strong>${escHtml(d.ontology_title)}</strong>${d.ontology_description ? `<br><span style="color:var(--text-muted);font-size:0.85rem;">${escHtml(d.ontology_description)}</span>` : ''}</div>` : ''} 
+            <div class="stat-card"><div class="stat-value">${d.total_classes}</div><div class="stat-label">${_t('Classes')}</div></div>
+            <div class="stat-card"><div class="stat-value">${d.classes_with_labels}</div><div class="stat-label">${_t('With labels')}</div></div>
+            <div class="stat-card"><div class="stat-value">${d.classes_with_definitions}</div><div class="stat-label">${_t('With definitions')}</div></div>
+            <div class="stat-card"><div class="stat-value">${d.total_triples.toLocaleString()}</div><div class="stat-label">${_t('Triples')}</div></div>
+            <div class="stat-card"><div class="stat-value">${escHtml(d.languages.join(', ') || '—')}</div><div class="stat-label">${_t('Languages')}</div></div>
+        `;
+        document.querySelector('#owl-preview-table tbody').innerHTML = d.preview.map(p => `
+            <tr>
+                <td style="white-space:nowrap;font-weight:500;">${escHtml(p.label || '—')}</td>
+                <td style="color:var(--text-muted);max-width:400px;">${escHtml(p.definition || '')}</td>
+                <td style="white-space:nowrap;color:var(--text-muted);">${escHtml(p.parent_label || '')}</td>
+            </tr>
+        `).join('');
+
+        btn.disabled = false; btn.textContent = _t('Inspect Ontology →');
+        owlGoToStep(2);
+    } catch(err) {
+        btn.disabled = false; btn.textContent = _t('Inspect Ontology →');
+        alert('Error: ' + (err.detail || err.message || JSON.stringify(err)));
+    }
+}
+
+function owlGoToOptions() {
+    const d = _inspectData;
+    if (!d) { owlGoToStep(1); return; }
+    const domain = document.getElementById('owl-domain').value.trim();
+    document.getElementById('owl-summary').innerHTML = `
+        <strong>${escHtml(domain)}</strong> — ${Number(d.total_classes)} classes to import
+        ${d.ontology_title ? ` from <em>${escHtml(d.ontology_title)}</em>` : ''}
+        (${d.classes_with_definitions} with definitions, ${d.classes_with_labels} with labels)
+    `;
+    owlGoToStep(3);
+}
+
+function owlImport() {
+    const btn = document.getElementById('owl-import-btn');
+    btn.disabled = true; btn.textContent = '⏳ Importing…';
+
+    apiFetch('/api/v1/glossary/ontology/import', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            source: _getSource(),
+            domain: document.getElementById('owl-domain').value.trim(),
+            lang: document.getElementById('owl-lang').value,
+            uri_filter: document.getElementById('owl-uri-filter').value.trim() || null,
+            include_definitions: document.getElementById('owl-include-defs').checked,
+            include_relations: document.getElementById('owl-include-rels').checked,
+            skip_deprecated: document.getElementById('owl-skip-deprecated').checked,
+            duplicate_strategy: document.getElementById('owl-duplicate').value,
+            status: document.getElementById('owl-status').value,
+            term_type: document.getElementById('owl-term-type').value,
+        }),
+    })
+    .then(r => { if (!r.ok) return r.json().then(e => { throw e; }); return r.json(); })
+    .then(resp => {
+        const d = resp.data;
+        document.getElementById('owl-result').innerHTML = `
+            <div class="result-grid">
+                <div class="result-card">
+                    <div class="result-value" style="color:var(--success);">${d.imported}</div>
+                    <div class="result-label">${_t('Imported')}</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-value">${d.skipped}</div>
+                    <div class="result-label">${_t('Skipped')}</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-value">${d.updated}</div>
+                    <div class="result-label">${_t('Updated')}</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-value" style="color:var(--primary-light);">${d.relations_created}</div>
+                    <div class="result-label">${_t('Relations')}</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-value">${escHtml(d.domain)}</div>
+                    <div class="result-label">${_t('Domain')}</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-value">${escHtml(d.ontology_title || '—')}</div>
+                    <div class="result-label">${_t('Ontology')}</div>
+                </div>
+            </div>
+            ${d.errors.length ? `<div style="margin-top:1rem;color:var(--error);">⚠️ ${d.errors.length} errors: ${d.errors.slice(0,5).join(', ')}${d.errors.length > 5 ? '…' : ''}</div>` : ''}
+        `;
+        btn.disabled = false; btn.textContent = '📥 Import Now';
+        owlGoToStep(4);
+    })
+    .catch(err => {
+        btn.disabled = false; btn.textContent = '📥 Import Now';
+        alert('Import error: ' + (err.detail || err.message || JSON.stringify(err)));
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "diagnosis/_macros.html" import styles, head, banners with context %}
+{% block title %}{{ _("AI suggestions") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/diagnosis">{{ _("Diagnosis") }}</a> / <strong>{{ _("AI suggestions") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'ai') }}
+{{ banners(error, notice) }}
+{% set kinds = {'hypothesis_evidence': _('Evidence for a hypothesis'), 'pattern': _('Pattern'), 'narrative': _('ExCom narrative')} %}
+{% set stances = {'supports': _('supports'), 'contradicts': _('contradicts'), 'suggests': _('suggests')} %}
+{% set confs = {'low': _('low'), 'medium': _('medium'), 'high': _('high')} %}
+<section class="rd-card">
+  <p class="rd-muted" style="margin-top:0;">{{ _("The AI proposes; you decide. A proposal needs a literal quote from the corpus, its confidence is capped by the evidence, and its provenance is kept. It never sets a verdict, a level, a probability, an impact, a wave or a date. The calls go through the configured backend: with a local model, the corpus stays on-premise.") }}</p>
+  {% if can_write %}
+  <div class="dg-inline">
+    {% for action, label in [('evidence', _('Search evidence for the open hypotheses')), ('patterns', _('Suggest patterns from the corpus')), ('narrative', _('Draft the ExCom narrative'))] %}
+    <form method="post" action="/projects/{{ project.id }}/diagnosis/ai/{{ action }}">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <button class="btn" type="submit">{{ label }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% for it in suggestions %}{% set s = it.s %}
+<section class="rd-card" id="s{{ s.id }}">
+  <h2 style="font-size:0.95rem;">{{ kinds.get(s.kind, s.kind) }}
+    {% if s.stance %}<span class="dg-tag">{{ stances.get(s.stance, s.stance) }}</span>{% endif %}
+    {% if s.confidence %}<span class="dg-tag">{{ _("confidence") }} {{ confs.get(s.confidence, s.confidence) }}</span>{% endif %}
+    <span class="dg-tag">{{ {'open': _('open'), 'used': _('used'), 'ignored': _('ignored')}.get(s.status, s.status) }}</span></h2>
+  {% if s.hypothesis_id and hyps.get(s.hypothesis_id) %}{% set h = hyps[s.hypothesis_id] %}
+  <p class="rd-muted" style="margin:0;">{{ _("Hypothesis") }}: {{ labels.get(h.dc_anchor_id, h.dc_anchor_id) }} — {{ {'weak': _('typically weak'), 'solid': _('typically solid')}.get(h.expected, h.expected) }} ·
+    <a href="/projects/{{ project.id }}/diagnosis/assessment#h{{ h.id }}">{{ _("Decide on the assessment page") }}</a></p>
+  {% endif %}
+  {% if s.pattern_id and pats.get(s.pattern_id) %}
+  <p class="rd-muted" style="margin:0;">{{ _("Pattern") }}: <a href="/projects/{{ project.id }}/diagnosis/catalogue/{{ s.pattern_id }}">{{ pats[s.pattern_id].name }}</a> · <a href="/projects/{{ project.id }}/diagnosis/assessment">{{ _("Select it on the assessment page") }}</a></p>
+  {% endif %}
+  {% if s.quote %}<blockquote style="margin:0.4rem 0;border-left:3px solid var(--border);padding-left:0.6rem;">“{{ s.quote }}”
+    {% if s.document_id %}<br><a class="rd-muted" style="font-size:0.75rem;" href="/projects/{{ project.id }}/documents/{{ s.document_id }}/passages-view">{{ _("Source document") }} #{{ s.document_id }}</a>{% endif %}</blockquote>{% endif %}
+  <div style="white-space:pre-wrap;">{{ s.content }}</div>
+  {% if it.prov.unknown_ids %}<p class="rd-banner rd-err">{{ _("Cites ids that do not exist") }}: {{ it.prov.unknown_ids | join(', ') }}</p>{% endif %}
+  <details class="dg-more"><summary>{{ _("Provenance") }}</summary><pre style="font-size:0.75rem;white-space:pre-wrap;">{{ it.prov | tojson(indent=1) }}</pre></details>
+  {% if can_write and s.status == 'open' %}
+  <div class="dg-inline">
+    {% for st, lab in [('used', _('Mark used')), ('ignored', _('Ignore'))] %}
+    <form method="post" action="/projects/{{ project.id }}/diagnosis/suggestions/{{ s.id }}/status">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="status" value="{{ st }}">
+      <button class="btn btn-sm" type="submit">{{ lab }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% else %}
+<section class="rd-card"><p class="rd-muted">{{ _("No AI suggestion yet.") }}</p></section>
+{% endfor %}
+{% endblock %}

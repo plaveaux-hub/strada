@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Re-parse document") }} — {{ project.name if project else "" }}{% endblock %}
+{% block extra_css %}<style>
+.rp-wrap   { max-width:1100px; margin:1.5rem auto; padding:0 1rem; }
+.rp-h2     { font-size:.95rem; margin:1.4rem 0 .4rem; display:flex; align-items:baseline; gap:.5rem; }
+.rp-h2 small { color:var(--text-muted); font-weight:400; font-size:0.75rem; }
+.rp-table  { width:100%; border-collapse:collapse; font-size:.78rem; }
+.rp-table th { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--border); color:var(--text-muted); font-weight:600; white-space:nowrap; }
+.rp-table td { padding:.4rem .5rem; border-bottom:1px solid var(--border); vertical-align:top; }
+.rp-table tr.rp-human td:first-child { border-left:3px solid var(--warning,#f59e0b); }
+.rp-badge  { display:inline-block; font-size:0.75rem; padding:.05rem .4rem; border-radius:999px; border:1px solid var(--border); margin:0 .2rem .2rem 0; white-space:nowrap; }
+.rp-badge.work { border-color:rgba(245,158,11,.6); background:rgba(245,158,11,.14); }
+.rp-muted  { color:var(--text-muted); }
+.rp-quote  { color:var(--text-muted); font-style:italic; margin-top:.15rem; }
+.rp-kpis   { display:flex; gap:.7rem; flex-wrap:wrap; margin:.8rem 0 1rem; }
+.rp-kpi    { border:1px solid var(--border); border-radius:8px; padding:.5rem .8rem; background:var(--surface); font-size:.78rem; }
+.rp-kpi b  { display:block; font-size:1.15rem; }
+.rp-kpi.warn { border-color:rgba(245,158,11,.6); }
+.rp-scroll { max-height:340px; overflow:auto; border:1px solid var(--border); border-radius:8px; }
+</style>{% endblock %}
+{% block content %}
+{% set sm = details.summary %}
+<div class="rp-wrap">
+    <h1 style="font-size:1.15rem;margin-bottom:.6rem;">⚠ {{ _("Re-parsing this document will delete analysis results") }}</h1>
+    <p style="font-size:.88rem;margin-bottom:.8rem;"><strong>{{ doc.title or doc.filename }}</strong></p>
+
+    {% if error == "archive" %}
+    <div class="toast-inline toast-warning" style="margin-bottom:1rem;">{{ _("The safety archive could not be written, so nothing was deleted. Check the disk space and permissions of the upload folder, then try again.") }}</div>
+    {% endif %}
+    {% if error == "role" %}
+    <div class="toast-inline toast-warning" style="margin-bottom:1rem;">{{ _("Only a project admin or analyst can confirm this operation.") }}</div>
+    {% endif %}
+
+    <div class="toast-inline toast-warning" style="margin-bottom:.8rem;">
+        {{ _("Re-parsing replaces the document's passages. Everything built on them loses its source and is deleted with them. This cannot be undone.") }}
+    </div>
+
+    <div class="rp-kpis">
+        <div class="rp-kpi"><b>{{ impact.passages }}</b>{{ _("passages replaced") }}</div>
+        <div class="rp-kpi {% if sm.signals_with_human_work %}warn{% endif %}"><b>{{ sm.signals }}</b>{{ _("signals") }} — {{ sm.signals_with_human_work }} {{ _("with analyst work") }}</div>
+        {% if sm.signals_applied %}<div class="rp-kpi warn"><b>{{ sm.signals_applied }}</b>{{ _("signals already applied to the structure") }}</div>{% endif %}
+        {% if sm.decision_cases %}<div class="rp-kpi {% if sm.decision_cases_with_human_work %}warn{% endif %}"><b>{{ sm.decision_cases }}</b>{{ _("decision cases") }} — {{ sm.decision_cases_with_human_work }} {{ _("advanced beyond draft") }}</div>{% endif %}
+        {% if sm.node_proposals %}<div class="rp-kpi"><b>{{ sm.node_proposals }}</b>{{ _("node proposals") }}</div>{% endif %}
+        {% if sm.analyst_evidence %}<div class="rp-kpi warn"><b>{{ sm.analyst_evidence }}</b>{{ _("analyst-tagged evidence links") }}</div>{% endif %}
+        {% if sm.ai_evidence %}<div class="rp-kpi"><b>{{ sm.ai_evidence }}</b>{{ _("AI evidence links (rebuilt)") }}</div>{% endif %}
+    </div>
+    <div class="rp-muted" style="font-size:.76rem;">
+        {{ _("Rows marked with an orange bar carry human work (arbitration, intensity, note, revisions, application to the structure, validation). Items are listed with those first.") }}
+        <label style="margin-left:.8rem;"><input type="checkbox" id="rp-only-human" data-on-change='[["call","rpFilter",[],0]]'> {{ _("Show only items with analyst work") }}</label>
+    </div>
+
+    {% macro more(key) %}{% if details.truncated[key] %}<div class="rp-muted" style="font-size:0.75rem;margin-top:.3rem;">… {{ details.truncated[key] }} {{ _("more not shown") }}</div>{% endif %}{% endmacro %}
+
+    {% if details.signals %}
+    <div class="rp-h2">{{ _("Signals") }} <small>{{ _("what they say, what the analyst did with them") }}</small></div>
+    <div class="rp-scroll"><table class="rp-table">
+        <thead><tr><th>#</th><th>{{ _("Signal") }}</th><th>{{ _("Source") }}</th><th>{{ _("DC anchor") }}</th><th>{{ _("Class / direction") }}</th><th>{{ _("Status") }}</th><th>{{ _("Analyst work") }}</th><th>{{ _("Linked") }}</th></tr></thead>
+        <tbody>
+        {% for s in details.signals %}
+        <tr class="{% if s.human_work %}rp-human{% endif %}" data-human="{{ 1 if s.human_work else 0 }}">
+            <td>{{ s.id }}</td>
+            <td>{{ s.description }}{% if s.excerpt %}<div class="rp-quote">“{{ s.excerpt }}”</div>{% endif %}{% if s.note %}<div><strong>{{ _("Analyst note:") }}</strong> {{ s.note }}</div>{% endif %}</td>
+            <td class="rp-muted">{{ s.where }}{% if s.run %}<div>{{ _("run") }} #{{ s.run }}</div>{% endif %}</td>
+            <td>{{ s.dc_anchor }}</td>
+            <td>{{ s.signal_class }} {{ s.direction }}<div class="rp-muted">{{ s.dimension }}{% if s.confidence != "" %} · {{ s.confidence }}{% endif %}</div></td>
+            <td>{{ s.status }}{% if s.intensity %}<div class="rp-muted">{{ s.intensity }}</div>{% endif %}</td>
+            <td>{% for w in s.human_work %}<span class="rp-badge work">{{ w }}</span>{% else %}<span class="rp-muted">—</span>{% endfor %}</td>
+            <td class="rp-muted">{% if s.decision_cases %}{{ s.decision_cases }} {{ _("decision(s)") }}<br>{% endif %}{% if s.tensions %}{{ s.tensions }} {{ _("tension(s)") }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody></table></div>{{ more("signals") }}
+    {% endif %}
+
+    {% if details.decision_cases %}
+    <div class="rp-h2">{{ _("Decision cases grounded on these signals") }}</div>
+    <div class="rp-scroll"><table class="rp-table">
+        <thead><tr><th>#</th><th>{{ _("Case") }}</th><th>{{ _("Status") }}</th><th>{{ _("Severity") }}</th><th>{{ _("Owner") }}</th><th>{{ _("Signal") }}</th><th>{{ _("Progress made") }}</th></tr></thead>
+        <tbody>
+        {% for c in details.decision_cases %}
+        <tr class="{% if c.human_work %}rp-human{% endif %}" data-human="{{ 1 if c.human_work else 0 }}">
+            <td>{{ c.id }}</td><td><strong>{{ c.title }}</strong>{% if c.description %}<div class="rp-muted">{{ c.description }}</div>{% endif %}</td>
+            <td>{{ c.status }}</td><td>{{ c.severity }}</td><td>{{ c.owner or "—" }}</td><td>#{{ c.signal_id }}</td>
+            <td>{% for w in c.human_work %}<span class="rp-badge work">{{ w }}</span>{% else %}<span class="rp-muted">—</span>{% endfor %}</td>
+        </tr>
+        {% endfor %}
+        </tbody></table></div>{{ more("decision_cases") }}
+    {% endif %}
+
+    {% if details.analyst_evidence %}
+    <div class="rp-h2">{{ _("Evidence tagged by an analyst") }}</div>
+    <div class="rp-scroll"><table class="rp-table">
+        <thead><tr><th>{{ _("Linked to") }}</th><th>{{ _("Passage") }}</th><th>{{ _("Note") }}</th><th>{{ _("By") }}</th><th>{{ _("Date") }}</th></tr></thead>
+        <tbody>
+        {% for e in details.analyst_evidence %}
+        <tr class="rp-human" data-human="1"><td>{{ e.entity }}</td><td class="rp-muted">{{ e.where }}</td><td>{{ e.note or "—" }}</td><td>{{ e.by or "—" }}</td><td class="rp-muted">{{ e.date }}</td></tr>
+        {% endfor %}
+        </tbody></table></div>{{ more("analyst_evidence") }}
+    {% endif %}
+
+    {% if details.node_proposals %}
+    <div class="rp-h2">{{ _("Node proposals") }}</div>
+    <div class="rp-scroll"><table class="rp-table">
+        <thead><tr><th>#</th><th>{{ _("Proposed node") }}</th><th>{{ _("Level") }}</th><th>{{ _("Source") }}</th><th>{{ _("Status") }}</th><th>{{ _("Progress made") }}</th></tr></thead>
+        <tbody>
+        {% for n in details.node_proposals %}
+        <tr class="{% if n.human_work %}rp-human{% endif %}" data-human="{{ 1 if n.human_work else 0 }}">
+            <td>{{ n.id }}</td><td>{{ n.name }}</td><td>{{ n.target_level }}</td><td class="rp-muted">{{ n.where }}</td><td>{{ n.status }}</td>
+            <td>{% for w in n.human_work %}<span class="rp-badge work">{{ w }}</span>{% else %}<span class="rp-muted">—</span>{% endfor %}</td>
+        </tr>
+        {% endfor %}
+        </tbody></table></div>{{ more("node_proposals") }}
+    {% endif %}
+
+    {% if details.passages %}
+    <div class="rp-h2">{{ _("Passages that carry results") }} <small>{{ _("where in the document the impact sits") }}</small></div>
+    <div class="rp-scroll"><table class="rp-table">
+        <thead><tr><th>{{ _("Location") }}</th><th>{{ _("Passage") }}</th><th>{{ _("Signals") }}</th><th>{{ _("Analyst evidence") }}</th><th>{{ _("AI evidence") }}</th></tr></thead>
+        <tbody>
+        {% for p in details.passages %}
+        <tr data-human="{{ 1 if (p.analyst_evidence) else 0 }}"><td class="rp-muted">{{ p.where }}</td><td>{{ p.excerpt }}</td><td>{{ p.signals }}</td><td>{{ p.analyst_evidence }}</td><td>{{ p.ai_evidence }}</td></tr>
+        {% endfor %}
+        </tbody></table></div>{{ more("passages") }}
+    {% endif %}
+
+    {% if impact.deleted or impact.unlinked %}
+    <details style="margin-top:1.2rem;font-size:.8rem;">
+        <summary style="cursor:pointer;">{{ _("All tables affected (technical view)") }}</summary>
+        <table class="rp-table" style="margin-top:.4rem;max-width:520px;">
+            <tbody>
+            {% for label, n in impact.deleted.items() %}<tr><td>{{ _("deleted") }}</td><td>{{ label }}</td><td style="text-align:right;">{{ n }}</td></tr>{% endfor %}
+            {% for label, n in impact.unlinked.items() %}<tr><td>{{ _("link cleared") }}</td><td>{{ label }}</td><td style="text-align:right;">{{ n }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </details>
+    {% endif %}
+
+    <div class="toast-inline toast-info" style="margin:1.2rem 0 .6rem;font-size:.8rem;">
+        {{ _("If you confirm, everything listed here is first saved in an archive (readable report + complete data, with the original ids) that you can download afterwards. Annotations are never deleted: those attached to deleted passages, signals, tensions or decision cases are moved onto the document, labelled with where they came from, and flagged for review.") }}
+    </div>
+    <div class="rp-muted" style="font-size:.8rem;margin:.6rem 0 1.2rem;">
+        {{ _("To keep the current results and try other models or settings, create a new project from these documents instead.") }}
+    </div>
+
+    <div style="display:flex;gap:.6rem;justify-content:flex-end;">
+        <a class="btn btn-secondary" href="/projects/{{ doc.project_id }}/documents#doc-{{ doc.id }}">{{ _("Cancel") }}</a>
+        {% if can_confirm %}
+        <form method="POST" action="/projects/{{ doc.project_id }}/documents/{{ doc.id }}/reparse">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="confirm" value="1">
+            <button type="submit" class="btn btn-danger">{{ _("Delete these results and re-parse") }}</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+<script nonce="{{ csp_nonce() }}">
+function rpFilter() {
+    var only = document.getElementById('rp-only-human').checked;
+    document.querySelectorAll('.rp-table tr[data-human]').forEach(function (tr) {
+        tr.style.display = (only && tr.getAttribute('data-human') === '0') ? 'none' : '';
+    });
+}
+</script>
+{% endblock %}

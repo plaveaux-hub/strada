@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}Cadenced Reviews — {{ project.name }} — STRADA{% endblock %}
+
+{% block extra_css %}<style>
+.rev-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:1rem; }
+.rev-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md);
+    padding:1rem 1.1rem; display:flex; flex-direction:column; gap:0.5rem; }
+.rev-card:hover { border-color:var(--primary-light); }
+.rev-freq { display:inline-block; padding:0.12rem 0.45rem; border-radius:3px; font-size:0.75rem;
+    font-weight:700; text-transform:uppercase; letter-spacing:0.06em; background:var(--surface-2); color:var(--text-muted); }
+.rev-status { display:inline-block; padding:0.12rem 0.45rem; border-radius:20px; font-size:0.75rem; font-weight:600; }
+.rev-status.draft     { background:var(--surface-2); color:var(--text-muted); }
+.rev-status.snapshot_taken { background:#dbeafe; color:#1e40af; }
+.rev-status.published  { background:#d1fae5; color:#065f46; }
+.rev-status.closed     { background:var(--surface-2); color:var(--text-muted); }
+/* Modal */
+.modal-back { position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:100;display:none;align-items:center;justify-content:center; }
+.modal-back.open { display:flex; }
+.modal-box { background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);
+    padding:1.5rem;width:420px;max-width:94vw; box-shadow:var(--shadow-lg); }
+.modal-title { font-size:1rem;font-weight:700;margin:0 0 1rem; }
+.form-row { margin-bottom:0.8rem; }
+.form-row label { display:block;font-size:0.75rem;font-weight:600;color:var(--text-muted);margin-bottom:0.3rem; }
+.form-row input,.form-row select { width:100%;padding:0.42rem 0.6rem;border:1px solid var(--border);
+    border-radius:var(--radius-sm);background:var(--surface);font-size:0.82rem;color:var(--text); }
+.modal-actions { display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem; }
+</style>{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a><span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a><span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}/decisions">{{ _("Decision Cases") }}</a><span class="breadcrumb-separator">/</span>
+    <span>{{ _("Cadenced Reviews") }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;flex-wrap:wrap;gap:0.75rem;">
+    <div>
+        <h1 style="font-size:1.3rem;font-weight:700;margin:0 0 0.2rem;">{{ _("Cadenced Reviews") }}</h1>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin:0;">{{ _("Governance cycles — quarterly, semi-annual, annual") }}</p>
+    </div>
+    {% if is_writer %}
+    <button class="btn btn-primary btn-sm" data-on-click='[["call","openNewModal",[],0]]'>{{ _("+ New Review") }}</button>
+    {% endif %}
+</div>
+
+{% if not reviews %}
+<div style="text-align:center;padding:3rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);">
+    <p style="font-size:0.9rem;color:var(--text-muted);margin-bottom:0.75rem;">{{ _("No cadenced reviews yet for this project.") }}</p>
+    {% if is_writer %}
+    <button class="btn btn-primary btn-sm" data-on-click='[["call","openNewModal",[],0]]'>{{ _("Create first review") }}</button>
+    {% endif %}
+</div>
+{% else %}
+<div class="rev-grid">
+{% for rev in reviews %}
+<div class="rev-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
+        <div>
+            <div style="font-size:0.9rem;font-weight:700;color:var(--text);">{{ rev.review_label }}</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.1rem;">
+                {% if rev.period_start %}{{ rev.period_start }}{% if rev.period_end %} → {{ rev.period_end }}{% endif %}{% endif %}
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:0.3rem;">
+            <span class="rev-freq">{{ rev.frequency }}</span>
+            <span class="rev-status {{ rev.status }}">{{ rev.status | replace('_',' ') | title }}</span>
+        </div>
+    </div>
+
+    <div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin-top:0.25rem;">
+        <div style="font-size:0.75rem;color:var(--text-muted);">
+            <span style="font-weight:600;color:var(--text);">{{ rev.cases_count }}</span> {{ _("case(s)") }}
+        </div>
+        {% if rev.sdri_current is not none %}
+        <div style="font-size:0.75rem;color:var(--text-muted);">
+            {{ _("SDRI") }} <span style="font-weight:600;color:var(--text);">{{ rev.sdri_current }}</span>
+        </div>
+        {% endif %}
+        {% if rev.has_snapshot %}
+        <div style="font-size:0.75rem;color:#065f46;font-weight:600;">{{ _("📸 Snapshot") }}</div>
+        {% endif %}
+    </div>
+
+    <div style="display:flex;gap:0.4rem;margin-top:0.4rem;flex-wrap:wrap;">
+        <a href="/projects/{{ project.id }}/decisions/reviews/{{ rev.id }}"
+           class="btn btn-secondary btn-sm" style="font-size:0.75rem;">{{ _("View →") }}</a>
+        {% if is_writer and not rev.has_snapshot %}
+        <button class="btn btn-ghost btn-sm" style="font-size:0.75rem;" data-on-click='[["call","takeSnapshot",[{{ (rev.id)|tojson }}],0]]'>{{ _("📸 Snapshot") }}</button>
+        {% endif %}
+        {% if is_writer and rev.status not in ['published','closed'] %}
+        <button class="btn btn-ghost btn-sm" style="font-size:0.75rem;" data-on-click='[["call","publishReview",[{{ (rev.id)|tojson }}],0]]'>{{ _("Publish") }}</button>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+</div>
+{% endif %}
+
+{% if is_writer %}
+<!-- New review modal -->
+<div class="modal-back" id="modal-new">
+    <div class="modal-box">
+        <div class="modal-title">{{ _("New Cadenced Review") }}</div>
+        <div class="form-row">
+            <label>{{ _("Label") }} <span style="color:var(--danger)">*</span></label>
+            <input type="text" id="nr-label" placeholder="{{ _('e.g. Q2 2026 Governance Review') }}">
+        </div>
+        <div class="form-row">
+            <label>{{ _("Frequency") }}</label>
+            <select id="nr-freq">
+                <option value="quarterly">{{ _("Quarterly") }}</option>
+                <option value="semi_annual">{{ _("Semi-annual") }}</option>
+                <option value="annual">{{ _("Annual") }}</option>
+                <option value="monthly">{{ _("Monthly") }}</option>
+            </select>
+        </div>
+        <div class="form-row">
+            <label>{{ _("Period start (e.g. 2026-Q1 or 2026-01)") }}</label>
+            <input type="text" id="nr-start" placeholder="2026-Q2">
+        </div>
+        <div class="form-row">
+            <label>{{ _("Period end") }}</label>
+            <input type="text" id="nr-end" placeholder="2026-Q2">
+        </div>
+        <div class="form-row">
+            <label>{{ _("Review date (optional)") }}</label>
+            <input type="date" id="nr-date">
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-ghost btn-sm" data-on-click='[["call","closeNewModal",[],0]]'>{{ _("Cancel") }}</button>
+            <button class="btn btn-primary btn-sm" data-on-click='[["call","submitNewReview",[],0]]'>{{ _("Create") }}</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Label is required": _("Label is required"), "Review created": _("Review created"), "Take a portfolio snapshot for this review?": _("Take a portfolio snapshot for this review?"), "Snapshot taken": _("Snapshot taken"), "Publish this review? It will be marked as official.": _("Publish this review? It will be marked as official."), "Review published": _("Review published")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID = {{ project.id }};
+
+function openNewModal()  { document.getElementById('modal-new').classList.add('open'); }
+function closeNewModal() { document.getElementById('modal-new').classList.remove('open'); }
+document.getElementById('modal-new')?.addEventListener('click', e => { if (e.target.id==='modal-new') closeNewModal(); });
+
+async function submitNewReview() {
+    const label = document.getElementById('nr-label').value.trim();
+    if (!label) { showToast(_t('Label is required'),'warning'); return; }
+    const body = {
+        review_label:  label,
+        frequency:     document.getElementById('nr-freq').value,
+        period_start:  document.getElementById('nr-start').value.trim() || null,
+        period_end:    document.getElementById('nr-end').value.trim() || null,
+        review_date:   document.getElementById('nr-date').value || null,
+    };
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/reviews`,
+            { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+        if (!r.ok) { const d = await r.json(); throw new Error(d.error||`HTTP ${r.status}`); }
+        const d = await r.json();
+        showToast(_t('Review created'),'success');
+        setTimeout(() => window.location.href = `/projects/${PROJECT_ID}/decisions/reviews/${d.id}`, 500);
+    } catch(e) { showToast('Failed: '+e.message,'error'); }
+}
+
+async function takeSnapshot(reviewId) {
+    if (!confirm(_t('Take a portfolio snapshot for this review?'))) return;
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/reviews/${reviewId}/snapshot`,
+            { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+        if (!r.ok) { const d = await r.json(); throw new Error(d.error||`HTTP ${r.status}`); }
+        showToast(_t('Snapshot taken'),'success');
+        setTimeout(() => location.reload(), 600);
+    } catch(e) { showToast('Failed: '+e.message,'error'); }
+}
+
+async function publishReview(reviewId) {
+    if (!confirm(_t('Publish this review? It will be marked as official.'))) return;
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/reviews/${reviewId}/publish`,
+            { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+        if (!r.ok) { const d = await r.json(); throw new Error(d.error||`HTTP ${r.status}`); }
+        showToast(_t('Review published'),'success');
+        setTimeout(() => location.reload(), 600);
+    } catch(e) { showToast('Failed: '+e.message,'error'); }
+}
+</script>
+{% endblock %}

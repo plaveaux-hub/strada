@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% block title %}User Management — STRADA{% endblock %}
+
+{% block content %}
+<style>
+.admin-section { margin-bottom: 2rem; }
+.inline-edit   { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.actions-cell  { white-space: nowrap; display: flex; gap: .3rem; align-items: center; }
+.contact-cell  { font-size: .75rem; color: var(--text2); line-height: 1.6; }
+.contact-cell a { color: var(--strada-accent,#5B4FD3); text-decoration: none; }
+.contact-cell a:hover { text-decoration: underline; }
+.edit-modal-overlay {
+    display: none; position: fixed; inset: 0; z-index: 500;
+    background: rgba(14,16,30,.35); backdrop-filter: blur(6px);
+}
+.edit-modal-overlay.open { display: flex; align-items: center; justify-content: center; }
+.edit-modal {
+    background: var(--modal-bg, rgba(255,255,255,.92));
+    backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid var(--modal-border, rgba(255,255,255,.9));
+    border-radius: 20px;
+    box-shadow: 0 24px 64px rgba(0,0,0,.18);
+    width: min(520px, 94vw); padding: 1.5rem;
+    animation: modalIn .2s cubic-bezier(.4,0,.2,1);
+}
+@keyframes modalIn { from { opacity:0; transform:scale(.97) translateY(8px) } to { opacity:1; transform:none } }
+.edit-modal-title { font-size: 1rem; font-weight: 800; margin-bottom: 1rem; }
+.edit-field { display: flex; flex-direction: column; gap: .3rem; margin-bottom: .75rem; }
+.edit-field label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text3); }
+.edit-field input, .edit-field select {
+    padding: .4rem .7rem; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface-2); color: var(--text1); font-size: .83rem; font-family: inherit;
+}
+.edit-field input:focus, .edit-field select:focus {
+    outline: none; border-color: var(--strada-accent,#5B4FD3);
+    box-shadow: 0 0 0 3px rgba(var(--strada-accent-rgb,91,79,211),.1);
+}
+.edit-row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.edit-footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+</style>
+
+{% set LANG_NAMES = {
+    "en": _("English"), "fr": _("French"), "de": _("German"),
+    "es": _("Spanish"), "it": _("Italian"), "nl": _("Dutch"), "pt": _("Portuguese")
+} %}
+
+<div class="page-header">
+    <h1>{{ _("User Management") }}</h1>
+    <p class="page-subtitle">{{ _("Create, edit, and manage STRADA users") }}</p>
+</div>
+
+{% if request.query_params.get('error') == 'exists' %}
+<div class="alert alert-error">{{ _("A user with that username already exists.") }}</div>
+{% endif %}
+{% if request.query_params.get('saved') %}
+<div class="alert alert-success">{{ _("User updated successfully.") }}</div>
+{% endif %}
+
+<!-- Create user form -->
+<div class="admin-section">
+    <h2 class="section-title">{{ _("Create New User") }}</h2>
+    <form method="POST" action="/admin/users/create" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="form-row" style="flex-wrap:wrap;gap:.6rem;">
+            <div class="form-group">
+                <label>{{ _("Username") }}</label>
+                <input type="text" name="username" required placeholder="{{ _('jdoe') }}" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Display Name") }}</label>
+                <input type="text" name="display_name" required placeholder="{{ _('John Doe') }}">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Password") }}</label>
+                <input type="password" name="password" required placeholder="{{ _('Initial password') }}" autocomplete="new-password">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Role") }}</label>
+                <select name="role">
+                    {% for r in roles %}
+                    <option value="{{ r }}" {% if r == 'analyst' %}selected{% endif %}>{{ r | capitalize }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>{{ _("Language") }}</label>
+                <select name="language">
+                    {% for l in languages %}
+                    <option value="{{ l }}" {% if l == 'en' %}selected{% endif %}>{{ LANG_NAMES.get(l, l) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <!-- Contact (optional at creation) -->
+            <div class="form-group">
+                <label>{{ _("Email") }}</label>
+                <input type="email" name="email" placeholder="{{ _('user@example.com') }}" maxlength="320">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Office Phone") }}</label>
+                <input type="tel" name="phone_office" placeholder="+32 2 000 00 00" maxlength="50">
+            </div>
+            <div class="form-group">
+                <label>{{ _("Mobile Phone") }}</label>
+                <input type="tel" name="phone_mobile" placeholder="+32 4## ### ###" maxlength="50">
+            </div>
+            <div class="form-group" style="flex-shrink:0;justify-content:flex-end;">
+                <label style="display:block;font-size:0.75rem;visibility:hidden;">_</label>
+                <button type="submit" class="btn btn-primary">{{ _("Create User") }}</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- User list -->
+<div class="admin-section">
+    <h2 class="section-title">{{ _("All Users") }}</h2>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>{{ _("Username") }}</th>
+                <th>{{ _("Display Name") }}</th>
+                <th>{{ _("Role") }}</th>
+                <th>{{ _("Contact") }}</th>
+                <th>{{ _("Status") }}</th>
+                <th>{{ _("Actions") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for u in users %}
+            <tr>
+                <td><code style="font-size:.78rem;">{{ u.username }}</code></td>
+                <td>{{ u.display_name }}</td>
+                <td>
+                    <span style="font-size:0.75rem;font-weight:700;padding:.15rem .5rem;border-radius:5px;
+                          background:rgba(var(--strada-accent-rgb,91,79,211),.1);color:var(--strada-accent,#5B4FD3);">
+                        {{ u.role }}
+                    </span>
+                </td>
+                <td class="contact-cell">
+                    {% if u.email %}
+                    <div>✉ <a href="mailto:{{ u.email }}">{{ u.email }}</a></div>
+                    {% endif %}
+                    {% if u.phone_office %}
+                    <div>📞 {{ u.phone_office }}</div>
+                    {% endif %}
+                    {% if u.phone_mobile %}
+                    <div>📱 {{ u.phone_mobile }}</div>
+                    {% endif %}
+                    {% if not u.email and not u.phone_office and not u.phone_mobile %}
+                    <span style="color:var(--text3);font-size:0.75rem;font-style:italic;">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if u.active %}
+                    <span style="color:#22c55e;font-size:.75rem;font-weight:600;">{{ _("● Active") }}</span>
+                    {% else %}
+                    <span style="color:var(--text3);font-size:.75rem;">{{ _("○ Inactive") }}</span>
+                    {% endif %}
+                </td>
+                <td class="actions-cell">
+                    <button class="btn btn-ghost btn-sm"
+                        data-on-click='[["call","openEditModal",[{{ (u.id)|tojson }},{{ (u.username|htmlattr_json)|tojson }},{{ (u.display_name|htmlattr_json)|tojson }},{{ (u.role|htmlattr_json)|tojson }},{{ (u.active|htmlattr_json)|tojson }},{{ ((u.email or '')|htmlattr_json)|tojson }},{{ ((u.phone_office or '')|htmlattr_json)|tojson }},{{ ((u.phone_mobile or '')|htmlattr_json)|tojson }},{{ ((u.language or 'en')|htmlattr_json)|tojson }}],0]]'>
+                        {{ _("Edit") }}
+                    </button>
+                    {% if u.id != current_user.id %}
+                    <form method="POST" action="/admin/users/{{ u.id }}/toggle" style="display:inline;">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn btn-ghost btn-sm"
+                            style="color:{% if u.active %}var(--danger,#ef4444){% else %}#22c55e{% endif %};">
+                            {{ 'Deactivate' if u.active else 'Activate' }}
+                        </button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Edit modal -->
+<div class="edit-modal-overlay" id="edit-overlay" data-on-click='[["when_self",[["call","closeEditModal",[],0]]]]'>
+    <div class="edit-modal">
+        <div class="edit-modal-title" id="edit-modal-title">{{ _("Edit User") }}</div>
+        <form method="POST" id="edit-form">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <div class="edit-row">
+                <div class="edit-field">
+                    <label>{{ _("Display Name") }}</label>
+                    <input type="text" name="display_name" id="edit-display-name" required maxlength="200">
+                </div>
+                <div class="edit-field">
+                    <label>{{ _("Role") }}</label>
+                    <select name="role" id="edit-role">
+                        {% for r in roles %}
+                        <option value="{{ r }}">{{ r | capitalize }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="edit-field">
+                <label>{{ _("Email") }}</label>
+                <input type="email" name="email" id="edit-email" maxlength="320" placeholder="{{ _('user@example.com') }}">
+            </div>
+            <div class="edit-row">
+                <div class="edit-field">
+                    <label>{{ _("Office Phone") }}</label>
+                    <input type="tel" name="phone_office" id="edit-phone-office" maxlength="50" placeholder="+32 2 000 00 00">
+                </div>
+                <div class="edit-field">
+                    <label>{{ _("Mobile Phone") }}</label>
+                    <input type="tel" name="phone_mobile" id="edit-phone-mobile" maxlength="50" placeholder="+32 4## ### ###">
+                </div>
+            </div>
+            <div class="edit-row">
+                <div class="edit-field">
+                    <label>{{ _("Status") }}</label>
+                    <select name="active" id="edit-active">
+                        <option value="1">{{ _("Active") }}</option>
+                        <option value="0">{{ _("Inactive") }}</option>
+                    </select>
+                </div>
+                <div class="edit-field">
+                    <label>{{ _("Language") }}</label>
+                    <select name="language" id="edit-language">
+                        {% for l in languages %}
+                        <option value="{{ l }}">{{ LANG_NAMES.get(l, l) }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="edit-footer">
+                <button type="button" class="btn btn-ghost" data-on-click='[["call","closeEditModal",[],0]]'>{{ _("Cancel") }}</button>
+                <button type="submit" class="btn btn-primary">{{ _("Save Changes") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Edit User \u2014 @": _("Edit User \u2014 @")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+function openEditModal(id, username, displayName, role, active, email, phoneOffice, phoneMobile, language) {
+    document.getElementById('edit-modal-title').textContent = _t('Edit User — @') + username;
+    document.getElementById('edit-form').action = '/admin/users/' + id + '/edit';
+    document.getElementById('edit-display-name').value = displayName;
+    document.getElementById('edit-role').value = role;
+    document.getElementById('edit-active').value = active ? '1' : '0';
+    document.getElementById('edit-email').value = email || '';
+    document.getElementById('edit-phone-office').value = phoneOffice || '';
+    document.getElementById('edit-phone-mobile').value = phoneMobile || '';
+    document.getElementById('edit-language').value = language || 'en';
+    document.getElementById('edit-overlay').classList.add('open');
+}
+function closeEditModal() {
+    document.getElementById('edit-overlay').classList.remove('open');
+}
+document.addEventListener('keydown', e => { if(e.key==='Escape') closeEditModal(); });
+</script>
+{% endblock %}

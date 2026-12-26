@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}Portfolio Rebalancing — {{ project.name }}{% endblock %}
+
+{% block extra_css %}<style>
+/* ── Portfolio shell ── */
+.pf-shell { display:flex; flex-direction:column; gap:16px; }
+.pf-hdr { display:flex; align-items:center; justify-content:space-between;
+  padding:14px 0 12px; border-bottom:1px solid var(--border); margin-bottom:4px; }
+.pf-hdr-left { display:flex; align-items:center; gap:10px; }
+.pf-icon { width:32px; height:32px; border-radius:8px; flex-shrink:0;
+  background:rgba(91,79,211,.12); border:1px solid rgba(91,79,211,.25);
+  display:flex; align-items:center; justify-content:center;
+  color:#a78bfa; font-size:14px; }
+.pf-title { font-size:15px; font-weight:600; color:var(--text); letter-spacing:-.2px; }
+.pf-sub   { font-size:12px; color:var(--text-faint,#555c70); margin-top:2px; }
+
+/* ── Summary ribbon ── */
+.pf-ribbon {
+  display:grid; grid-template-columns:repeat(6,1fr);
+  background:var(--surface-2,#1e222d); border:1px solid var(--border);
+  border-radius:10px; overflow:hidden;
+}
+.pf-kpi { padding:12px 14px; border-right:1px solid var(--border); }
+.pf-kpi:last-child { border-right:none; }
+.pf-kpi-label { font-size:12px; font-weight:700; text-transform:uppercase;
+  letter-spacing:.07em; color:var(--text-faint,#555c70); margin-bottom:4px; }
+.pf-kpi-val { font-size:1.4rem; font-weight:700; font-variant-numeric:tabular-nums;
+  line-height:1; }
+
+/* ── Action filter bar ── */
+.pf-filters { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.pf-filter-btn {
+  padding:4px 12px; border-radius:20px; font-size:12px; font-weight:600;
+  border:1px solid var(--border); background:transparent;
+  color:var(--text-muted); cursor:pointer; transition:all .15s;
+}
+.pf-filter-btn:hover   { border-color:var(--primary-light,#4f8cff); color:var(--text); }
+.pf-filter-btn.active  { background:var(--primary-light,#4f8cff);
+  border-color:var(--primary-light,#4f8cff); color:#fff; }
+.pf-filter-btn[data-action="invest"]   .pf-dot { background:#4f8cff; }
+.pf-filter-btn[data-action="pause"]    .pf-dot { background:#ef4444; }
+.pf-filter-btn[data-action="relaunch"] .pf-dot { background:#f59e0b; }
+.pf-filter-btn[data-action="maintain"] .pf-dot { background:#34d399; }
+.pf-filter-btn[data-action="watch"]    .pf-dot { background:#9498ae; }
+.pf-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; }
+
+/* ── DC table ── */
+.pf-table { width:100%; border-collapse:collapse; font-size:12px; }
+.pf-table th {
+  padding:8px 12px; text-align:left; font-size:12px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.07em; color:var(--text-faint,#555c70);
+  border-bottom:2px solid var(--border); white-space:nowrap;
+}
+.pf-table th.right { text-align:right; }
+.pf-table td { padding:9px 12px; border-bottom:1px solid var(--border); vertical-align:middle; }
+.pf-table tr:last-child td { border-bottom:none; }
+.pf-table tbody tr { transition:background .1s; }
+.pf-table tbody tr:hover { background:rgba(255,255,255,.03); }
+
+/* ── RPS gauge ── */
+.rps-wrap { display:flex; align-items:center; gap:7px; }
+.rps-val  { font-size:13px; font-weight:700; font-variant-numeric:tabular-nums;
+  min-width:28px; text-align:right; }
+.rps-bar  { flex:1; height:5px; border-radius:3px;
+  background:var(--border); overflow:hidden; min-width:48px; }
+.rps-fill { height:100%; border-radius:3px; transition:width .4s; }
+
+/* ── Action badge ── */
+.action-badge {
+  display:inline-flex; align-items:center; gap:4px;
+  padding:3px 8px; border-radius:12px; font-size:12px; font-weight:700;
+  text-transform:uppercase; letter-spacing:.05em; white-space:nowrap;
+}
+.action-invest   { background:rgba(79,140,255,.15);  color:#4f8cff;  border:1px solid rgba(79,140,255,.25); }
+.action-maintain { background:rgba(52,211,153,.12);  color:#34d399;  border:1px solid rgba(52,211,153,.2); }
+.action-watch    { background:rgba(148,152,174,.12); color:#9498ae;  border:1px solid rgba(148,152,174,.2); }
+.action-pause    { background:rgba(239,68,68,.12);   color:#ef4444;  border:1px solid rgba(239,68,68,.2); }
+.action-relaunch { background:rgba(245,158,11,.12);  color:#f59e0b;  border:1px solid rgba(245,158,11,.2); }
+
+/* ── Strain pills ── */
+.strain-pill {
+  font-size:12px; font-weight:600; padding:2px 6px; border-radius:4px;
+  background:rgba(239,68,68,.1); color:#ef4444;
+  border:1px solid rgba(239,68,68,.2); margin-left:4px;
+}
+
+/* ── Card wrapper ── */
+.pf-card { background:var(--surface,rgba(24,27,36,.72));
+  border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+.pf-card-pad { padding:0 4px; }
+
+[data-theme="light"] .pf-ribbon { background:var(--surface-2,#f5f6f8); }
+[data-theme="light"] .pf-card   { background:var(--surface,#fff); }
+</style>{% endblock %}
+
+{% block content %}
+<div class="pf-shell">
+
+  {# ── Header ── #}
+  <div class="pf-hdr">
+    <div class="pf-hdr-left">
+      <div class="pf-icon">⚖</div>
+      <div>
+        <div class="pf-title">{{ _("Portfolio Rebalancing — Module 5.2") }}</div>
+        <div class="pf-sub">{{ _("%(name)s · Ranked by Risk-Priority Score (RPS)", name=project.name) }}</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="btn btn-ghost btn-sm" data-on-click='[["call","refreshPortfolio",[],0]]' id="pf-refresh">{{ _("↺ Refresh") }}</button>
+      <a href="/projects/{{ project.id }}/decisions" class="btn btn-secondary btn-sm">{{ _("← Decision Cases") }}</a>
+    </div>
+  </div>
+
+  {% if error %}
+  <div class="alert alert-danger">{{ error }}</div>
+  {% else %}
+
+  {% set s = snapshot.get('summary', {}) %}
+
+  {# ── Summary ribbon ── #}
+  <div class="pf-ribbon">
+    <div class="pf-kpi">
+      <div class="pf-kpi-label">{{ _("Active DCs") }}</div>
+      <div class="pf-kpi-val" style="color:var(--text);">{{ s.get('total_dcs',0) }}</div>
+    </div>
+    <div class="pf-kpi">
+      <div class="pf-kpi-label">{{ _("🔵 Invest") }}</div>
+      <div class="pf-kpi-val" style="color:#4f8cff;">{{ s.get('invest_count',0) }}</div>
+    </div>
+    <div class="pf-kpi">
+      <div class="pf-kpi-label">{{ _("🟢 Maintain") }}</div>
+      <div class="pf-kpi-val" style="color:#34d399;">{{ s.get('maintain_count',0) }}</div>
+    </div>
+    <div class="pf-kpi">
+      <div class="pf-kpi-label">{{ _("⚪ Watch") }}</div>
+      <div class="pf-kpi-val" style="color:#9498ae;">{{ s.get('watch_count',0) }}</div>
+    </div>
+    <div class="pf-kpi">
+      <div class="pf-kpi-label">{{ _("🔴 Pause") }}</div>
+      <div class="pf-kpi-val" style="color:#ef4444;">{{ s.get('pause_count',0) }}</div>
+    </div>
+    <div class="pf-kpi">
+      <div class="pf-kpi-label">{{ _("🟡 Relaunch") }}</div>
+      <div class="pf-kpi-val" style="color:#f59e0b;">{{ s.get('relaunch_count',0) }}</div>
+    </div>
+  </div>
+
+  {# ── Filter bar ── #}
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+    <div class="pf-filters" id="pf-filter-bar">
+      <button class="pf-filter-btn active" data-action="all" data-on-click='[["call","filterDCs",["all",{"$":"el"}],0]]'>{{ _("All DCs") }}</button>
+      <button class="pf-filter-btn" data-action="pause"    data-on-click='[["call","filterDCs",["pause",{"$":"el"}],0]]'>
+        <span class="pf-dot" style="background:#ef4444;"></span>{{ _("Pause (%(get_pause_count_0)s)", get_pause_count_0=s.get('pause_count',0)) }}
+      </button>
+      <button class="pf-filter-btn" data-action="invest"   data-on-click='[["call","filterDCs",["invest",{"$":"el"}],0]]'>
+        <span class="pf-dot" style="background:#4f8cff;"></span>{{ _("Invest (%(get_invest_count_0)s)", get_invest_count_0=s.get('invest_count',0)) }}
+      </button>
+      <button class="pf-filter-btn" data-action="relaunch" data-on-click='[["call","filterDCs",["relaunch",{"$":"el"}],0]]'>
+        <span class="pf-dot" style="background:#f59e0b;"></span>{{ _("Relaunch (%(get_relaunch_count_0)s)", get_relaunch_count_0=s.get('relaunch_count',0)) }}
+      </button>
+      <button class="pf-filter-btn" data-action="maintain" data-on-click='[["call","filterDCs",["maintain",{"$":"el"}],0]]'>
+        <span class="pf-dot" style="background:#34d399;"></span>{{ _("Maintain (%(get_maintain_count_0)s)", get_maintain_count_0=s.get('maintain_count',0)) }}
+      </button>
+      <button class="pf-filter-btn" data-action="watch"    data-on-click='[["call","filterDCs",["watch",{"$":"el"}],0]]'>
+        <span class="pf-dot" style="background:#9498ae;"></span>{{ _("Watch (%(get_watch_count_0)s)", get_watch_count_0=s.get('watch_count',0)) }}
+      </button>
+    </div>
+    <div style="font-size:12px;color:var(--text-faint,#555c70);">
+      {{ _("%(get_high_rps_count_0)s DC(s) with RPS ≥ 70", get_high_rps_count_0=s.get('high_rps_count',0)) }}
+    </div>
+  </div>
+
+  {# ── DC Table ── #}
+  {% set dcs = snapshot.get('dcs', []) %}
+  {% if dcs %}
+  <div class="pf-card">
+    <div class="pf-card-pad">
+      <table class="pf-table" id="pf-table">
+        <thead>
+          <tr>
+            <th style="width:36%;">{{ _("Data Capability") }}</th>
+            <th style="width:16%;">{{ _("RPS") }}</th>
+            <th>{{ _("Action") }}</th>
+            <th class="right">{{ _("Signals") }}</th>
+            <th class="right">{{ _("Cases") }}</th>
+            <th class="right">{{ _("Drift") }}</th>
+            <th style="width:12%;">{{ _("EUF (U/F)") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for dc in dcs %}
+          {% set rps = dc.rps %}
+          {% set rps_color = '#ef4444' if rps >= 70 else '#f59e0b' if rps >= 40 else '#9498ae' %}
+          <tr class="pf-row" data-action="{{ dc.action }}">
+            <td>
+              <div style="font-weight:600;color:var(--text);font-size:12px;">{{ dc.dc_label }}</div>
+              <div style="font-size:12px;color:var(--text-faint,#555c70);margin-top:1px;">{{ dc.dc_id }}</div>
+              {% if dc.budget_strain %}<span class="strain-pill">{{ _("Budget") }}</span>{% endif %}
+              {% if dc.roadmap_strain %}<span class="strain-pill">{{ _("Roadmap") }}</span>{% endif %}
+            </td>
+            <td>
+              <div class="rps-wrap">
+                <span class="rps-val" style="color:{{ rps_color }};">{{ rps }}</span>
+                <div class="rps-bar">
+                  <div class="rps-fill" style="width:{{ rps }}%;background:{{ rps_color }};"></div>
+                </div>
+              </div>
+            </td>
+            <td>
+              <span class="action-badge action-{{ dc.action }}">
+                {% if dc.action == 'invest' %}🔵{% elif dc.action == 'maintain' %}🟢{% elif dc.action == 'watch' %}⚪{% elif dc.action == 'pause' %}🔴{% elif dc.action == 'relaunch' %}🟡{% endif %}
+                {{ dc.action }}
+              </span>
+            </td>
+            <td class="right" style="font-variant-numeric:tabular-nums;">
+              <span style="color:{% if dc.signal_readiness_max >= 75 %}#ef4444{% elif dc.signal_readiness_max >= 50 %}#f59e0b{% else %}var(--text-muted){% endif %};">
+                {{ dc.signal_count_validated }}
+              </span>
+              {% if dc.signal_readiness_max > 0 %}
+              <div style="font-size:12px;color:var(--text-faint);">{{ _("max %(signal_readiness_max)s", signal_readiness_max=dc.signal_readiness_max) }}</div>
+              {% endif %}
+            </td>
+            <td class="right" style="font-variant-numeric:tabular-nums;">
+              {% if dc.case_count_active > 0 %}
+              <span style="color:#a78bfa;">{{ _("%(case_count_active)s open", case_count_active=dc.case_count_active) }}</span>
+              {% else %}—{% endif %}
+              {% if dc.case_count_closed > 0 %}
+              <div style="font-size:12px;color:var(--text-faint);">{{ _("%(case_count_closed)s closed", case_count_closed=dc.case_count_closed) }}</div>
+              {% endif %}
+            </td>
+            <td class="right" style="font-variant-numeric:tabular-nums;">
+              {% if dc.drift_open > 0 %}
+              <span style="color:#ef4444;font-weight:600;">{{ dc.drift_open }}</span>
+              {% else %}
+              <span style="color:var(--text-faint);">—</span>
+              {% endif %}
+            </td>
+            <td style="font-size:12px;font-variant-numeric:tabular-nums;">
+              {% if dc.best_option_usability is not none %}
+              <span title="{{ _('Usability') }}">U {{ (dc.best_option_usability * 100)|round|int }}%</span>
+              <span style="color:var(--border);margin:0 3px;">·</span>
+              <span title="{{ _('Feasibility') }}">F {{ (dc.best_option_feasibility * 100)|round|int if dc.best_option_feasibility is not none else '—' }}%</span>
+              {% else %}
+              <span style="color:var(--text-faint);">{{ _("no options") }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty-state" style="margin-top:2rem;">
+    <p>{{ _("No active Data Capabilities found. Activate DCs in the project settings first.") }}</p>
+  </div>
+  {% endif %}
+
+  {# ── Legend ── #}
+  <div style="font-size:12px;color:var(--text-faint,#555c70);padding:8px 0;
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;">
+    <div><strong style="color:#4f8cff;">{{ _("Invest") }}</strong> — {{ _("RPS ≥ 60, no open case, budget/roadmap under tension.") }}</div>
+    <div><strong style="color:#34d399;">{{ _("Maintain") }}</strong> {{ _("— Open or executing case, situation under control.") }}</div>
+    <div><strong style="color:#9498ae;">{{ _("Watch") }}</strong> {{ _("— Signals present, low readiness, no drift.") }}</div>
+    <div><strong style="color:#ef4444;">{{ _("Pause") }}</strong> {{ _("— Executing case with ≥ 2 unresolved drifts.") }}</div>
+    <div><strong style="color:#f59e0b;">{{ _("Relaunch") }}</strong> {{ _("— Abandoned case with new signals.") }}</div>
+    <div><strong>{{ _("RPS") }}</strong> {{ _("— Risk-Priority Score: signal 35% + drift 30% + budget 20% + case gap 15%.") }}</div>
+  </div>
+
+  {% endif %}
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+function filterDCs(action, btn) {
+  document.querySelectorAll('.pf-filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const rows = document.querySelectorAll('#pf-table .pf-row');
+  rows.forEach(r => {
+    r.style.display = (action === 'all' || r.dataset.action === action) ? '' : 'none';
+  });
+}
+
+async function refreshPortfolio() {
+  const btn = document.getElementById('pf-refresh');
+  btn.disabled = true; btn.textContent = '↺ Loading…';
+  try {
+    const r = await fetch(window.location.pathname + '/data');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    // Full reload is simplest — avoids re-rendering the full table client-side
+    window.location.reload();
+  } catch(e) {
+    alert('Refresh failed: ' + e.message);
+    btn.disabled = false; btn.textContent = '↺ Refresh';
+  }
+}
+</script>
+{% endblock %}

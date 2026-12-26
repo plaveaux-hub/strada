@@ -1,0 +1,1520 @@
+{% extends "base.html" %}
+{# ── DC tree lookups (ex_dc_to_macro, ex_dc_to_l1) built server-side in projects.py ── #}
+
+
+
+{% block extra_css %}
+<style>
+/* ── ExCom DC tree rows ── */
+.ex-l0-row td{padding:0.45rem 1rem;font-weight:700;font-size:0.75rem;letter-spacing:0.08em;background:var(--surface-2);color:var(--text);border-bottom:2px solid var(--border);}
+.ex-l1-row td{border-bottom:1px solid var(--border);}
+.ex-kpi{border:1px solid var(--border);border-radius:8px;padding:.6rem 1rem;font-size:.8rem;min-width:170px;}
+.ex-kpi strong{font-size:1.2rem;}
+.ex-kpi span{color:var(--text-muted);}
+.ex-l2-row{display:none;}.ex-l2-row.visible{display:table-row;}
+.ex-l2-row td{border-bottom:1px solid var(--border);background:var(--surface);color:var(--text-muted);}
+
+/* ── DC Anchor / DC Native toggle ── */
+.dc-tree-mode-toggle{display:inline-flex;border:1px solid var(--border);border-radius:5px;overflow:hidden;margin-bottom:0.75rem;}
+.dc-tree-mode-btn{padding:0.25rem 0.65rem;font-size:0.75rem;font-weight:600;border:none;cursor:pointer;background:var(--surface-2);color:var(--text-muted);transition:background .15s,color .15s;}
+.dc-tree-mode-btn.active{background:var(--strada-accent,#5B4FD3);color:#fff;}
+
+/* ── ExCom tables: dark thead, rounded corners, aerated ── */
+.ex-data-table{
+  border-collapse:separate;
+  border-spacing:0;
+  width:100%;
+  border:1px solid var(--border);
+  border-radius:8px;
+  overflow:hidden;
+}
+.ex-data-table th{
+  background:var(--nav-bg);
+  color:#fff;
+  font-size:0.75rem;
+  font-weight:600;
+  padding:0.6rem 1rem;
+  text-align:left;
+  white-space:nowrap;
+  letter-spacing:0.2px;
+}
+.ex-data-table th:first-child{border-radius:8px 0 0 0;}
+.ex-data-table th:last-child {border-radius:0 8px 0 0;}
+.ex-data-table td{
+  padding:0.5rem 1rem;
+  border-bottom:1px solid var(--border);
+  font-size:0.83rem;
+  vertical-align:middle;
+}
+.ex-data-table tbody tr:last-child td{border-bottom:none;}
+.ex-data-table .ex-l0-row td{border-bottom:2px solid var(--border);}
+
+/* ── Data Capability column: min-width so it breathes ── */
+.ex-data-table td:first-child,
+.ex-data-table th:first-child{min-width:260px;}
+
+/* ── Toggle + info buttons inside ex tables ── */
+.ex-data-table .mx-hdr-btn{width:18px;height:18px;font-size:0.75rem;}
+.ex-data-table .mx-hdr-toggle{
+  width:20px;height:20px;font-size:0.75rem;font-weight:700;
+  border:1.5px solid var(--text-muted);color:var(--text);
+  border-radius:4px;flex-shrink:0;
+}
+</style>
+{% endblock %}
+
+{% block title %}EXCOM Dashboard — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <strong>{{ _("ExCom") }}</strong></div>
+{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header-left">
+    <h1 class="page-title">{{ _("EXCOM Dashboard") }}</h1>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["excom",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+    <p class="page-subtitle">{{ project.name }}</p>
+  </div>
+  <div class="page-header-actions">
+    {% set _is_writer = is_writer is defined and is_writer %}
+    {% if not _is_writer %}{% set _role = user_project_role if user_project_role is defined else '' %}{% set _is_writer = _role in ('admin','analyst') or (current_user and current_user.role == 'admin') %}{% endif %}
+    {% if _is_writer %}
+    <a href="/projects/{{ project.id }}/excom/export/pdf" class="btn btn-secondary" target="_blank">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <path d="M4 12h8M8 2v8M5 7l3 3 3-3"/>
+      </svg>
+      {{ _("Export PDF") }}
+    </a>
+    <a href="/projects/{{ project.id }}/excom/export/pptx" class="btn btn-secondary" target="_blank">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <rect x="2" y="3" width="12" height="10" rx="1"/><path d="M5 7h4M5 10h2"/>
+      </svg>
+      {{ _("Export PPTX") }}
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+{# ══ v0.45 — FR-02: Executive Summary panel ════════════════════════════════ #}
+{% if executive_summary %}
+{% set es = executive_summary %}
+<div class="exec-summary-encart exec-summary-{{ es.overall_status }}" style="margin-bottom:1.5rem;">
+  <div style="display:flex;align-items:flex-start;gap:1rem;">
+    {# Status dot #}
+    <div style="flex-shrink:0;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.85rem;font-weight:800;margin-top:2px;
+      {% if es.overall_status == 'green' %}background:rgba(52,211,153,0.15);color:var(--success);
+      {% elif es.overall_status == 'amber' %}background:rgba(251,191,36,0.15);color:var(--warning);
+      {% else %}background:rgba(239,68,68,0.15);color:var(--danger);{% endif %}">
+      {% if es.overall_status == 'green' %}✓{% elif es.overall_status == 'amber' %}!{% else %}✕{% endif %}
+    </div>
+    <div style="flex:1;min-width:0;">
+      {# Headline #}
+      <div style="font-size:0.95rem;font-weight:600;color:var(--text);line-height:1.4;margin-bottom:0.5rem;">
+        {{ es.headline }}
+      </div>
+      {# Portfolio KPIs #}
+      <div style="display:flex;gap:1.5rem;flex-wrap:wrap;margin-bottom:0.75rem;font-size:0.8rem;color:var(--text);">
+        <span><strong>{{ es.dc_portfolio.total }}</strong> {{ _("active DCs") }}</span>
+        {% if es.dc_portfolio.improving > 0 %}
+        <span style="color:var(--success);">{{ _("↑ %(improving)s improving", improving=es.dc_portfolio.improving) }}</span>
+        {% endif %}
+        {% if es.dc_portfolio.degrading > 0 %}
+        <span style="color:var(--danger);">{{ _("↓ %(degrading)s degrading", degrading=es.dc_portfolio.degrading) }}</span>
+        {% endif %}
+        <span>{{ _("%(scored_pct)s%% matrices scored", scored_pct=es.matrix_coverage.scored_pct) }}</span>
+        {% if es.signals.validated_this_cycle > 0 %}
+        <span>{{ es.signals.validated_this_cycle }} {{ _("Signals") }} validated this cycle
+          {% if es.signals.strong_this_cycle > 0 %}
+          <span style="font-size:0.75rem;color:var(--success);">({{ es.signals.strong_this_cycle }} {{ _("Strong signals") }})</span>
+          {% endif %}
+        </span>
+        {% endif %}
+      </div>
+      {# Alerts #}
+      {% if es.alerts %}
+      <div style="margin-bottom:0.6rem;">
+        {% for alert in es.alerts[:3] %}
+        <div style="font-size:0.78rem;color:var(--text);line-height:1.5;">
+          <span style="color:var(--warning);font-weight:700;margin-right:0.3rem;">⚠</span>{{ alert }}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {# Movements #}
+      {% if es.movements %}
+      <div style="margin-bottom:0.6rem;">
+        {% for mov in es.movements %}
+        <div style="font-size:0.78rem;color:var(--text-muted);line-height:1.5;">{{ mov }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {# Next actions #}
+      {% if es.next_actions %}
+      <div style="border-top:1px solid var(--border);padding-top:0.5rem;margin-top:0.5rem;">
+        <span style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);font-weight:600;">{{ _("Suggested actions") }}</span>
+        {% for action in es.next_actions %}
+        <div style="font-size:0.78rem;color:var(--text);line-height:1.5;margin-top:0.2rem;">→ {{ action }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {# Health score summary (right) #}
+    <div style="flex-shrink:0;text-align:center;min-width:80px;">
+      {% set hs_mean = es.health_scores.mean %}
+      {% if hs_mean >= 75 %}{% set _hc = 'var(--success)' %}{% elif hs_mean >= 50 %}{% set _hc = 'var(--warning)' %}{% else %}{% set _hc = 'var(--danger)' %}{% endif %}
+      <div style="font-size:2rem;font-weight:800;color:{{ _hc }};line-height:1;">{{ hs_mean }}</div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">{{ _("Average Health") }}</div>
+      {% if es.health_scores.worst_5 %}
+      <div style="margin-top:0.5rem;text-align:left;">
+        {% for w in es.health_scores.worst_5[:3] %}
+        <div style="font-size:0.75rem;color:var(--text-muted);line-height:1.6;display:flex;align-items:center;gap:0.3rem;">
+          {% if w.score < 50 %}{% set _wc = 'var(--danger)' %}{% elif w.score < 75 %}{% set _wc = 'var(--warning)' %}{% else %}{% set _wc = 'var(--success)' %}{% endif %}
+          <span style="font-weight:700;color:{{ _wc }};min-width:22px;">{{ w.score }}</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;" title="{{ w.dc_label }}">{{ w.dc_label }}</span>
+          {% if w.trend == 'down' %}<span style="color:var(--danger);">↓</span>{% elif w.trend == 'up' %}<span style="color:var(--success);">↑</span>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<style>
+.exec-summary-encart { border-radius:var(--radius-md);padding:1.1rem 1.25rem;border:1px solid var(--border);border-left:4px solid var(--text-muted); }
+.exec-summary-green  { background:rgba(52,211,153,0.04);border-left-color:var(--success); }
+.exec-summary-amber  { background:rgba(251,191,36,0.04);border-left-color:var(--warning); }
+.exec-summary-red    { background:rgba(239,68,68,0.04);border-left-color:var(--danger); }
+/* BT gauge SVG ring */
+.bt-gauge { display:flex;flex-direction:column;align-items:center;flex-shrink:0; }
+.bt-gauge-svg { display:block; }
+.bt-gauge-ring-bg { fill:none;stroke:var(--surface-3,#22263a);stroke-width:6; }
+.bt-gauge-ring-fg { fill:none;stroke-width:6;stroke-linecap:round;
+    transform:rotate(-90deg);transform-origin:50% 50%;
+    transition:stroke-dashoffset .6s ease; }
+.bt-gauge-label { font-size:0.75rem;color:var(--text-muted);text-align:center; }
+</style>
+{% endif %}
+
+<!-- SDRI trend bar -->
+{% if sdri_current is not none %}
+<div style="display:flex; align-items:center; gap:1.5rem; margin-bottom:1.25rem;
+            background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md);
+            padding:0.75rem 1.25rem;">
+  <div style="flex-shrink:0; text-align:center;">
+    {% if sdri_current >= 60 %}{% set _sc = 'var(--danger)' %}
+    {% elif sdri_current >= 35 %}{% set _sc = 'var(--warning)' %}
+    {% else %}{% set _sc = 'var(--success)' %}{% endif %}
+    <div style="font-size:1.8rem; font-weight:800; color:{{ _sc }}; line-height:1;">{{ sdri_current | int }}</div>
+    <div style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em;">{{ _("SDRI") }}</div>
+    {% if sdri_delta is not none %}
+    <div style="font-size:0.75rem; font-weight:600; margin-top:2px;
+                color:{% if sdri_delta > 0 %}var(--danger){% elif sdri_delta < 0 %}var(--success){% else %}var(--text-muted){% endif %};">
+      {% if sdri_delta > 0 %}▲{% elif sdri_delta < 0 %}▼{% else %}–{% endif %}
+      {{ sdri_delta | abs | round(1) }}
+    </div>
+    {% endif %}
+  </div>
+  <!-- Sparkline -->
+  {% if sdri_trend | length >= 2 %}
+  <div style="flex:1; min-width:0;">
+    <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:4px;">{{ _("24-month trend") }}</div>
+    <svg viewBox="0 0 300 40" style="width:100%; height:40px; overflow:visible;">
+      {% set vals = sdri_trend | map(attribute='sdri_score') | list %}
+      {% set vmin = vals | min %}
+      {% set vmax = [vals | max, vmin + 1] | max %}
+      {% set step = 300 / (vals | length - 1) %}
+      {% for i in range(vals | length - 1) %}
+        {% set x1 = i * step %}
+        {% set x2 = (i + 1) * step %}
+        {% set y1 = 38 - ((vals[i] - vmin) / (vmax - vmin)) * 34 %}
+        {% set y2 = 38 - ((vals[i+1] - vmin) / (vmax - vmin)) * 34 %}
+        <line x1="{{ x1 }}" y1="{{ y1 }}" x2="{{ x2 }}" y2="{{ y2 }}"
+              stroke="var(--strada-accent)" stroke-width="2" stroke-linecap="round"/>
+      {% endfor %}
+      {% for i in range(vals | length) %}
+        {% set cx = i * step %}
+        {% set cy = 38 - ((vals[i] - vmin) / (vmax - vmin)) * 34 %}
+        <circle cx="{{ cx }}" cy="{{ cy }}" r="3" fill="var(--strada-accent)"/>
+        {% if i == vals | length - 1 %}
+        <text x="{{ cx }}" y="{{ cy - 6 }}" font-size="8" fill="var(--text-muted)"
+              text-anchor="middle">{{ vals[i] | round(0) | int }}</text>
+        {% endif %}
+      {% endfor %}
+    </svg>
+    <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-faint); margin-top:1px;">
+      <span>{{ sdri_trend[0].date }}</span>
+      <span>{{ sdri_trend[-1].date }}</span>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- Tab nav -->
+<div class="excom-tab-nav">
+  {% set tabs = [
+    ('bt',             _("BT Alignment")),
+    ('roadmap',        _("Roadmap Exposure")),
+    ('budget',         _("Budget & Risk")),
+    ('tensions',       _("Tensions")),
+    ('evolution',      _("Evolution")),
+    ('strong-signals', _("Strong Signals")),
+    ('realizations',   _("Realizations")),
+  ] %}
+  {% for tab_id, tab_label in tabs %}
+  <button class="excom-tab-btn {% if loop.first %}active{% endif %}"
+          data-on-click='[["call","showTab",[{{ (((tab_id)|string))|tojson }}],0]]'
+          id="tab-btn-{{ tab_id }}">
+    {{ tab_label }}
+  </button>
+  {% endfor %}
+</div>
+
+<!-- ══ Tab 1: BT Alignment ═══════════════════════════════════════════════════ -->
+<div id="tab-bt" class="excom-tab-panel">
+  <p class="tab-desc">
+    {{ _("Alignment between Business Targets and their supporting Data Capability chain (BT → CC → BP → DC).
+    Alignment score = impact-weighted share of the DC commitments that are met (0–100).") }}
+  </p>
+  {% set rx = readiness_excom or {} %}
+  {% if rx and (rx.accepted or rx.uncovered) %}
+  <div class="card" style="padding:0.8rem 1rem; margin-bottom:1rem; border-left:3px solid {{ '#DC2626' if rx.uncovered else '#D97706' }};">
+    <div style="display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap; align-items:baseline;">
+      <strong>{{ _("Data capabilities used below what is expected of them") }}</strong>
+      <a href="/projects/{{ project.id }}/readiness" style="font-size:0.78rem; color:var(--text-muted);">{{ _("Readiness") }} →</a>
+    </div>
+    {% if rx.uncovered %}
+    <div style="margin-top:0.4rem; font-size:0.82rem;"><span style="color:#DC2626; font-weight:700;">{{ rx.uncovered | length }} {{ _("uncovered risk(s)") }}</span>:
+      {% for u in rx.uncovered %}<a href="/projects/{{ project.id }}/readiness/dc/{{ u.dc }}" style="color:inherit;">{{ u.label }}</a>{% if u.bts %} <span style="color:var(--text-muted);">({{ u.bts | join(', ') }})</span>{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</div>
+    {% endif %}
+    {% if rx.accepted %}
+    <div style="margin-top:0.4rem; font-size:0.82rem;"><span style="color:#D97706; font-weight:700;">{{ rx.accepted | length }} {{ _("accepted risk(s)") }}</span></div>
+    <ul style="margin:0.2rem 0 0 1.1rem; font-size:0.8rem;">
+      {% for a in rx.accepted %}<li>{% if a.nature == 'regulatory' %}<strong style="color:#DC2626;">{{ _("Regulatory") }}</strong> · {% endif %}{{ a.label }} — {{ a.statement }}
+        <span style="color:var(--text-muted);">· {{ _("accepted by") }} {{ a.by }} · {{ _("until") }} {{ a.until }}{% if a.bts %} · {{ a.bts | join(', ') }}{% endif %}</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if not bt_alignment %}
+  <div class="empty-state">{{ _("No Business Targets defined for this project.") }}</div>
+  {% else %}
+  <div class="bt-grid">
+    {% for bt in bt_alignment %}
+    {% set score = bt.alignment_score | int %}
+    {% if score >= 70 %}{% set sc = 'var(--success)' %}{% set sc_bg = 'rgba(52,211,153,0.08)' %}
+    {% elif score >= 40 %}{% set sc = 'var(--warning)' %}{% set sc_bg = 'rgba(251,191,36,0.08)' %}
+    {% else %}{% set sc = 'var(--danger)' %}{% set sc_bg = 'rgba(239,68,68,0.08)' %}{% endif %}
+
+    <div class="bt-card">
+      <!-- Header row: score gauge + BT info -->
+      <div class="bt-card-header">
+        <!-- Gauge -->
+        <div class="bt-gauge">
+          {# SVG ring gauge — DataViz Vague 3 #}
+          {% set r = 26 %}
+          {% set circ = (2 * 3.14159 * r) | round(1) %}
+          {% set offset = (circ - (score / 100) * circ) | round(1) %}
+          <svg class="bt-gauge-svg" width="68" height="68" viewBox="0 0 68 68">
+            <circle class="bt-gauge-ring-bg" cx="34" cy="34" r="{{ r }}"/>
+            <circle class="bt-gauge-ring-fg"
+                    cx="34" cy="34" r="{{ r }}"
+                    stroke="{{ sc }}"
+                    stroke-dasharray="{{ circ }}"
+                    stroke-dashoffset="{{ offset }}"/>
+            <text x="34" y="37" text-anchor="middle"
+                  font-size="13" font-weight="700"
+                  fill="{{ sc }}" font-family="DM Sans,sans-serif">{{ score }}</text>
+          </svg>
+          <span class="bt-gauge-label">%</span>
+        </div>
+        <!-- BT info -->
+        <div class="bt-info">
+          <div class="bt-info-top">
+            <span class="badge badge-bt">{{ _("BT") }}</span>
+            <strong class="bt-name">{{ bt.bt_name }}</strong>
+            {% if bt.coarse %}<span class="bt-status-pill" style="border:1px dashed #b45309;color:#b45309;background:transparent;"
+                  title="{{ _('Part of this target is reached through dummy capabilities or processes: a coarse attachment until they are modelled') }}">{{ _("coarse") }}{% if bt.coarse == 'cc' %} ×2{% endif %}</span>{% endif %}
+            {% if bt.bt_roadmap_status %}
+            <span class="bt-status-pill">{{ bt.bt_roadmap_status }}</span>
+            {% endif %}
+          </div>
+          <div class="bt-counts">
+            <span>{{ bt.cc_count }} CC</span>
+            <span>{{ bt.bp_count }} BP</span>
+            <span>{{ bt.dc_count }} DC</span>
+            {% if bt.cc_count == 0 %}
+            <span class="bt-hint">{{ _("— score matrices to compute alignment") }}</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <!-- Critical DCs row (only if present) -->
+      {% if bt.critical_dcs %}
+      <div class="bt-dcs">
+        <span class="bt-dcs-label">{{ _("Critical DCs:") }}</span>
+        {% for dc in bt.critical_dcs[:8] %}
+        <span class="bt-dc-chip">{{ dc.dc_name[:40] }}</span>
+        {% endfor %}
+        {% if bt.critical_dcs | length > 8 %}
+        <span class="bt-dcs-more">{{ _("+%(critical_dcs)s more", critical_dcs=bt.critical_dcs | length - 8) }}</span>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- ══ Tab 2: Roadmap Exposure ═══════════════════════════════════════════════ -->
+<div id="tab-roadmap" class="excom-tab-panel" style="display:none;">
+  <p class="tab-desc">
+    {{ _("Data Capabilities anchored to in-progress roadmap nodes that carry active tensions or degradation signals.") }}
+  </p>
+  {% if not roadmap_exposure_full %}
+  <div class="empty-state">{{ _("No Data Capabilities defined in this project.") }}</div>
+  {% else %}
+  <div class="dc-tree-mode-toggle" id="road-mode-toggle">
+    <button class="dc-tree-mode-btn active" data-on-click='[["call","exSetMode",["road",{"$":"el"}],0]]'>{{ _("DC Anchor") }}</button>
+    <button class="dc-tree-mode-btn" data-on-click='[["call","exSetMode",["road",{"$":"el"}],0]]'>{{ _("DC Native") }}</button>
+  </div>
+  {#
+    7-column layout — DC Table Horizontal Design spec:
+    Col 1 (36px)  — toggle +/− : L0 and L1 only, empty on L2
+    Col 2 (40%)   — DC label   : indented by level, italic if not active
+    Col 3 (32px)  — ? button
+    Col 4         — Exposed Nodes
+    Col 5 (80px)  — Tensions
+    Col 6 (120px) — Degradation signals
+    Col 7 (80px)  — Risk
+    Inactive DC → italic label, N/A colspan=4 on data cols
+  #}
+  <table class="ex-data-table" style="table-layout:fixed;width:100%;">
+    <colgroup>
+      <col style="width:36px;">
+      <col style="width:40%;">
+      <col style="width:32px;">
+      <col>
+      <col style="width:80px;">
+      <col style="width:130px;">
+      <col style="width:80px;">
+    </colgroup>
+    <thead>
+      <tr>
+        <th></th>
+        <th>{{ _("Data Capability") }}</th>
+        <th></th>
+        <th>{{ _("Exposed Nodes") }}</th>
+        <th style="text-align:center;">{{ _("Tensions") }}</th>
+        <th style="text-align:center;">{{ _("Degradation signals") }}</th>
+        <th style="text-align:center;">{{ _("Risk") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% set road_ns = namespace(cur_macro='', cur_macro_id='') %}
+      {% for dc in roadmap_exposure_full %}
+      {% set _level = dc.dc_level %}
+
+      {# ── L0 macro row ── #}
+      {% if _level == 'macro_process' %}
+      {% set road_ns.cur_macro    = dc.dc_name %}
+      {% set road_ns.cur_macro_id = dc.dc_id %}
+      <tr class="cap-row-l0 ex-l0-row" data-macro="{{ dc.dc_id }}">
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-toggle" data-macro="{{ dc.dc_id }}" data-tree="road-macro"
+                  data-on-click='[["stop"],["call","exToggleMacro",[{"$":"el"}],0]]' title="{{ _('Fold/unfold') }}">−</button>
+        </td>
+        <td><span class="cap-l0-name">{{ dc.dc_name }}</span></td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View macro details') }}">?</button>
+        </td>
+        <td colspan="4"></td>
+      </tr>
+
+      {# ── L1 capability row ── #}
+      {% elif _level == 'l2_capability' %}
+      <tr class="ex-l1-row ex-macro-{{ road_ns.cur_macro_id | replace('.','_') }}"
+          data-l1="{{ dc.dc_id }}" data-macro="{{ road_ns.cur_macro_id }}">
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-toggle" data-l1="{{ dc.dc_id }}" data-tree="road"
+                  data-on-click='[["stop"],["call","exToggleL2",[{"$":"el"}],0]]' title="{{ _('Show/hide sub-capabilities') }}">+</button>
+        </td>
+        <td style="padding-left:2.5rem;font-weight:600;{% if not dc.active %}font-style:italic;color:var(--text-muted);{% endif %}">
+          <span class="ex-anchor-label">{{ dc.dc_name }}</span>
+          {% set _nat = ex_native_labels.get(dc.dc_id, '') %}
+          {% if _nat %}<span class="ex-native-label" style="display:none;">{{ _nat }}</span>{% endif %}
+        </td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('DOM details') }}">?</button>
+        </td>
+        {% if dc.exposed %}
+        <td style="font-size:0.8rem;color:var(--text-muted);">
+          {% for n in dc.exposed_nodes[:3] %}{{ n.node_name }}{% if not loop.last %}, {% endif %}{% endfor %}
+        </td>
+        <td style="text-align:center;">
+          {% if dc.tension_count > 0 %}<span style="color:var(--danger);font-weight:700;">{{ dc.tension_count }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td style="text-align:center;">
+          {% if dc.degradation_signals > 0 %}<span style="color:var(--warning);font-weight:600;">{{ dc.degradation_signals }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td style="text-align:center;">
+          {% if dc.risk_level == 'high' %}<span class="badge" style="background:rgba(239,68,68,0.12);color:var(--danger);">{{ _("HIGH") }}</span>
+          {% elif dc.risk_level == 'medium' %}<span class="badge" style="background:rgba(251,191,36,0.12);color:var(--warning);">{{ _("MED") }}</span>
+          {% else %}<span class="badge" style="background:rgba(52,211,153,0.12);color:var(--success);">{{ _("LOW") }}</span>
+          {% endif %}
+        </td>
+        {% else %}
+        <td colspan="4" style="color:var(--text-faint);font-size:0.8rem;text-align:center;">N/A</td>
+        {% endif %}
+      </tr>
+
+      {# ── L2 sub-capability row ── #}
+      {% elif _level == 'l3_sub_capability' %}
+      {% set _bl1 = ex_dc_to_l1.get(dc.dc_id, dc.dc_id) %}
+      <tr class="cap-row-l2 ex-l2-row ex-macro-{{ road_ns.cur_macro_id | replace('.','_') }}"
+          data-l1="{{ _bl1 }}" data-macro="{{ road_ns.cur_macro_id }}" style="display:none;">
+        <td></td>
+        <td style="padding-left:5rem;{% if not dc.active %}font-style:italic;color:var(--text-muted);{% endif %}">
+          <span class="ex-anchor-label">{{ dc.dc_name }}</span>
+          {% set _nat2 = ex_native_labels.get(dc.dc_id, '') %}
+          {% if _nat2 %}<span class="ex-native-label" style="display:none;">{{ _nat2 }}</span>{% endif %}
+        </td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('DOM details') }}">?</button>
+        </td>
+        {% if dc.exposed %}
+        <td style="font-size:0.8rem;color:var(--text-muted);">
+          {% for n in dc.exposed_nodes[:3] %}{{ n.node_name }}{% if not loop.last %}, {% endif %}{% endfor %}
+        </td>
+        <td style="text-align:center;">
+          {% if dc.tension_count > 0 %}<span style="color:var(--danger);font-weight:700;">{{ dc.tension_count }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td style="text-align:center;">
+          {% if dc.degradation_signals > 0 %}<span style="color:var(--warning);font-weight:600;">{{ dc.degradation_signals }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td style="text-align:center;">
+          {% if dc.risk_level == 'high' %}<span class="badge" style="background:rgba(239,68,68,0.12);color:var(--danger);">{{ _("HIGH") }}</span>
+          {% elif dc.risk_level == 'medium' %}<span class="badge" style="background:rgba(251,191,36,0.12);color:var(--warning);">{{ _("MED") }}</span>
+          {% else %}<span class="badge" style="background:rgba(52,211,153,0.12);color:var(--success);">{{ _("LOW") }}</span>
+          {% endif %}
+        </td>
+        {% else %}
+        <td colspan="4" style="color:var(--text-faint);font-size:0.8rem;text-align:center;">N/A</td>
+        {% endif %}
+      </tr>
+      {% endif %}
+
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+<!-- ══ Tab 3: Budget & Risk ══════════════════════════════════════════════════ -->
+<div id="tab-budget" class="excom-tab-panel" style="display:none;">
+  {% if budget_risk %}
+  <div class="kpi-bar">
+    {% set br = budget_risk %}
+    {% for label, val, color in [
+      ('Total DCs',   br.total_dcs,       'var(--text)'),
+      ('Funded',      br.funded_count,    'var(--success)'),
+      ('Partial',     br.partial_count,   'var(--warning)'),
+      ('Unfunded',    br.unfunded_count,  'var(--danger)'),
+      ('High Risk',   br.high_risk_count, 'var(--danger)'),
+    ] %}
+    <div class="kpi-tile">
+      <div class="kpi-value" style="color:{{ color }};">{{ val }}</div>
+      <div class="kpi-label">{{ label }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="dc-tree-mode-toggle" id="bud-mode-toggle">
+    <button class="dc-tree-mode-btn active" data-on-click='[["call","exSetMode",["bud",{"$":"el"}],0]]'>{{ _("DC Anchor") }}</button>
+    <button class="dc-tree-mode-btn" data-on-click='[["call","exSetMode",["bud",{"$":"el"}],0]]'>{{ _("DC Native") }}</button>
+  </div>
+  {#
+    8-column layout:
+    Col 1 — toggle (+/−)     : narrow, L0 and L1 only
+    Col 2 — DC name          : max 40%, indent by level
+    Col 3 — ? info button    : narrow
+    Col 4 — Budget
+    Col 5 — Allocated (k€)
+    Col 6 — Commitments met
+    Col 7 — Risk score
+    Col 8 — DO Cycle
+  #}
+  <table class="ex-data-table" style="table-layout:fixed;width:100%;">
+    <colgroup>
+      <col style="width:36px;">
+      <col style="width:40%;">
+      <col style="width:32px;">
+      <col>
+      <col>
+      <col>
+      <col>
+      <col>
+    </colgroup>
+    <thead>
+      <tr>
+        <th></th>
+        <th>{{ _("Data Capability") }}</th>
+        <th></th>
+        <th style="text-align:center;">{{ _("Budget") }}</th>
+        <th style="text-align:center;">{{ _("Allocated (k€)") }}</th>
+        <th style="text-align:center;" title="{{ _('Share of the People / Process / System / Data commitments that are met') }}">{{ _("Commitments met") }}</th>
+        <th style="text-align:center;">{{ _("Risk score") }}</th>
+        <th>{{ _("DO Cycle") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% set bud_ns = namespace(cur_macro='', cur_macro_id='') %}
+      {% for dc in budget_risk.dcs %}
+      {% set _level = dc.dc_level %}
+
+      {# ── L0 macro row ── #}
+      {% if _level == 'macro_process' %}
+      {% set bud_ns.cur_macro = dc.dc_name %}
+      {% set bud_ns.cur_macro_id = dc.dc_id %}
+      <tr class="cap-row-l0 ex-l0-row" data-macro="{{ dc.dc_id }}">
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-toggle" data-macro="{{ dc.dc_id }}" data-tree="bud-macro"
+                  data-on-click='[["stop"],["call","exToggleMacro",[{"$":"el"}],0]]' title="{{ _('Fold/unfold') }}">−</button>
+        </td>
+        <td><span class="cap-l0-name">{{ dc.dc_name }}</span></td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View macro details') }}">?</button>
+        </td>
+        <td colspan="5"></td>
+      </tr>
+
+      {# ── L1 capability row ── #}
+      {% elif _level == 'l2_capability' %}
+      <tr class="ex-l1-row ex-macro-{{ bud_ns.cur_macro_id | replace('.','_') }}"
+          data-l1="{{ dc.dc_id }}" data-macro="{{ bud_ns.cur_macro_id }}">
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-toggle" data-l1="{{ dc.dc_id }}" data-tree="bud"
+                  data-on-click='[["stop"],["call","exToggleL2",[{"$":"el"}],0]]' title="{{ _('Show/hide sub-capabilities') }}">+</button>
+        </td>
+        <td style="padding-left:2.5rem;font-weight:600;{% if not dc.active %}font-style:italic;color:var(--text-muted);{% endif %}">
+          <span class="ex-anchor-label">{{ dc.dc_name }}</span>
+          {% set _nat = ex_native_labels.get(dc.dc_id, '') %}
+          {% if _nat %}<span class="ex-native-label" style="display:none;">{{ _nat }}</span>{% endif %}
+        </td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('DOM details') }}">?</button>
+        </td>
+        {% if dc.active %}
+        {% set risk = dc.risk_score | int %}
+        {% if risk >= 60 %}{% set rc = 'var(--danger)' %}{% elif risk >= 35 %}{% set rc = 'var(--warning)' %}{% else %}{% set rc = 'var(--success)' %}{% endif %}
+        <td style="text-align:center;">
+          {% if dc.budget_status == 'funded' %}<span style="color:var(--success);font-size:0.8rem;">{{ _("● funded") }}</span>
+          {% elif dc.budget_status == 'partial' %}<span style="color:var(--warning);font-size:0.8rem;">{{ _("◑ partial") }}</span>
+          {% elif dc.budget_status == 'unfunded' %}<span style="color:var(--danger);font-size:0.8rem;">{{ _("○ unfunded") }}</span>
+          {% else %}<span style="color:var(--text-muted);font-size:0.8rem;">{{ _("— unknown") }}</span>{% endif %}
+        </td>
+        <td style="text-align:center;font-size:0.82rem;">{{ dc.budget_allocated if dc.budget_allocated else '—' }}</td>
+        <td style="text-align:center;font-size:0.82rem;">{{ dc.commitment_met_pct if dc.commitment_met_pct is not none else '—' }}{% if dc.commitment_met_pct is not none %}%{% endif %}</td>
+        <td style="text-align:center;font-weight:700;color:{{ rc }};">{{ risk }}</td>
+        <td style="font-size:0.78rem;color:var(--text-muted);">{{ dc.do_cycle_state or '—' }}</td>
+        {% else %}
+        <td colspan="5" style="color:var(--text-faint);font-size:0.8rem;text-align:center;">N/A</td>
+        {% endif %}
+      </tr>
+
+      {# ── L2 sub-capability row ── #}
+      {% elif _level == 'l3_sub_capability' %}
+      {% set _bl1 = ex_dc_to_l1.get(dc.dc_id, dc.dc_id) %}
+      <tr class="cap-row-l2 ex-l2-row ex-macro-{{ bud_ns.cur_macro_id | replace('.','_') }}"
+          data-l1="{{ _bl1 }}" data-macro="{{ bud_ns.cur_macro_id }}" style="display:none;">
+        <td></td>
+        <td style="padding-left:5rem;{% if not dc.active %}font-style:italic;color:var(--text-muted);{% endif %}">
+          <span class="ex-anchor-label">{{ dc.dc_name }}</span>
+          {% set _nat2 = ex_native_labels.get(dc.dc_id, '') %}
+          {% if _nat2 %}<span class="ex-native-label" style="display:none;">{{ _nat2 }}</span>{% endif %}
+        </td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('DOM details') }}">?</button>
+        </td>
+        {% if dc.active %}
+        {% set risk = dc.risk_score | int %}
+        {% if risk >= 60 %}{% set rc = 'var(--danger)' %}{% elif risk >= 35 %}{% set rc = 'var(--warning)' %}{% else %}{% set rc = 'var(--success)' %}{% endif %}
+        <td style="text-align:center;">
+          {% if dc.budget_status == 'funded' %}<span style="color:var(--success);font-size:0.8rem;">{{ _("● funded") }}</span>
+          {% elif dc.budget_status == 'partial' %}<span style="color:var(--warning);font-size:0.8rem;">{{ _("◑ partial") }}</span>
+          {% elif dc.budget_status == 'unfunded' %}<span style="color:var(--danger);font-size:0.8rem;">{{ _("○ unfunded") }}</span>
+          {% else %}<span style="color:var(--text-muted);font-size:0.8rem;">{{ _("— unknown") }}</span>{% endif %}
+        </td>
+        <td style="text-align:center;font-size:0.82rem;">{{ dc.budget_allocated if dc.budget_allocated else '—' }}</td>
+        <td style="text-align:center;font-size:0.82rem;">{{ dc.commitment_met_pct if dc.commitment_met_pct is not none else '—' }}{% if dc.commitment_met_pct is not none %}%{% endif %}</td>
+        <td style="text-align:center;font-weight:700;color:{{ rc }};">{{ risk }}</td>
+        <td style="font-size:0.78rem;color:var(--text-muted);">{{ dc.do_cycle_state or '—' }}</td>
+        {% else %}
+        <td colspan="5" style="color:var(--text-faint);font-size:0.8rem;text-align:center;">N/A</td>
+        {% endif %}
+      </tr>
+      {% endif %}
+
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">{{ _("No Data Capabilities defined in this project.") }}</div>
+  {% endif %}
+</div>
+
+<!-- ══ Tab 4: Tensions ═══════════════════════════════════════════════════════ -->
+<div id="tab-tensions" class="excom-tab-panel" style="display:none;">
+  <p class="tab-desc">
+    {{ _("Active signal contradictions requiring analyst resolution. For each tension,
+    the Business Targets exposed via the DC chain are identified.") }}
+    <a href="/projects/{{ project.id }}/documents/tensions" style="font-size:0.8rem; color:var(--strada-accent); margin-left:0.5rem;">
+      {{ _("→ Full tension dashboard") }}
+    </a>
+  </p>
+  {% if not tensions_excom %}
+  <div class="empty-state" style="color:var(--success);">
+    {{ _("No active signal tensions — evidence base is coherent.") }}
+  </div>
+  {% else %}
+  <div style="display:flex; flex-direction:column; gap:0.75rem;">
+    {% for t in tensions_excom %}
+    {% if t.severity == 'high' %}{% set _border = 'var(--danger)' %}
+    {% elif t.status == 'escalated' %}{% set _border = 'var(--warning)' %}
+    {% else %}{% set _border = 'var(--border)' %}{% endif %}
+    <div class="card" style="padding:0.9rem 1.1rem; border-left:3px solid {{ _border }}; max-width:none; width:auto; flex:none; text-align:left;">
+
+      <!-- Header row -->
+      <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.5rem; flex-wrap:wrap;">
+        <span class="badge badge-dc">{{ _("DC") }}</span>
+        <strong style="font-size:0.9rem;">{{ t.dc_name }}</strong>
+        {% if t.severity == 'high' %}
+        <span style="font-size:0.75rem; background:rgba(239,68,68,0.12); color:var(--danger);
+                     border-radius:4px; padding:0.1rem 0.4rem; font-weight:700;">{{ _("HIGH") }}</span>
+        {% endif %}
+        {% if t.status == 'escalated' %}
+        <span style="font-size:0.75rem; background:rgba(251,191,36,0.15); color:var(--warning);
+                     border-radius:4px; padding:0.1rem 0.4rem; font-weight:700;">{{ _("ESCALATED") }}</span>
+        {% endif %}
+        {% if t.detected_at %}
+        <span style="font-size:0.75rem; color:var(--text-muted); margin-left:auto;">
+          {{ _("Detected %(detected_at)s", detected_at=t.detected_at | format_date) }}
+        </span>
+        {% endif %}
+      </div>
+
+      <!-- Business impact -->
+      <p style="font-size:0.82rem; color:var(--text); margin:0 0 0.5rem;">{{ t.business_impact }}</p>
+
+      <!-- Signal side-by-side drill-down -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem; margin-bottom:0.5rem;">
+        {% for sig_id, direction, doc, excerpt, date in [
+            (t.signal_a_id, t.direction_a, t.signal_a_doc, t.signal_a_excerpt, t.signal_a_date),
+            (t.signal_b_id, t.direction_b, t.signal_b_doc, t.signal_b_excerpt, t.signal_b_date),
+        ] if sig_id %}
+        <div style="background:var(--surface-2); border-radius:6px; padding:0.5rem 0.65rem;">
+          <div style="display:flex; align-items:center; gap:0.4rem; margin-bottom:0.25rem;">
+            <span style="font-size:0.75rem; font-weight:700; color:var(--text-muted);">
+              {{ _("Signal #%(sig_id)s", sig_id=sig_id) }}
+            </span>
+            {% if direction == 'degradation' %}
+            <span style="font-size:0.75rem; color:var(--danger); font-weight:700;">{{ _("↓ Degradation") }}</span>
+            {% elif direction == 'reinforcement' %}
+            <span style="font-size:0.75rem; color:var(--success); font-weight:700;">{{ _("↑ Reinforcement") }}</span>
+            {% endif %}
+            {% if date %}
+            <span style="font-size:0.75rem; color:var(--text-faint); margin-left:auto;">{{ date }}</span>
+            {% endif %}
+          </div>
+          {% if doc %}
+          <div style="font-size:0.75rem; color:var(--strada-accent); margin-bottom:0.2rem;">
+            📄 {{ doc[:50] }}
+          </div>
+          {% endif %}
+          {% if excerpt %}
+          <div style="font-size:0.75rem; color:var(--text-muted); font-style:italic; line-height:1.4;">
+            "{{ excerpt[:150] }}{% if excerpt | length > 150 %}…{% endif %}"
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% if t.kind == 'expired_promise' %}
+        <div style="background:var(--surface-2); border-radius:6px; padding:0.5rem 0.65rem;">
+          <div style="font-size:0.75rem; font-weight:700; color:var(--text-muted); margin-bottom:0.25rem;">
+            ⌛ {{ _("Expired promise — realization") }} #{{ t.re_node_id }}
+          </div>
+          <div style="font-size:0.75rem; color:var(--text);">{{ t.re_node_name or '—' }}</div>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Exposed BTs -->
+      {% if t.exposed_bts %}
+      <div style="display:flex; flex-wrap:wrap; gap:0.3rem; align-items:center; margin-bottom:0.5rem;">
+        <span style="font-size:0.75rem; color:var(--text-muted);">{{ _("Exposed BTs:") }}</span>
+        {% for bt in t.exposed_bts %}
+        <span style="font-size:0.75rem; background:rgba(79,140,255,0.1); color:var(--strada-accent);
+                     border-radius:4px; padding:0.1rem 0.45rem;">{{ bt.bt_name[:35] }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <!-- Analyst workflow buttons -->
+      {% if t.status == 'active' %}
+      <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.25rem;">
+        <button data-on-click='[["call","tensionAction",[{{ (t.tension_id)|tojson }},"acknowledge"],0]]'
+                class="btn btn-ghost btn-sm" style="font-size:0.75rem;">
+          {{ _("✓ Acknowledge") }}
+        </button>
+        <button data-on-click='[["call","tensionAction",[{{ (t.tension_id)|tojson }},"escalate"],0]]'
+                class="btn btn-ghost btn-sm" style="font-size:0.75rem; color:var(--warning);">
+          {{ _("↑ Escalate") }}
+        </button>
+        <button data-on-click='[["call","tensionAction",[{{ (t.tension_id)|tojson }},"resolve"],0]]'
+                class="btn btn-ghost btn-sm" style="font-size:0.75rem; color:var(--success);">
+          {{ _("✔ Resolve") }}
+        </button>
+      </div>
+      {% elif t.status == 'escalated' and not t.resolved_at %}
+      <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.25rem;">
+        <button data-on-click='[["call","tensionAction",[{{ (t.tension_id)|tojson }},"resolve"],0]]'
+                class="btn btn-ghost btn-sm" style="font-size:0.75rem; color:var(--success);">
+          {{ _("✔ Resolve") }}
+        </button>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- ══ Tab 5: DOM Evolution ══════════════════════════════════════════════════ -->
+<div id="tab-evolution" class="excom-tab-panel" style="display:none;">
+  {% set t = temporal %}
+  {% if not t %}
+  <p class="tab-desc">{{ _("Temporal data not available — create at least two analytical periods.") }}</p>
+  {% else %}
+
+  {# ── Header periods ── #}
+  <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem;padding:0.85rem 1rem;background:var(--surface);border:1px solid var(--border);border-radius:8px;">
+    {% if t.baseline_run %}
+    <div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;">{{ _("Baseline") }}</div>
+      <div style="font-weight:700;font-size:0.88rem;">★ {{ t.baseline_run.period_label }}</div>
+      {% if t.baseline_run.period_start %}<div style="font-size:0.75rem;color:var(--text-muted);">{{ t.baseline_run.period_start }}{% if t.baseline_run.period_end %} → {{ t.baseline_run.period_end }}{% endif %}</div>{% endif %}
+    </div>
+    <div style="font-size:1.4rem;color:var(--text-muted);">→</div>
+    {% endif %}
+    {% if t.active_run %}
+    <div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;">{{ _("Active period") }}</div>
+      <div style="font-weight:700;font-size:0.88rem;color:var(--strada-accent);">● {{ t.active_run.period_label }}</div>
+      {% if t.active_run.period_start %}<div style="font-size:0.75rem;color:var(--text-muted);">{{ t.active_run.period_start }}{% if t.active_run.period_end %} → {{ t.active_run.period_end }}{% endif %}</div>{% endif %}
+    </div>
+    {% endif %}
+    <div style="margin-left:auto;">
+      <a href="/projects/{{ project.id }}/evolution" class="btn btn-ghost btn-small" style="text-decoration:none;font-size:0.75rem;">
+        {{ _("Detailed view") }} →
+      </a>
+    </div>
+  </div>
+
+  {# ── KPIs evolution ── #}
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.75rem;margin-bottom:1.5rem;">
+
+    {# New catalogue objects #}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:0.85rem 1rem;">
+      <div style="font-size:1.5rem;font-weight:800;color:#34d399;">+{{ t.node_evolution.get('new', 0) }}</div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;">{{ _("New objects") }}</div>
+      <div style="font-size:0.75rem;color:var(--text-faint);margin-top:2px;">{{ _("-%(get_removed_0)s removed", get_removed_0=t.node_evolution.get('removed', 0)) }}</div>
+    </div>
+
+    {# Score changes #}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:0.85rem 1rem;">
+      <div style="font-size:1.5rem;font-weight:800;color:#f59e42;">{{ t.score_delta_summary.get('changed', 0) + t.score_delta_summary.get('new', 0) }}</div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;">{{ _("Scores modified") }}</div>
+      <div style="font-size:0.75rem;color:var(--text-faint);margin-top:2px;">{{ _("%(get_new_0)s new · %(get_removed_0)s removed", get_new_0=t.score_delta_summary.get('new', 0), get_removed_0=t.score_delta_summary.get('removed', 0)) }}</div>
+    </div>
+
+    {# Persistent signals #}
+    <div style="background:var(--surface);border:1px solid {% if t.signal_persistence|length > 3 %}rgba(239,68,68,0.3){% else %}var(--border){% endif %};border-radius:8px;padding:0.85rem 1rem;">
+      <div style="font-size:1.5rem;font-weight:800;color:{% if t.signal_persistence|length > 3 %}#ef4444{% else %}var(--text){% endif %};">{{ t.signal_persistence|length }}</div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;">{{ _("DCs with persistent signals") }}</div>
+      <div style="font-size:0.75rem;color:var(--text-faint);margin-top:2px;">{{ _("unresolved since baseline") }}</div>
+    </div>
+
+    {# Open projections #}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:0.85rem 1rem;">
+      <div style="font-size:1.5rem;font-weight:800;color:#4f8cff;">{{ t.open_projections|length }}</div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;">{{ _("Open projections") }}</div>
+      <div style="font-size:0.75rem;color:var(--text-faint);margin-top:2px;">{{ _("awaiting TIF realization") }}</div>
+    </div>
+
+    {# DM Performance #}
+    {% if t.dm_profile and t.dm_profile.computed %}
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:0.85rem 1rem;">
+      <div style="font-size:1.5rem;font-weight:800;color:{% if t.dm_profile.global_score and t.dm_profile.global_score >= 0.7 %}var(--success){% elif t.dm_profile.global_score and t.dm_profile.global_score >= 0.4 %}var(--warning){% else %}var(--danger){% endif %};">
+        {% if t.dm_profile.global_score is not none %}{{ (t.dm_profile.global_score*100)|round(0)|int }}%{% else %}—{% endif %}
+      </div>
+      <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;">{{ _("DM Performance") }}</div>
+      <div style="font-size:0.75rem;color:var(--text-faint);margin-top:2px;">{{ _("global TIF score") }}</div>
+    </div>
+    {% endif %}
+  </div>
+
+  {# ── Persistent signals ── #}
+  {% if t.signal_persistence %}
+  <h3 style="font-size:0.88rem;font-weight:700;margin-bottom:0.75rem;">{{ _("⚠ Persistent signals — unresolved Data Capabilities") }}</h3>
+  <table class="data-table" style="margin-bottom:1.5rem;">
+    <thead><tr>
+      <th>{{ _("Data Capability") }}</th>
+      <th>{{ _("Signals") }}</th>
+      <th>{{ _("Since (days)") }}</th>
+      <th>{{ _("Direction") }}</th>
+      <th>{{ _("Description") }}</th>
+    </tr></thead>
+    <tbody>
+    {% for sig in t.signal_persistence %}
+    <tr>
+      <td>
+        <a href="/projects/{{ project.id }}/dc-dashboard/{{ sig.dc_anchor_id }}"
+           style="font-weight:600;color:var(--text);text-decoration:none;">{{ sig.dc_label }}</a>
+      </td>
+      <td><strong style="color:{% if sig.signal_count >= 3 %}var(--danger){% elif sig.signal_count >= 2 %}var(--warning){% else %}var(--text){% endif %};">{{ sig.signal_count }}</strong></td>
+      <td>
+        <span style="color:{% if sig.oldest_days > 180 %}var(--danger){% elif sig.oldest_days > 90 %}var(--warning){% else %}var(--text-muted){% endif %};">{{ sig.oldest_days }}j</span>
+      </td>
+      <td>
+        <span style="font-size:0.75rem;padding:0.1rem 0.35rem;border-radius:4px;
+          background:{% if sig.direction == 'degradation' %}rgba(239,68,68,0.12){% elif sig.direction == 'reinforcement' %}rgba(52,211,153,0.12){% else %}var(--surface-2){% endif %};
+          color:{% if sig.direction == 'degradation' %}#ef4444{% elif sig.direction == 'reinforcement' %}#34d399{% else %}var(--text-muted){% endif %};">
+          {{ sig.direction }}
+        </span>
+      </td>
+      <td class="cell-muted" style="max-width:280px;white-space:normal;">{{ sig.description[:100] }}{% if sig.description|length > 100 %}…{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {# ── Open TIF projections ── #}
+  {% if t.open_projections %}
+  <h3 style="font-size:0.88rem;font-weight:700;margin-bottom:0.75rem;">◎ {{ _("Forward Outlook — Open TIF Projections") }}</h3>
+  <table class="data-table" style="margin-bottom:1.5rem;">
+    <thead><tr>
+      <th>{{ _("Data Capability") }}</th>
+      <th>{{ _("Horizon") }}</th>
+      <th>{{ _("Target date") }}</th>
+      <th>{{ _("Projected status") }}</th>
+      <th>{{ _("Projected on") }}</th>
+    </tr></thead>
+    <tbody>
+    {% for p in t.open_projections %}
+    <tr>
+      <td>
+        <a href="/projects/{{ project.id }}/dc-dashboard/{{ p.dc_anchor_id }}"
+           style="font-weight:600;color:var(--text);text-decoration:none;">{{ p.dc_label }}</a>
+      </td>
+      <td class="cell-muted">H+{{ p.horizon_periods }}</td>
+      <td class="cell-muted">{{ p.horizon_date or '—' }}</td>
+      <td>
+        {% for dim, val in p.projected_state.items() %}
+        <span style="font-size:0.75rem;padding:0.08rem 0.35rem;border-radius:3px;background:var(--surface-2);border:1px solid var(--border);margin-right:3px;">
+          {{ dim }}: <strong>{{ val }}</strong>
+        </span>
+        {% endfor %}
+      </td>
+      <td class="cell-muted">{{ p.projected_at }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {# ── DM Performance Profile ── #}
+  {% if t.dm_profile and t.dm_profile.computed and t.dm_profile.dimensions %}
+  <h3 style="font-size:0.88rem;font-weight:700;margin-bottom:0.75rem;">{{ _("🕸 DM Performance Profile") }}</h3>
+  <div style="display:flex;flex-direction:column;gap:0.35rem;max-width:500px;">
+  {% set dim_labels = {
+    'analytical_depth':'Analytical depth','operational_agility':'Operational agility',
+    'strategic_impact':'Strategic impact','operational_control':'Operational control',
+    'governance_discipline':'Governance discipline','analytical_maturity':'Analytical maturity',
+    'risk_awareness':'Risk awareness'
+  } %}
+  {% for key, label in dim_labels.items() %}
+  {% set d = t.dm_profile.dimensions.get(key, {}) %}
+  {% set val = d.get('score') %}
+  <div style="display:flex;align-items:center;gap:0.5rem;">
+    <span style="font-size:0.75rem;color:var(--text-muted);width:170px;">{{ label }}</span>
+    <div style="flex:1;height:6px;border-radius:3px;background:var(--border);overflow:hidden;">
+      <div style="height:100%;border-radius:3px;width:{{ ((val or 0)*100)|round(0)|int }}%;
+                  background:{% if val and val >= 0.7 %}var(--success){% elif val and val >= 0.4 %}var(--warning){% else %}var(--danger){% endif %};"></div>
+    </div>
+    <span style="font-size:0.75rem;font-weight:600;width:35px;text-align:right;">{% if val is not none %}{{ (val*100)|round(0)|int }}%{% else %}—{% endif %}</span>
+  </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+
+  {% endif %}{# end if temporal #}
+</div>
+
+{# ── Strong Signals (declarative assertions) ── #}
+<!-- ══ Tab 7: Realization portfolio ═════════════════════════════════════════ -->
+<div id="tab-realizations" class="excom-tab-panel" style="margin-top:1.5rem;display:none;">
+  <p class="tab-desc">{{ _("What is in flight against the capabilities: plan, slippage, dependencies, budget, and whether delivered changes were verified. Figures come from the realization plans entered by the analysts.") }}</p>
+  {% set pf = re_portfolio or {} %}
+  {% if not pf or not pf.realizations %}
+  <div class="empty-state"><h3>{{ _("No realization is planned yet") }}</h3></div>
+  {% else %}
+  {% set ind = pf.indicators %}
+  <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
+    <div class="ex-kpi"><strong>{{ ind.dcs_with_declared_effect }}/{{ ind.dcs_changed }}</strong><br><span>{{ _("changed DCs with a declared effect") }}</span></div>
+    <div class="ex-kpi"><strong>{{ ind.forecast_updated_last_quarter }}/{{ ind.active_realizations }}</strong><br><span>{{ _("active forecasts updated this quarter") }}</span></div>
+    <div class="ex-kpi"><strong>{{ ind.effect_verified }}/{{ ind.delivered_realizations }}</strong><br><span>{{ _("delivered with effects verified") }}</span></div>
+  </div>
+  {% if pf.at_risk %}
+  <div style="border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.06);border-radius:8px;padding:.6rem .9rem;margin-bottom:.8rem;font-size:.82rem;">
+    ⛓ {{ _("At risk by dependency") }}: {% for r in pf.at_risk %}{{ r.re_name }}{% if not loop.last %}, {% endif %}{% endfor %}
+  </div>
+  {% endif %}
+  {% if pf.running_cost_alerts %}
+  <div style="border:1px solid rgba(245,158,11,.4);background:rgba(245,158,11,.06);border-radius:8px;padding:.6rem .9rem;margin-bottom:.8rem;font-size:.82rem;">
+    💶 {{ _("Running cost to review") }}:
+    {% for a in pf.running_cost_alerts %}{{ a.re_name }} ({{ a.status|replace('_',' ') }}{% if a.drift_pct is not none %}, {{ a.drift_pct }}%{% endif %}){% if not loop.last %}; {% endif %}{% endfor %}
+  </div>
+  {% endif %}
+  <table class="ex-data-table" style="width:100%;">
+    <thead><tr><th>{{ _("Realization") }}</th><th>{{ _("State") }}</th><th>{{ _("Window") }}</th><th>{{ _("Slippage") }}</th>
+      <th>{{ _("Tolerance") }}</th><th>{{ _("Build budget") }}</th><th>{{ _("Running / yr") }}</th><th>{{ _("Effects verified") }}</th></tr></thead>
+    <tbody>
+    {% for r in pf.realizations %}
+    <tr>
+      <td>{{ r.re_name }}{% if r.at_risk_by_dependency %} ⛓{% endif %}</td>
+      <td>{{ r.lifecycle|replace('_',' ') }}</td>
+      <td>{% if r.window.start %}{{ r.window.start }} → {{ r.window.end }}{% else %}–{% endif %}</td>
+      <td>{% if r.slippage.days is none %}–{% elif r.slippage.days <= 0 %}{{ _("on track") }}{% else %}{{ r.slippage.days }} d ({{ r.slippage.status|replace('_',' ') }}){% endif %}</td>
+      <td>{{ r.effective_tolerance_days if r.effective_tolerance_days is not none else '–' }}</td>
+      <td>{% if r.build_budget is not none %}{{ r.build_budget }} {{ r.currency or '' }}{% else %}–{% endif %}</td>
+      <td>{% if r.running_cost_per_year is not none %}{{ r.running_cost_per_year|round(0) }} {{ r.currency or '' }}{% else %}–{% endif %}</td>
+      <td>{{ r.effects.verified }}/{{ r.effects.declared }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+{% if strong_signals %}
+
+<div id="tab-strong-signals" class="excom-tab-panel" style="margin-top:1.5rem;display:none;">
+  <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:1rem;">
+    <h3 style="font-size:0.85rem;color:var(--text-muted);text-transform:uppercase;
+               letter-spacing:0.06em;margin:0;">{{ _("⬛ Strong Signals") }}</h3>
+    <span style="font-size:0.75rem;background:rgba(15,155,126,0.1);color:#0F9B7E;
+                 border:1px solid rgba(15,155,126,0.3);border-radius:12px;padding:0.1rem 0.5rem;">
+      {% set ns = namespace(total=0) %}{% for blk in strong_signals %}{% set ns.total = ns.total + blk.signals | length %}{% endfor %}{{ ngettext('%(num)s confirmed assertion', '%(num)s confirmed assertions', ns.total) }}
+    </span>
+  </div>
+  <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:1.25rem;">
+    {{ _("These signals are direct documentary assertions — confirmed decisions, confirmed appointments, structural changes explicitly declared in the sources. They have been validated by analysts and have updated the PPSD indicators of the affected Data Capabilities.") }}
+  </p>
+
+  {% for dc_block in strong_signals %}
+  <div style="margin-bottom:1.25rem;border:1px solid var(--border);border-radius:var(--radius-md);
+              overflow:hidden;">
+    <div style="background:var(--surface-2);padding:0.6rem 1rem;
+                border-bottom:1px solid var(--border);
+                display:flex;align-items:center;gap:0.6rem;">
+      <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;
+                   letter-spacing:0.06em;color:var(--c-dc,#C47B0C);">{{ _("DC") }}</span>
+      <span style="font-size:0.85rem;font-weight:600;color:var(--text);">{{ dc_block.dc_label }}</span>
+      <span style="font-size:0.75rem;color:var(--text-muted);margin-left:auto;">
+        {{ dc_block.signals | length }} fact{{ 's' if dc_block.signals|length > 1 }}
+      </span>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:0.8rem;">
+      <thead>
+        <tr style="background:var(--surface);border-bottom:1px solid var(--border);">
+          <th style="padding:0.4rem 0.75rem;text-align:left;font-weight:600;color:var(--text-muted);
+                     font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;">{{ _("Dimension") }}</th>
+          <th style="padding:0.4rem 0.75rem;text-align:left;font-weight:600;color:var(--text-muted);
+                     font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;">{{ _("Direction") }}</th>
+          <th style="padding:0.4rem 0.75rem;text-align:left;font-weight:600;color:var(--text-muted);
+                     font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;">{{ _("Temporality") }}</th>
+          <th style="padding:0.4rem 0.75rem;text-align:left;font-weight:600;color:var(--text-muted);
+                     font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;">{{ _("Assertion") }}</th>
+          <th style="padding:0.4rem 0.75rem;text-align:left;font-weight:600;color:var(--text-muted);
+                     font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;">{{ _("Source") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sig in dc_block.signals %}
+        <tr style="border-bottom:1px solid var(--border);">
+          <td style="padding:0.5rem 0.75rem;">
+            <span style="font-size:0.75rem;font-weight:700;color:
+              {% if sig.ppsd_dimension == 'people' %}#a78bfa
+              {% elif sig.ppsd_dimension == 'process' %}#f59e42
+              {% elif sig.ppsd_dimension == 'system' %}#4f8cff
+              {% else %}#34d399{% endif %};">
+              {{ sig.ppsd_dimension | capitalize }}
+            </span>
+          </td>
+          <td style="padding:0.5rem 0.75rem;">
+            <span style="font-weight:600;color:
+              {% if sig.direction == 'reinforcement' %}var(--success,#0F9B7E)
+              {% elif sig.direction == 'degradation' %}var(--danger,#E85542)
+              {% else %}var(--text-muted){% endif %};">
+              {% if sig.direction == 'reinforcement' %}↑ Reinforcement
+              {% elif sig.direction == 'degradation' %}↓ Degradation
+              {% else %}~ Uncertain{% endif %}
+            </span>
+          </td>
+          <td style="padding:0.5rem 0.75rem;color:var(--text-muted);font-size:0.78rem;">
+            {{ sig.temporality | replace('_',' ') | capitalize }}
+          </td>
+          <td style="padding:0.5rem 0.75rem;color:var(--text);max-width:320px;">
+            {{ sig.description }}
+          </td>
+          <td style="padding:0.5rem 0.75rem;color:var(--text-muted);font-size:0.75rem;white-space:nowrap;">
+            {% if sig.doc_title %}{{ sig.doc_title[:40] }}{% if sig.doc_title|length > 40 %}…{% endif %}{% endif %}
+            {% if sig.validated_at %}<br><span style="font-size:0.75rem;">{{ sig.validated_at }}</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+
+<!-- ── DOM-DL Decision Pack (WP11) ──────────────────────────────────────── -->
+<div id="decision-pack-section" style="margin-bottom:2rem;display:none;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
+        <div>
+            <h2 style="font-size:1.05rem;font-weight:700;margin:0 0 0.15rem;">{{ _("Decision Pack") }}</h2>
+            <p style="font-size:0.78rem;color:var(--text-muted);margin:0;">{{ _("Cases requiring ExCom validation or arbitration") }}</p>
+        </div>
+        <a id="pack-reviews-link" href="" style="font-size:0.78rem;color:var(--primary-light);text-decoration:none;display:none;">
+            {{ _("All reviews →") }}
+        </a>
+    </div>
+
+    <!-- KPI bar -->
+    <div id="pack-kpis" style="display:flex;gap:0.65rem;flex-wrap:wrap;margin-bottom:1rem;"></div>
+
+    <!-- Cases needing attention -->
+    <div id="pack-cases" style="display:flex;flex-direction:column;gap:0.6rem;"></div>
+
+    <!-- No-option banner -->
+    <div id="pack-no-option" style="display:none;margin-top:0.75rem;padding:0.75rem 1rem;
+         background:#fff7ed;border:1px solid #fed7aa;border-radius:var(--radius-md);">
+        <div style="font-size:0.8rem;font-weight:700;color:#9a3412;margin-bottom:0.3rem;">{{ _("⚠ No-option cases require ExCom decision") }}</div>
+        <div id="pack-no-option-list" style="font-size:0.78rem;color:var(--text);"></div>
+        <p style="font-size:0.75rem;color:var(--text-muted);margin:0.4rem 0 0;">
+            {{ _("Options: accept inaction risk · relax a constraint · acquire resources") }}
+        </p>
+    </div>
+</div>
+
+<style>
+.pack-case-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md);
+    padding:0.85rem 1rem; display:flex; flex-direction:column; gap:0.4rem;
+}
+.pack-case-card.critical { border-left:3px solid #dc2626; }
+.pack-case-card.level_3  { border-left:3px solid #f59e0b; }
+.pack-badge { display:inline-block; padding:0.1rem 0.38rem; border-radius:3px; font-size:0.75rem; font-weight:700; }
+.pack-sev-critical { background:#fef2f2; color:#7f1d1d; }
+.pack-sev-high     { background:#ffedd5; color:#9a3412; }
+.pack-sev-medium   { background:#fef3c7; color:#78350f; }
+.pack-auth-level_3 { color:#dc2626; border:1.5px solid #fca5a5; border-radius:3px; }
+.pack-auth-level_2 { color:#d97706; border:1.5px solid #fcd34d; border-radius:3px; }
+.pack-auth-level_1 { color:#2563eb; border:1.5px solid #93c5fd; border-radius:3px; }
+.pack-kpi-box { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md);
+    padding:0.5rem 0.85rem; min-width:100px; }
+.pack-kpi-val { font-size:1.3rem; font-weight:700; line-height:1; }
+.pack-kpi-lbl { font-size:0.75rem; color:var(--text-muted); margin-top:0.1rem; }
+</style>
+
+<!-- Tension action modal -->
+<div id="tension-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5);
+     z-index:500; align-items:center; justify-content:center;">
+  <div style="background:var(--surface); border-radius:var(--radius-lg); padding:1.5rem;
+              width:420px; max-width:90vw;">
+    <h3 id="tension-modal-title" style="margin-bottom:0.75rem; font-size:1rem; color:var(--text);">{{ _("Action") }}</h3>
+    <input id="tension-modal-note" class="form-control" placeholder="{{ _('Analyst note (optional)') }}"
+           style="width:100%; margin-bottom:1rem;">
+    <input type="hidden" id="tension-modal-id" value="">
+    <input type="hidden" id="tension-modal-action" value="">
+    <div style="display:flex; gap:0.5rem; justify-content:flex-end;">
+      <button data-on-click='[["call","closeTensionModal",[],0]]' class="btn btn-ghost">{{ _("Cancel") }}</button>
+      <button data-on-click='[["call","submitTensionAction",[],0]]' class="btn btn-primary">{{ _("Confirm") }}</button>
+    </div>
+  </div>
+</div>
+
+<style>
+/* EXCOM tab nav */
+.excom-tab-nav {
+  display: flex; gap: 0; overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1.5rem;
+}
+.excom-tab-btn {
+  padding: 0.55rem 1.25rem;
+  border: none; background: none; cursor: pointer;
+  font-size: 0.82rem; font-weight: 500;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  color: var(--text-muted);
+  transition: color 0.15s, border-color 0.15s;
+  font-family: inherit;
+}
+.excom-tab-btn:hover { color: var(--text); }
+.excom-tab-btn.active {
+  color: var(--strada-accent);
+  border-bottom-color: var(--strada-accent);
+  font-weight: 600;
+}
+.tab-desc {
+  font-size: 0.82rem; color: var(--text-muted);
+  margin-bottom: 1.25rem;
+}
+
+/* BT Alignment grid — full width cards */
+.bt-grid {
+  display: flex; flex-direction: column; gap: 0.6rem;
+  width: 100%;
+}
+.bt-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1.1rem;
+  width: 100%;
+}
+.bt-card-header {
+  display: flex; gap: 1rem; align-items: center;
+}
+.bt-gauge {
+  flex-shrink: 0; width: 72px;
+  display: flex; flex-direction: column;
+  align-items: center; gap: 0.05rem;
+}
+.bt-gauge-value {
+  font-size: 1.55rem; font-weight: 800; line-height: 1;
+}
+.bt-gauge-label {
+  font-size: 0.75rem; color: var(--text-muted);
+  font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+}
+.bt-gauge-bar {
+  width: 100%; height: 4px;
+  background: var(--surface-2); border-radius: 2px;
+  overflow: hidden; margin-top: 0.3rem;
+}
+.bt-gauge-fill { height: 100%; border-radius: 2px; transition: width 0.4s; }
+.bt-info { flex: 1; min-width: 0; }
+.bt-info-top {
+  display: flex; align-items: baseline; gap: 0.5rem;
+  margin-bottom: 0.25rem; flex-wrap: wrap;
+}
+.bt-name { font-size: 0.92rem; line-height: 1.3; }
+.bt-status-pill {
+  font-size: 0.75rem; padding: 0.1rem 0.45rem;
+  border-radius: 4px; background: var(--surface-2);
+  color: var(--text-muted); white-space: nowrap;
+}
+.bt-counts {
+  font-size: 0.76rem; color: var(--text-muted);
+  display: flex; gap: 0.75rem; flex-wrap: wrap;
+}
+.bt-hint { color: var(--warning); font-style: italic; }
+
+/* Critical DCs sub-row */
+.bt-dcs {
+  display: flex; flex-wrap: wrap; gap: 0.3rem;
+  align-items: center; margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+.bt-dcs-label { font-size: 0.75rem; color: var(--text-muted); margin-right: 0.1rem; }
+.bt-dc-chip {
+  font-size: 0.75rem; background: var(--surface-2);
+  border-radius: 4px; padding: 0.1rem 0.4rem; color: var(--text);
+}
+.bt-dcs-more { font-size: 0.75rem; color: var(--text-muted); }
+
+/* KPI bar (budget tab) */
+.kpi-bar {
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  gap: 0.6rem; margin-bottom: 1.2rem;
+}
+.kpi-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.7rem; text-align: center;
+}
+.kpi-value { font-size: 1.6rem; font-weight: 800; line-height: 1; }
+.kpi-label { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem; }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"\u2696 Validate": _("\u2696 Validate"), "View case \u2192": _("View case \u2192")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Resolved from EXCOM dashboard": _("Resolved from EXCOM dashboard"), "Pending validation": _("Pending validation"), "Validated / active": _("Validated / active"), "Critical severity": _("Critical severity"), "Total cases": _("Total cases")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// A tab whose panel has nothing to show (no closed period yet, for instance) is not rendered: neither is its button
+document.querySelectorAll('.excom-tab-btn').forEach(b => { if (!document.getElementById(b.id.replace('tab-btn-', 'tab-'))) b.remove(); });
+
+function showTab(id) {
+  document.querySelectorAll('.excom-tab-panel').forEach(p => p.style.display = 'none');
+  document.querySelectorAll('.excom-tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).style.display = '';
+  document.getElementById('tab-btn-' + id).classList.add('active');
+}
+
+// Tension workflow
+function tensionAction(id, action) {
+  const titles = { acknowledge: 'Acknowledge tension', escalate: 'Escalate to CDO', resolve: 'Resolve tension' };
+  document.getElementById('tension-modal-id').value = id;
+  document.getElementById('tension-modal-action').value = action;
+  document.getElementById('tension-modal-title').textContent = titles[action] || action;
+  document.getElementById('tension-modal-note').value = '';
+  const m = document.getElementById('tension-modal');
+  m.style.display = 'flex';
+}
+
+function closeTensionModal() {
+  document.getElementById('tension-modal').style.display = 'none';
+}
+
+async function submitTensionAction() {
+  const id     = document.getElementById('tension-modal-id').value;
+  const action = document.getElementById('tension-modal-action').value;
+  const note   = document.getElementById('tension-modal-note').value;
+  const user = {{ (user.display_name or user.username) | tojson }};
+
+  const bodies = {
+    acknowledge: { acknowledged_by: user, analyst_note: note || null },
+    escalate:    { escalated_by: user, analyst_note: note || null },
+    resolve:     { resolved_by: user, resolution_note: note || _t('Resolved from EXCOM dashboard') },
+  };
+
+  try {
+    const res = await apiFetch(`/api/v1/projects/{{ project.id }}/tensions/${id}/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bodies[action]),
+    });
+    if (res.ok) {
+      closeTensionModal();
+      window.location.reload();
+    } else {
+      const err = await res.json();
+      alert('Error: ' + (err.detail || JSON.stringify(err)));
+    }
+  } catch (e) {
+    alert('Network error: ' + e.message);
+  }
+}
+
+document.getElementById('tension-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeTensionModal();
+});
+
+function exSetMode(prefix, btn) {
+    var toggleId = prefix + '-mode-toggle';
+    var toggle = document.getElementById(toggleId);
+    if (toggle) toggle.querySelectorAll('.dc-tree-mode-btn').forEach(function(b) {
+        b.classList.toggle('active', b === btn);
+    });
+    var mode = btn.textContent.trim() === 'DC Native' ? 'native' : 'anchor';
+    var isNative = mode === 'native';
+
+    // ORG-05: swap DC Anchor label ↔ DC Native label
+    document.querySelectorAll('.ex-anchor-label').forEach(function(el) {
+        el.style.display = isNative ? 'none' : '';
+    });
+    document.querySelectorAll('.ex-native-label').forEach(function(el) {
+        el.style.display = isNative ? '' : 'none';
+    });
+
+    if (isNative) {
+        // Native mode: expand all to show L2 sub-capabilities
+        document.querySelectorAll('tr.ex-l1-row, tr.ex-l2-row').forEach(function(r) {
+            r.style.display = '';
+        });
+        document.querySelectorAll('.mx-hdr-toggle[data-tree="' + prefix + '"]').forEach(function(b) {
+            b.textContent = '−';
+        });
+    } else {
+        // Anchor mode: collapse L2, show L1 only
+        document.querySelectorAll('tr.ex-l2-row').forEach(function(r) {
+            r.classList.remove('visible');
+            r.style.display = 'none';
+        });
+        document.querySelectorAll('.mx-hdr-toggle[data-tree="' + prefix + '"]').forEach(function(b) {
+            b.textContent = '+';
+        });
+        document.querySelectorAll('.mx-hdr-toggle[data-tree="' + prefix + '-macro"]').forEach(function(b) {
+            b.textContent = '−';
+        });
+        document.querySelectorAll('tr.ex-l1-row').forEach(function(r) {
+            r.style.display = '';
+        });
+    }
+}
+
+// Toggle all L1 (and their L2) under a macro
+function exToggleMacro(btn) {
+    var macroId   = btn.dataset.macro;
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+    document.querySelectorAll('tr.ex-l1-row[data-macro="' + macroId + '"]').forEach(function(r) {
+        r.style.display = expanding ? '' : 'none';
+        if (!expanding) {
+            // Collapse any open L2s under this L1
+            var l1Id = r.dataset.l1;
+            var l1Btn = r.querySelector('.mx-hdr-toggle[data-l1]');
+            if (l1Btn) l1Btn.textContent = '+';
+            document.querySelectorAll('tr.ex-l2-row[data-l1="' + l1Id + '"]').forEach(function(l2r) {
+                l2r.classList.remove('visible');
+                l2r.style.display = 'none';
+            });
+        }
+    });
+    // Also handle stray L2 rows directly under macro (no L1 parent match above)
+    if (!expanding) {
+        document.querySelectorAll('tr.ex-l2-row[data-macro="' + macroId + '"]').forEach(function(r) {
+            r.classList.remove('visible');
+            r.style.display = 'none';
+        });
+    }
+}
+
+// Toggle L2 rows under a given L1
+function exToggleL2(btn) {
+    var l1Id      = btn.dataset.l1;
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '−' : '+';
+    document.querySelectorAll('tr.ex-l2-row[data-l1="' + l1Id + '"]').forEach(function(r) {
+        r.classList.toggle('visible', expanding);
+        r.style.display = expanding ? '' : 'none';
+    });
+}
+
+// ── DOM-DL Decision Pack loader ─────────────────────────────────────────────
+(async function loadDecisionPack() {
+    const projectId = {{ project.id }};
+    try {
+        const r = await apiFetch(`/api/v1/projects/${projectId}/decisions?status=options_ready&status=validated&status=executing`);
+        if (!r.ok) return;
+        const d = await r.json();
+        const cases = (d.items || []).filter(c =>
+            ['options_ready','validated','executing','monitoring'].includes(c.status)
+        );
+        if (!cases.length) return;
+
+        const section = document.getElementById('decision-pack-section');
+        section.style.display = 'block';
+
+        // KPIs
+        const pending    = cases.filter(c => c.status === 'options_ready').length;
+        const validated  = cases.filter(c => ['validated','executing','monitoring'].includes(c.status)).length;
+        const noOption   = cases.filter(c => c.no_option_detected).length;
+        const critical   = cases.filter(c => c.severity === 'critical').length;
+
+        const kpiEl = document.getElementById('pack-kpis');
+        kpiEl.innerHTML = [
+            [pending,   _t('Pending validation'), pending > 0 ? '#ef4444' : 'var(--text)'],
+            [validated, _t('Validated / active'), '#22c55e'],
+            [noOption,  'No-option',          noOption > 0 ? '#dc2626' : 'var(--text-muted)'],
+            [critical,  _t('Critical severity'),  critical > 0 ? '#dc2626' : 'var(--text-muted)'],
+            [cases.length, _t('Total cases'),     'var(--text)'],
+        ].map(([v, l, c]) => `
+            <div class="pack-kpi-box">
+                <div class="pack-kpi-val" style="color:${c};">${v}</div>
+                <div class="pack-kpi-lbl">${l}</div>
+            </div>`).join('');
+
+        // Reviews link
+        const revLink = document.getElementById('pack-reviews-link');
+        revLink.href = `/projects/${projectId}/decisions/reviews`;
+        revLink.style.display = 'inline';
+
+        // Case cards — prioritise critical + options_ready + level_3
+        const sorted = [...cases].sort((a, b) => {
+            const sevOrd = {critical:0, high:1, medium:2, low:3};
+            const statOrd = {options_ready:0, validated:1, executing:2, monitoring:3};
+            return (statOrd[a.status]||9) - (statOrd[b.status]||9)
+                || (sevOrd[a.severity]||9) - (sevOrd[b.severity]||9);
+        });
+
+        const casesEl = document.getElementById('pack-cases');
+        casesEl.innerHTML = sorted.slice(0, 8).map(c => {
+            const sevClass = c.severity ? `pack-sev-${c.severity}` : '';
+            const authClass = c.authority_level ? `pack-auth-${c.authority_level}` : '';
+            const cardClass = c.severity === 'critical' ? 'critical' : (c.authority_level === 'level_3' ? 'level_3' : '');
+            return `
+            <div class="pack-case-card ${cardClass}">
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                    <a href="/projects/${projectId}/decisions/${c.id}"
+                       style="font-size:0.85rem;font-weight:700;color:var(--primary-light);text-decoration:none;">
+                        #${c.id} ${escHtml((c.title||'').slice(0,70))}
+                    </a>
+                    <span style="font-size:0.75rem;color:var(--text-muted);">${c.status.replace(/_/g,' ')}</span>
+                    ${c.severity ? `<span class="pack-badge ${sevClass}">${c.severity}</span>` : ''}
+                    ${c.authority_level ? `<span class="pack-badge ${authClass}">${c.authority_level.replace('_',' ').toUpperCase()}</span>` : ''}
+                    ${c.no_option_detected ? '<span class="pack-badge pack-sev-critical">NO-OPTION</span>' : ''}
+                </div>
+                ${c.dc_anchor_id ? `<div style="font-size:0.75rem;color:var(--text-muted);">DC: ${escHtml(c.dc_anchor_id)}</div>` : ''}
+                <div style="display:flex;gap:0.4rem;margin-top:0.2rem;">
+                    <a href="/projects/${projectId}/decisions/${c.id}" class="btn btn-ghost btn-sm" style="font-size:0.75rem;padding:0.15rem 0.5rem;">${_t('View case →')}</a>
+                    ${c.status === 'options_ready' ? `<a href="/projects/${projectId}/decisions/${c.id}" class="btn btn-secondary btn-sm" style="font-size:0.75rem;padding:0.15rem 0.5rem;">${_t('⚖ Validate')}</a>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+
+        // No-option banner
+        const noOptCases = cases.filter(c => c.no_option_detected);
+        if (noOptCases.length) {
+            document.getElementById('pack-no-option').style.display = 'block';
+            document.getElementById('pack-no-option-list').innerHTML = noOptCases.map(c =>
+                `<div style="margin-bottom:0.2rem;"><a href="/projects/${projectId}/decisions/${c.id}" style="color:var(--primary-light);font-weight:600;">#${c.id}</a> ${escHtml((c.title||'').slice(0,60))}</div>`
+            ).join('');
+        }
+
+    } catch(e) { /* silent — Decision Pack is bonus on ExCom */ }
+})();
+
+function escHtml(s) {
+    return String(s||'').replace(/[&<>"']/g, c =>
+        ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "excom" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

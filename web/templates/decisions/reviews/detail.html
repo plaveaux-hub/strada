@@ -1,0 +1,377 @@
+{% extends "base.html" %}
+{% block title %}{{ review.review_label }} — STRADA{% endblock %}
+
+{% block extra_css %}<style>
+.pack-layout { display:grid; grid-template-columns:1fr 280px; gap:1.25rem; align-items:start; }
+@media(max-width:860px){ .pack-layout { grid-template-columns:1fr; } }
+
+/* Status */
+.rev-status { display:inline-block; padding:0.18rem 0.6rem; border-radius:20px; font-size:0.75rem; font-weight:600; }
+.rev-status.draft          { background:var(--surface-2); color:var(--text-muted); }
+.rev-status.snapshot_taken { background:#dbeafe; color:#1e40af; }
+.rev-status.published      { background:#d1fae5; color:#065f46; }
+.rev-status.closed         { background:var(--surface-2); color:var(--text-muted); }
+
+/* Section cards */
+.pack-section { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1rem 1.1rem; margin-bottom:0.85rem; }
+.pack-label { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-muted); margin-bottom:0.65rem; }
+
+/* Case rows */
+.case-row { display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+.case-row:last-child { border-bottom:none; }
+.badge-sev { display:inline-block; padding:0.1rem 0.38rem; border-radius:3px; font-size:0.75rem; font-weight:600; }
+.sev-low      { background:#f0fdf4; color:#166534; }
+.sev-medium   { background:#fef3c7; color:#78350f; }
+.sev-high     { background:#ffedd5; color:#9a3412; }
+.sev-critical { background:#fef2f2; color:#7f1d1d; }
+.auth-badge { display:inline-block; padding:0.1rem 0.38rem; border-radius:3px; font-size:0.75rem; font-weight:700; border:1.5px solid currentColor; }
+.auth-level_1 { color:#2563eb; border-color:#93c5fd; }
+.auth-level_2 { color:#d97706; border-color:#fcd34d; }
+.auth-level_3 { color:#dc2626; border-color:#fca5a5; }
+
+/* Trade-off table */
+.tradeoff-table { width:100%; border-collapse:collapse; font-size:0.78rem; }
+.tradeoff-table th { text-align:left; padding:0.3rem 0.5rem; font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text-muted); border-bottom:2px solid var(--border); }
+.tradeoff-table td { padding:0.35rem 0.5rem; border-bottom:1px solid var(--border); }
+.tradeoff-table tr:last-child td { border-bottom:none; }
+
+/* Reversibility flag */
+.rev-flag { display:flex; align-items:flex-start; gap:0.5rem; padding:0.45rem 0.65rem; background:#fff7ed; border:1px solid #fed7aa; border-radius:var(--radius-sm); margin-bottom:0.35rem; font-size:0.78rem; }
+.rev-flag.ok { background:#f0fdf4; border-color:#bbf7d0; }
+
+/* Sidebar meta */
+.meta-row { display:flex; justify-content:space-between; align-items:center; padding:0.35rem 0; border-bottom:1px solid var(--border); font-size:0.78rem; }
+.meta-row:last-child { border-bottom:none; }
+.meta-key { font-size:0.75rem; color:var(--text-muted); }
+
+/* Recommendation box */
+.rec-box { background:linear-gradient(135deg,var(--surface-2),var(--surface)); border:1px solid var(--border); border-radius:var(--radius-md); padding:1rem 1.1rem; }
+</style>{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a><span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a><span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}/decisions">{{ _("Decision Cases") }}</a><span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}/decisions/reviews">{{ _("Reviews") }}</a><span class="breadcrumb-separator">/</span>
+    <span>{{ review.review_label }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1.25rem;flex-wrap:wrap;gap:0.75rem;">
+    <div>
+        <h1 style="font-size:1.3rem;font-weight:700;margin:0 0 0.2rem;">{{ review.review_label }}</h1>
+        <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+            <span class="rev-status {{ review.status }}">{{ review.status | replace('_',' ') | title }}</span>
+            <span style="font-size:0.75rem;color:var(--text-muted);">{{ review.frequency | title }}</span>
+            {% if review.period_start %}<span style="font-size:0.75rem;color:var(--text-muted);">· {{ review.period_start }}{% if review.period_end %} → {{ review.period_end }}{% endif %}</span>{% endif %}
+        </div>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+        {% if is_writer and not review.has_snapshot %}
+        <button class="btn btn-secondary btn-sm" data-on-click='[["call","takeSnapshot",[],0]]'>{{ _("📸 Take snapshot") }}</button>
+        {% endif %}
+        {% if is_writer %}
+        <button class="btn btn-ghost btn-sm" id="btn-narrative" data-on-click='[["call","generateNarrative",[],0]]'>{{ _("✦ AI narrative") }}</button>
+        {% endif %}
+        {% if is_writer and review.status not in ['published','closed'] %}
+        <button class="btn btn-primary btn-sm" data-on-click='[["call","publishReview",[],0]]'>{{ _("Publish review") }}</button>
+        {% endif %}
+        <a href="/api/v1/projects/{{ project.id }}/reviews/{{ review.id }}/export/pdf"
+           class="btn btn-ghost btn-sm" {% if not review.has_snapshot %}style="opacity:0.4;pointer-events:none;" title="{{ _('Take a snapshot first') }}"{% endif %}>
+            {{ _("⬇ PDF") }}
+        </a>
+        <a href="/api/v1/projects/{{ project.id }}/reviews/{{ review.id }}/export/pptx"
+           class="btn btn-ghost btn-sm" {% if not review.has_snapshot %}style="opacity:0.4;pointer-events:none;" title="{{ _('Take a snapshot first') }}"{% endif %}>
+            {{ _("⬇ PPTX") }}
+        </a>
+        <button class="btn btn-ghost btn-sm" data-print>{{ _("🖨 Print") }}</button>
+        <a href="/projects/{{ project.id }}/decisions/reviews" class="btn btn-ghost btn-sm">{{ _("← Reviews") }}</a>
+    </div>
+</div>
+
+{% if pack %}
+<div class="pack-layout">
+<div>
+
+    {# ── Recommendation summary ── #}
+    {% if pack.recommendation_summary %}
+    <div class="rec-box" style="margin-bottom:1rem;">
+        <div class="pack-label">{{ _("Recommendation summary") }}</div>
+        <p style="font-size:0.85rem;margin:0;line-height:1.65;">{{ pack.recommendation_summary }}</p>
+        {% if pack.executive_notes %}
+        <div style="margin-top:0.65rem;padding-top:0.65rem;border-top:1px solid var(--border);font-size:0.8rem;font-style:italic;color:var(--text-muted);">
+            {{ pack.executive_notes }}
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {# ── AI narrative (shown if generated) ── #}
+    <div id="narrative-block" style="display:none;" class="pack-section" style="border-left:3px solid #8b5cf6;">
+        <div class="pack-label">{{ _("AI Narrative") }}</div>
+        <p id="narrative-text" style="font-size:0.83rem;margin:0;line-height:1.65;"></p>
+    </div>
+
+    {# ── Portfolio overview ── #}
+    {% if pack.portfolio %}
+    <div class="pack-section">
+        <div class="pack-label">{{ _("Portfolio overview") }}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:0.6rem;">
+            {% if 'sdri_current' in pack.portfolio and pack.portfolio.sdri_current is not none %}
+            <div style="background:var(--surface-2);border-radius:var(--radius-sm);padding:0.5rem 0.7rem;text-align:center;">
+                <div style="font-size:1.2rem;font-weight:700;">{{ pack.portfolio.sdri_current }}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">{{ _("SDRI") }}</div>
+            </div>
+            {% endif %}
+            {% for key, label in [('tensions_count','Tensions'),('bt_count','BTs'),('roadmap_exposed','Roadmap exposed')] %}
+            {% if key in pack.portfolio and pack.portfolio[key] is not none %}
+            <div style="background:var(--surface-2);border-radius:var(--radius-sm);padding:0.5rem 0.7rem;text-align:center;">
+                <div style="font-size:1.2rem;font-weight:700;">{{ pack.portfolio[key] }}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">{{ label }}</div>
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {# ── Critical cases ── #}
+    {% if pack.critical_cases %}
+    <div class="pack-section">
+        <div class="pack-label">{{ _("Critical cases (L3 · ExCom authority or critical severity)") }}</div>
+        {% for c in pack.critical_cases %}
+        <div class="case-row">
+            <a href="/projects/{{ project.id }}/decisions/{{ c.case_id }}"
+               style="font-size:0.82rem;font-weight:600;color:var(--primary-light);text-decoration:none;flex:1;min-width:0;">
+                #{{ c.case_id }} {{ c.title | truncate(60) }}
+            </a>
+            {% if c.severity %}
+            <span class="badge-sev sev-{{ c.severity }}">{{ c.severity }}</span>
+            {% endif %}
+            {% if c.authority_level %}
+            <span class="auth-badge auth-{{ c.authority_level }}">{{ c.authority_level | replace('_',' ') | upper }}</span>
+            {% endif %}
+            <span style="font-size:0.75rem;color:var(--text-muted);">{{ c.status | replace('_',' ') }}</span>
+            {% if c.no_option %}
+            <span style="font-size:0.75rem;font-weight:700;color:#b91c1c;background:#fee2e2;border-radius:3px;padding:0.1rem 0.35rem;">{{ _("NO-OPTION") }}</span>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {# ── All strategic cases ── #}
+    {% if pack.candidate_options %}
+    <div class="pack-section">
+        <div class="pack-label">{{ _("Candidate options — trade-off view") }}</div>
+        <table class="tradeoff-table">
+            <thead>
+                <tr>
+                    <th>{{ _("Case") }}</th>
+                    <th>{{ _("Option") }}</th>
+                    <th style="text-align:center;">{{ _("Pareto") }}</th>
+                    <th style="text-align:center;">{{ _("Usability") }}</th>
+                    <th style="text-align:center;">{{ _("Feasibility") }}</th>
+                    <th style="text-align:center;">{{ _("Reversibility") }}</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for opt in pack.candidate_options %}
+            <tr>
+                <td>
+                    <a href="/projects/{{ project.id }}/decisions/{{ opt.case_id }}"
+                       style="color:var(--primary-light);text-decoration:none;font-size:0.75rem;">#{{ opt.case_id }}</a>
+                </td>
+                <td style="max-width:200px;">
+                    <div style="font-weight:500;">{{ opt.case_title | truncate(40) }}</div>
+                    {% if opt.variant %}<div style="font-size:0.75rem;color:var(--text-muted);">{{ opt.variant }}</div>{% endif %}
+                </td>
+                <td style="text-align:center;">
+                    {% if opt.pareto_rank is not none %}
+                    <span style="background:#d1fae5;color:#065f46;border-radius:10px;padding:0.1rem 0.45rem;font-size:0.75rem;font-weight:600;">#{{ opt.pareto_rank }}</span>
+                    {% else %}—{% endif %}
+                </td>
+                <td style="text-align:center;font-size:0.78rem;font-weight:600;">
+                    {% if opt.usability is not none %}{{ "%.0f"|format(opt.usability * 100) }}%{% else %}—{% endif %}
+                </td>
+                <td style="text-align:center;font-size:0.78rem;font-weight:600;">
+                    {% if opt.feasibility is not none %}{{ "%.0f"|format(opt.feasibility * 100) }}%{% else %}—{% endif %}
+                </td>
+                <td style="text-align:center;font-size:0.78rem;">
+                    {% if opt.reversibility is not none %}
+                    <span style="color:{% if opt.reversibility < 0.3 %}#dc2626{% else %}var(--text-muted){% endif %};">
+                        {{ "%.0f"|format(opt.reversibility * 100) }}%
+                    </span>
+                    {% else %}—{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {# ── Reversibility flags ── #}
+    {% if pack.reversibility_flags %}
+    <div class="pack-section">
+        <div class="pack-label">{{ _("Reversibility flags") }}</div>
+        {% for f in pack.reversibility_flags %}
+        <div class="rev-flag {% if not f.attention %}ok{% endif %}">
+            <span style="font-size:0.9rem;">{% if f.attention %}⚠{% else %}✓{% endif %}</span>
+            <div>
+                <div style="font-weight:600;font-size:0.78rem;">{{ f.option_title | truncate(50) }}</div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">
+                    {{ _('Score: %(score)s%%', score="%.0f"|format(f.reversibility * 100) if f.reversibility is not none else '—') }}
+                    {% if f.attention %} · {{ _('Requires ExCom attention') }}{% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {# ── Budget envelope ── #}
+    {% if pack.budget_envelope %}
+    <div class="pack-section">
+        <div class="pack-label">{{ _("Budget envelope") }}</div>
+        {% for key, val in pack.budget_envelope.items() %}
+        <div style="display:flex;justify-content:space-between;padding:0.3rem 0;border-bottom:1px solid var(--border);font-size:0.79rem;">
+            <span style="color:var(--text-muted);">{{ key | replace('_',' ') | title }}</span>
+            <span style="font-weight:600;">{{ val }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {# ── No-option cases ── #}
+    {% if pack.no_option_cases %}
+    <div class="pack-section" style="border-left:3px solid #dc2626;">
+        <div class="pack-label" style="color:#dc2626;">{{ _("No-option cases — require ExCom decision") }}</div>
+        {% for c in pack.no_option_cases %}
+        <div class="case-row">
+            <a href="/projects/{{ project.id }}/decisions/{{ c.case_id }}"
+               style="font-size:0.82rem;font-weight:600;color:var(--primary-light);text-decoration:none;flex:1;">
+                #{{ c.case_id }} {{ c.title | truncate(60) }}
+            </a>
+            <span style="font-size:0.75rem;color:var(--text-muted);">{{ c.status | replace('_',' ') }}</span>
+        </div>
+        {% endfor %}
+        <p style="font-size:0.75rem;color:var(--text-muted);margin:0.5rem 0 0;">
+            {{ _("For each no-option case, ExCom must choose: accept inaction risk, relax a constraint, or acquire resources.") }}
+        </p>
+    </div>
+    {% endif %}
+
+    {# ── Agenda ── #}
+    {% if pack.agenda_items %}
+    <div class="pack-section">
+        <div class="pack-label">{{ _("Agenda") }}</div>
+        {% for item in pack.agenda_items %}
+        <div style="display:flex;gap:0.6rem;padding:0.35rem 0;border-bottom:1px solid var(--border);font-size:0.79rem;">
+            <span style="flex:1;">{{ item.item }}</span>
+            {% if item.owner %}<span style="color:var(--text-muted);font-size:0.75rem;">{{ item.owner }}</span>{% endif %}
+            {% if item.decision_required %}
+            <span style="font-size:0.75rem;font-weight:700;color:#1e40af;background:#dbeafe;border-radius:3px;padding:0.1rem 0.35rem;">{{ _("DECISION") }}</span>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+</div><!-- /main -->
+
+{# ── Sidebar ── #}
+<div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1rem;margin-bottom:1rem;">
+        <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);margin-bottom:0.5rem;">{{ _("Review metadata") }}</div>
+        <div class="meta-row"><span class="meta-key">{{ _("Status") }}</span><span class="rev-status {{ review.status }}" style="font-size:0.75rem;">{{ review.status | replace('_',' ') | title }}</span></div>
+        <div class="meta-row"><span class="meta-key">{{ _("Frequency") }}</span><span>{{ review.frequency | title }}</span></div>
+        {% if review.review_date %}<div class="meta-row"><span class="meta-key">{{ _("Review date") }}</span><span style="font-size:0.75rem;">{{ review.review_date | format_date }}</span></div>{% endif %}
+        {% if review.has_snapshot %}<div class="meta-row"><span class="meta-key">{{ _("Snapshot") }}</span><span style="color:#065f46;font-weight:600;font-size:0.75rem;">{{ _("✓ Taken") }}</span></div>{% endif %}
+        <div class="meta-row"><span class="meta-key">{{ _("Cases") }}</span><span style="font-weight:600;">{{ review.cases_count }}</span></div>
+    </div>
+
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:1rem;">
+        <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-muted);margin-bottom:0.6rem;">{{ _("Navigate") }}</div>
+        <a href="/projects/{{ project.id }}/decisions" style="display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;text-decoration:none;color:var(--text);padding:0.3rem 0;border-bottom:1px solid var(--border);">
+            <span style="color:var(--text-muted);">⚖</span> {{ _("All decision cases") }}
+        </a>
+        <a href="/projects/{{ project.id }}/decisions/reviews" style="display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;text-decoration:none;color:var(--text);padding:0.3rem 0;border-bottom:1px solid var(--border);">
+            <span style="color:var(--text-muted);">📅</span> {{ _("All reviews") }}
+        </a>
+        <a href="/projects/{{ project.id }}/excom" style="display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;text-decoration:none;color:var(--text);padding:0.3rem 0;">
+            <span style="color:var(--text-muted);">📑</span> {{ _("ExCom Dashboard") }}
+        </a>
+    </div>
+</div>
+
+</div><!-- /pack-layout -->
+
+{% else %}
+{# No pack yet — no snapshot taken #}
+<div style="text-align:center;padding:3rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);">
+    <p style="font-size:0.9rem;color:var(--text-muted);margin-bottom:0.75rem;">{{ _("No portfolio snapshot yet. Take a snapshot to populate the Decision Pack.") }}</p>
+    {% if is_writer %}
+    <button class="btn btn-primary btn-sm" data-on-click='[["call","takeSnapshot",[],0]]'>{{ _("📸 Take snapshot") }}</button>
+    {% endif %}
+</div>
+{% endif %}
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Take a portfolio snapshot? This captures current case and signal data.": _("Take a portfolio snapshot? This captures current case and signal data."), "Snapshot taken": _("Snapshot taken"), "Publish this review as the official governance record?": _("Publish this review as the official governance record?"), "Review published": _("Review published")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID = {{ project.id }};
+const REVIEW_ID  = {{ review.id }};
+
+async function takeSnapshot() {
+    if (!confirm(_t('Take a portfolio snapshot? This captures current case and signal data.'))) return;
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/reviews/${REVIEW_ID}/snapshot`,
+            { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+        if (!r.ok) { const d = await r.json(); throw new Error(d.error||`HTTP ${r.status}`); }
+        showToast(_t('Snapshot taken'),'success');
+        setTimeout(() => location.reload(), 600);
+    } catch(e) { showToast('Failed: '+e.message,'error'); }
+}
+
+async function publishReview() {
+    if (!confirm(_t('Publish this review as the official governance record?'))) return;
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/reviews/${REVIEW_ID}/publish`,
+            { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+        if (!r.ok) { const d = await r.json(); throw new Error(d.error||`HTTP ${r.status}`); }
+        showToast(_t('Review published'),'success');
+        setTimeout(() => location.reload(), 600);
+    } catch(e) { showToast('Failed: '+e.message,'error'); }
+}
+
+async function generateNarrative() {
+    const btn = document.getElementById('btn-narrative');
+    btn.disabled = true; btn.textContent = '✦ Generating…';
+    try {
+        const r = await apiFetch(`/api/v1/projects/${PROJECT_ID}/reviews/${REVIEW_ID}/generate-narrative`,
+            { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({save:true}) });
+        if (r.status === 503) { const d = await r.json(); showToast('LLM not configured: '+d.error,'warning'); return; }
+        if (!r.ok) { const d = await r.json(); throw new Error(d.error||`HTTP ${r.status}`); }
+        const d = await r.json();
+        document.getElementById('narrative-text').textContent = d.narrative;
+        document.getElementById('narrative-block').style.display = 'block';
+        btn.textContent = '✓ Narrative saved';
+        btn.style.color = 'var(--success,#22c55e)';
+    } catch(e) {
+        showToast('Failed: '+e.message,'error');
+        btn.disabled = false; btn.textContent = '✦ AI narrative';
+    }
+}
+</script>
+
+<style>
+@media print {
+    .sidebar,.topnav,.breadcrumb,.btn,[id^="btn-"]{display:none!important;}
+    .pack-layout{grid-template-columns:1fr!important;}
+    .pack-section{break-inside:avoid;}
+}
+</style>
+{% endblock %}

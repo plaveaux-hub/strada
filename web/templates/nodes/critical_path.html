@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Critical path") }} — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/nodes/roadmap">{{ _("Planning") }}</a> /
+    <strong>{{ _("Critical path") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+.cp-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin:0 0 1rem}
+.cp-kpi{border:0.5px solid var(--border);border-radius:var(--radius-md);padding:.7rem .9rem;background:var(--surface)}
+.cp-kpi b{display:block;font-size:1.45rem;line-height:1.15;font-variant-numeric:tabular-nums}
+.cp-kpi span{font-size:.75rem;color:var(--text-muted)}
+.cp-kpi.bad b{color:var(--danger)}.cp-kpi.crit b{color:var(--strada-accent)}
+.cp-bar{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:center;margin:0 0 .75rem}
+.cp-seg{display:inline-flex;border:0.5px solid var(--border);border-radius:999px;overflow:hidden}
+.cp-seg button{font:500 .8rem/1 inherit;min-height:34px;padding:.4rem .9rem;border:0;background:var(--surface);color:var(--text);cursor:pointer}
+.cp-seg button[aria-pressed=true]{background:var(--strada-accent);color:#fff}
+.cp-ck{display:inline-flex;gap:.35rem;align-items:center;font-size:.8rem;color:var(--text-muted)}
+.cp-wi{display:inline-flex;gap:.5rem;align-items:center;flex-wrap:wrap;border:0.5px solid var(--border);border-radius:var(--radius-md);padding:.25rem .6rem;background:var(--surface)}
+.cp-wi select{font:inherit;font-size:.8rem;max-width:260px;min-height:30px;background:var(--surface-2);color:var(--text);border:0.5px solid var(--border);border-radius:6px}
+.cp-wi output{font-weight:600;font-variant-numeric:tabular-nums;min-width:5.5em;font-size:.8rem}
+.cp-main{display:grid;grid-template-columns:minmax(0,1fr) 360px;border:0.5px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;background:var(--surface)}
+.cp-chart{overflow:auto;max-height:calc(100vh - 230px);background:var(--surface-2);position:relative}
+.cp-chart svg{display:block}
+.cp-chart text{font-size:12px;fill:var(--text)}
+.cp-chart .m{fill:var(--text-muted)}.cp-chart .yr{font-weight:600;fill:var(--text-muted)}
+.cp-legend{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-size:.75rem;color:var(--text-muted);padding:.5rem .8rem;border-bottom:0.5px solid var(--border);background:var(--surface);position:sticky;top:0;left:0;z-index:2}
+.cp-legend i{display:inline-block;vertical-align:middle;margin-right:.35rem}
+.cp-side{border-left:0.5px solid var(--border);max-height:calc(100vh - 230px);overflow:auto;padding:.9rem 1rem 1.2rem}
+.cp-h{font-size:1rem;font-weight:600;margin:0 0 .3rem}
+.cp-sub{font-weight:600;font-size:.75rem;color:var(--text-muted);margin:1rem 0 .2rem}
+.cp-it{display:block;width:100%;text-align:left;border:0;border-bottom:0.5px solid var(--border);background:none;color:inherit;font:inherit;padding:.55rem .1rem;cursor:pointer}
+.cp-it.static{cursor:default}
+.cp-it:hover{background:var(--surface-2)}
+.cp-meta{font-size:.75rem;color:var(--text-muted)}
+.cp-note{font-size:.8rem;color:var(--text-muted);margin:.4rem 0}
+.cp-pill{display:inline-block;font-size:0.75rem;font-weight:600;padding:0 .45rem;border-radius:999px;border:1px solid currentColor;margin-right:.3rem}
+.cp-bad{color:var(--danger)}.cp-crit{color:var(--strada-accent)}.cp-ok{color:var(--success)}
+.cp-row{cursor:pointer}
+.cp-empty{padding:2rem;color:var(--text-muted);max-width:60ch}
+.cp-foot{font-size:.75rem;color:var(--text-muted);margin:.6rem 0 0}
+@media(max-width:1000px){.cp-main{grid-template-columns:minmax(0,1fr)}.cp-side{border-left:0;border-top:0.5px solid var(--border);max-height:none}.cp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+
+<div class="page-header">
+    <h1>{{ _("Critical path") }}</h1>
+    <p class="page-subtitle">{{ _("When each realization can really start, given the level it needs from each Data Capability and the realizations that bring those levels. A realization may start as soon as what it needs is there, not when the realizations that build it finish.") }}</p>
+</div>
+
+<div class="cp-kpis" id="cp-kpis"></div>
+<div class="cp-bar">
+    <div class="cp-seg" role="group" aria-label="{{ _('View') }}"><button id="cp-vre" aria-pressed="true">{{ _("Realizations") }}</button><button id="cp-vdc" aria-pressed="false">{{ _("Capabilities") }}</button></div>
+    <div class="cp-seg" role="group" aria-label="{{ _('Schedule') }}"><button id="cp-mplan" aria-pressed="true">{{ _("Plan as entered") }}</button><button id="cp-mhon" aria-pressed="false">{{ _("Dependencies honoured") }}</button></div>
+    <label class="cp-ck"><input type="checkbox" id="cp-focus"> {{ _("Only the critical path and conflicts") }}</label>
+    <label class="cp-ck"><input type="checkbox" id="cp-soft"> {{ _("Show every dependency (with float, helpful)") }}</label>
+    <div class="cp-wi"><span class="cp-meta">{{ _("What if") }}</span><select id="cp-wre" aria-label="{{ _('Realization to delay') }}"></select><input type="range" id="cp-wm" min="-6" max="12" value="0" aria-label="{{ _('Delay in months') }}"><output id="cp-wout"></output></div>
+    <button class="btn btn-secondary btn-sm" id="cp-reset">↺ {{ _("Reset view") }}</button>
+</div>
+
+<div class="cp-main">
+    <div class="cp-chart" id="cp-chart"><div class="cp-legend" id="cp-legend"></div><div id="cp-svg"><div class="cp-empty">{{ _("Loading…") }}</div></div></div>
+    <aside class="cp-side" id="cp-panel"></aside>
+</div>
+<p class="cp-foot">{{ _("How it is computed. Dates: each realization's plan (forecast, else baseline). A realization relies on a capability (DC → RE link, reliance “required”) at the level the link gives, Basic by default. A capability holds a level when its PPSD levels meet the readiness profile of that level: today's levels (DC state) raised by the effects of the realizations, at their dates. Raising a capability also needs what it depends on in the DOM, one level below and at least Basic, or the readiness condition of the relation. Critical path: forward and backward pass; a realization without float moves the end of the roadmap month for month.") }}</p>
+<section class="cp-prop" id="cp-prop">
+  <div class="cp-prop-head">
+    <div>
+      <h2>{{ _("Needs and effects proposed from the IDF matrix") }}</h2>
+      <p class="cp-meta">{{ _("Derived from the importance scores of the IDF matrix (DC → Realization) and from the commitment levels of the capabilities. Nothing is applied until you accept it, one by one; a rejected proposal is not proposed again.") }}</p>
+    </div>
+    {% if role in ["admin", "analyst"] %}<button class="btn btn-secondary btn-sm" id="cp-propose">{{ _("Propose from the IDF matrix") }}</button>{% endif %}
+  </div>
+  <div id="cp-prop-msg" class="cp-meta"></div>
+  <div id="cp-prop-list"></div>
+</section>
+<style>
+.cp-prop{margin-top:1.5rem;border:0.5px solid var(--border);border-radius:12px;padding:1rem 1.25rem;background:var(--surface)}
+.cp-prop-head{display:flex;gap:1rem;justify-content:space-between;align-items:flex-start}
+.cp-prop h2{font-size:1rem;margin:0 0 .25rem}
+.cp-prow{display:grid;grid-template-columns:88px minmax(0,1.2fr) minmax(0,1.4fr) minmax(0,1.6fr) auto;gap:.75rem;align-items:center;padding:.55rem 0;border-top:0.5px solid var(--border);font-size:.82rem}
+.cp-prow .k{font-size:0.75rem;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
+.cp-prow .q{color:var(--text-muted);font-size:.75rem}
+.cp-prow select{font-size:.8rem;padding:.15rem .3rem}
+.cp-prow .acts{display:flex;gap:.35rem}
+@media(max-width:1000px){.cp-prow{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script nonce="{{ csp_nonce() }}">
+{
+const PID = {{ project.id | tojson }};
+const CAN_WRITE = {{ (role in ["admin", "analyst"]) | tojson }};
+const P = {{ {
+    "need": _("Need"), "effect": _("Effect"), "accept": _("Accept"), "reject": _("Reject"),
+    "none": _("No pending proposal."), "made": _("%(n)s need(s) and %(e)s effect(s) proposed."),
+    "nothing_new": _("Nothing new to propose: the IDF cells are already qualified, pending or rejected."),
+    "required": _("required"), "helpful": _("helpful"), "critical_path": _("critical path"), "standard": _("standard"),
+    "level": _("level needed"), "to": _("to"), "at_end": _("at the end of its plan"), "error": _("The action failed."),
+    "absent": _("Absent"), "basic": _("Basic"), "on_par": _("On Par"), "leading": _("Leading"),
+    "people": _("People"), "process": _("Process"), "system": _("System"), "data": _("Data")
+} | tojson }};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const LV=['basic','on_par','leading'];
+function row(p){
+  const pl=p.payload,isNeed=p.kind==='links';
+  const what=isNeed
+    ? esc(P[pl.reliance]||pl.reliance)+(pl.criticality?' · '+esc(P[pl.criticality]||pl.criticality):'')+
+      (pl.reliance==='required'?' · '+esc(P.level)+' <select data-lvl="'+p.id+'"'+(CAN_WRITE?'':' disabled')+'>'+LV.map(l=>'<option value="'+l+'"'+(l===(pl.required_level||'basic')?' selected':'')+'>'+esc(P[l])+'</option>').join('')+'</select>':'')
+    : esc(P[pl.dimension]||pl.dimension)+' '+esc(P.to)+' '+esc(P[pl.to_level]||pl.to_level)+' · '+(pl.when?esc(pl.when):esc(P.at_end));
+  return '<div class="cp-prow"><span class="k">'+esc(isNeed?P.need:P.effect)+'</span>'+
+    '<a href="/projects/'+PID+'/nodes/realization/'+p.re_id+'">'+esc(p.re)+'</a>'+
+    '<span>'+esc(p.dc_label)+' <span class="q">'+esc(p.dc)+'</span></span>'+
+    '<span>'+what+'<br><span class="q" title="'+esc(p.rationale)+'">'+esc(p.quote)+'</span></span>'+
+    (CAN_WRITE?'<span class="acts"><button class="btn btn-primary btn-sm" data-acc="'+p.id+'">'+esc(P.accept)+'</button><button class="btn btn-secondary btn-sm" data-rej="'+p.id+'">'+esc(P.reject)+'</button></span>':'<span></span>')+'</div>';
+}
+function show(rows){ $('cp-prop-list').innerHTML=rows.length?rows.map(row).join(''):'<p class="cp-meta">'+esc(P.none)+'</p>'; }
+function list(){ fetch('/projects/'+PID+'/critical-path/proposals',{credentials:'same-origin'}).then(r=>r.json()).then(j=>show(j.data||[])); }
+function decide(id,verb,edits){
+  apiFetch('/api/v1/projects/'+PID+'/ai-proposals/'+id+'/'+verb,{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(edits?{edits}:{})})
+   .then(r=>r.json()).then(j=>{ if(j.error){$('cp-prop-msg').textContent=j.error.message||P.error;return}
+      $('cp-prop-msg').textContent=''; list(); if(window.cpReload)window.cpReload(); })
+   .catch(()=>{$('cp-prop-msg').textContent=P.error});
+}
+$('cp-prop-list').addEventListener('click',e=>{
+  const a=e.target.closest('[data-acc]'),r=e.target.closest('[data-rej]');
+  if(a){const sel=document.querySelector('[data-lvl="'+a.dataset.acc+'"]');decide(a.dataset.acc,'accept',sel?{required_level:sel.value}:null)}
+  if(r)decide(r.dataset.rej,'reject',null);
+});
+const btn=$('cp-propose');
+if(btn)btn.addEventListener('click',()=>{
+  btn.disabled=true;
+  apiFetch('/projects/'+PID+'/critical-path/proposals',{method:'POST',credentials:'same-origin'}).then(r=>r.json()).then(j=>{
+    btn.disabled=false;
+    if(j.error){$('cp-prop-msg').textContent=j.error;return}
+    const d=j.data;$('cp-prop-msg').textContent=(d.needs||d.effects)?P.made.replace('%(n)s',d.needs).replace('%(e)s',d.effects):P.nothing_new;
+    show(j.pending||[]);
+  }).catch(()=>{btn.disabled=false;$('cp-prop-msg').textContent=P.error});
+});
+list();
+}
+</script>
+
+
+<script nonce="{{ csp_nonce() }}">
+{
+const PID = {{ project.id | tojson }};
+const T = {{ {
+    "absent": _("Absent"), "basic": _("Basic"), "on_par": _("On Par"), "leading": _("Leading"),
+    "plan_end": _("planned end of the roadmap"), "real_end": _("realistic end, dependencies honoured"),
+    "months": _("months"), "month": _("month"),
+    "conflicts_plan": _("realizations starting before what they need is there"),
+    "conflicts_hon": _("conflicts left once dependencies are honoured"),
+    "on_cp": _("realizations on the critical path (no float)"), "of": _("of"),
+    "l_cp": _("critical path, once dependencies are honoured"), "l_other": _("other realization"),
+    "l_eff": _("effect: a capability reaches a level"), "l_bind": _("binding dependency"),
+    "l_early": _("starts too early"), "l_float": _("dependency with float"), "l_plan": _("plan as entered"),
+    "l_dc": _("Level of each capability over time (Absent, Basic, On Par, Leading), with the realization that brings each step."),
+    "l_need": _("a realization needs this level here"), "l_miss": _("needed level not reached yet"),
+    "wrong": _("What the plan gets wrong"), "honoured": _("Roadmap with dependencies honoured"),
+    "wrong_txt": _("Taken as entered, the plan starts %(n)s realization(s) before the capability level they need exists. Honouring those dependencies moves the end of the roadmap from %(a)s to %(b)s."),
+    "hon_txt": _("Every realization starts once what it needs is there. The end moves to %(b)s; the chain below sets it."),
+    "cp": _("Critical path"), "cp_hon": _("Critical path (dependencies honoured)"), "then": _("then"),
+    "early": _("Starts too early"), "gaps": _("Needed, but no realization brings it"), "floats": _("Float (can slip without moving the end)"),
+    "unplanned": _("Not in the computation: no dates in their plan"), "float": _("float"),
+    "needs": _("needs"), "at": _("at"), "brought_by": _("brought by"), "in": _("in"), "planned_start": _("planned start"),
+    "needed_by": _("needed by"), "dom_dep": _("DOM: %(c)s depends on it"), "default_lvl": _("default level"),
+    "on_path": _("On the critical path: every month of delay moves the end of the roadmap."),
+    "can_slip": _("Float: it can slip this many months without moving the end:"),
+    "needs_first": _("What it needs before it can start"), "nothing": _("Nothing that another realization must bring."),
+    "brings": _("What it brings (effects)"), "awaited": _("awaited by"), "back": _("Overview"), "open": _("Open the realization"),
+    "already": _("already there"), "gap": _("no realization brings it"), "binding": _("binding"),
+    "planned": _("planned"), "now": _("now"), "no_delay": _("no delay"),
+    "empty": _("No realization has dates in its plan yet. Give dates to the realizations (in their detail or in Planning) and link them to the capabilities they need and change."),
+    "why_no_plan": _("no plan: no dates were saved"), "why_no_dates": _("plan without dates"),
+    "why_unreadable": _("dates that cannot be read"), "gantt_was": _("in Planning"),
+    "empty_how": _("In the realization detail, type the start and end (for example 2026-Q1 and 2026-Q4) and press Save plan. The grey text in empty fields is only an example."),
+    "no_needs": _("No realization relies on a capability yet (DC ↔ Realization link, reliance “required”): nothing constrains the plan, so every realization keeps its dates."),
+    "no_effects": _("No realization brings a capability level yet (effects in the realization detail): needs cannot be met by the plan."),
+    "load_error": _("The critical path could not be computed."), "reliance": _("reliance"), "idf": _("IDF impact"),
+    "required": _("required"), "helpful": _("helpful"), "critical_path": _("critical path"), "standard": _("standard"),
+    "cycles": _("Need each other: they progress together"), "cycles_note": _("Each needs something the other brings. Neither pushes the other back; plan them together, in increments."), "co": _("co-dependent"),
+    "people": _("People"), "process": _("Process"), "system": _("System"), "data": _("Data"), "end": _("end")
+} | tojson }};
+const LVL=[T.absent,T.basic,T.on_par,T.leading];
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fm=m=>m==null?'—':MON[((m%12)+12)%12]+' '+Math.floor(m/12);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(s,o)=>s.replace(/%\((\w+)\)s/g,(_,k)=>o[k]);
+const COL={GOVERN:'var(--govern)',MANAGE:'var(--manage)',BUILD:'var(--build)',RUN:'var(--run)'};
+const $=id=>document.getElementById(id);
+const st={view:'re',mode:'plan',soft:false,focus:false,sel:null,delayRe:null,delay:0};
+let DATA=null,reK={},dcK={},pending=null;
+
+function load(){
+  const q=st.delay&&st.delayRe?('?delay='+encodeURIComponent(st.delayRe+':'+st.delay)):'';
+  fetch('/projects/'+PID+'/critical-path/data'+q,{credentials:'same-origin'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
+    .then(d=>{DATA=d;reK=Object.fromEntries(d.res.map(r=>[r.id,r]));dcK=Object.fromEntries(d.dcs.map(x=>[x.id,x]));init();render()})
+    .catch(()=>{$('cp-svg').innerHTML='<div class="cp-empty">'+esc(T.load_error)+'</div>'});
+}
+let inited=false;
+function init(){
+  if(inited)return;inited=true;
+  $('cp-wre').innerHTML=DATA.res.slice().sort((a,b)=>a.s-b.s).map(r=>'<option value="'+r.id+'">'+esc(r.name)+'</option>').join('');
+  st.delayRe=DATA.res.length?String(DATA.res.slice().sort((a,b)=>a.s-b.s)[0].id):null;
+  $('cp-wout').textContent=T.no_delay;
+}
+const S=()=>DATA[st.mode==='plan'?'plan':'honoured'];
+const H=()=>DATA.honoured;
+const dur=r=>r.e-r.s+1;
+const start=(sch,id)=>sch.start[String(id)];
+const isCrit=id=>H().critical.includes(id);
+const fl=id=>H().float[String(id)];
+
+function render(){
+  if(!DATA)return;
+  if(!DATA.res.length){$('cp-kpis').innerHTML='';$('cp-legend').innerHTML='';$('cp-svg').innerHTML='<div class="cp-empty"><p>'+esc(T.empty)+'</p><p>'+esc(T.empty_how)+'</p>'+
+    (DATA.unplanned.length?'<ul style="margin:.75rem 0 0;padding-left:1.1rem;line-height:1.7">'+DATA.unplanned.slice(0,60).map(r=>'<li><a href="/projects/'+PID+'/nodes/realization/'+r.id+'">'+esc(r.name)+'</a> — '+esc(T['why_'+r.why]||'')+(r.labels?' ('+esc(r.labels)+')':'')+(r.gantt?' · '+esc(T.gantt_was)+': '+esc(r.gantt):'')+'</li>').join('')+(DATA.unplanned.length>60?'<li>…</li>':'')+'</ul>':'')+'</div>';panel();return}
+  const warn=[];if(!DATA.diag.needs)warn.push(T.no_needs);if(!DATA.diag.effects)warn.push(T.no_effects);
+  const R=S(),conf=R.deps.filter(d=>d.status==='dep'&&d.rel==='required'&&d.slack<0&&!d.co);
+  const honEnd=H().end,planEnd=DATA.plan_end,diff=honEnd-planEnd;
+  $('cp-kpis').innerHTML=warn.map(w=>'<div class="cp-warn" style="grid-column:1/-1;font-size:.8rem;color:var(--warning-text,var(--text));background:var(--warning-bg,var(--surface-2));border:1px solid var(--border);border-radius:8px;padding:.5rem .75rem">'+esc(w)+'</div>').join('')+'<div class="cp-kpi"><b>'+fm(planEnd)+'</b><span>'+esc(T.plan_end)+'</span></div>'+
+    '<div class="cp-kpi crit"><b>'+fm(honEnd)+'</b><span>'+esc(T.real_end)+(diff>0?' (+'+diff+' '+esc(T.months)+')':'')+'</span></div>'+
+    '<div class="cp-kpi '+(st.mode==='plan'&&conf.length?'bad':'')+'"><b>'+(st.mode==='plan'?conf.length:0)+'</b><span>'+esc(st.mode==='plan'?T.conflicts_plan:T.conflicts_hon)+'</span></div>'+
+    '<div class="cp-kpi crit"><b>'+H().critical.length+' '+esc(T.of)+' '+DATA.res.length+'</b><span>'+esc(T.on_cp)+'</span></div>';
+  $('cp-legend').innerHTML=st.view==='re'?
+    '<span><i style="width:20px;height:9px;border-radius:3px;background:var(--strada-accent)"></i>'+esc(T.l_cp)+'</span><span><i style="width:20px;height:9px;border-radius:3px;background:var(--surface-3);border:0.5px solid var(--border)"></i>'+esc(T.l_other)+'</span><span><i style="width:9px;height:9px;transform:rotate(45deg);border:2px solid var(--text)"></i>'+esc(T.l_eff)+'</span><span><i style="width:20px;border-top:2px solid var(--strada-accent)"></i>'+esc(T.l_bind)+'</span><span><i style="width:20px;border-top:2px solid var(--danger)"></i>'+esc(T.l_early)+'</span><span><i style="width:20px;border-top:2px dashed var(--text-faint)"></i>'+esc(T.l_float)+'</span><span><i style="width:20px;height:9px;border:1px dashed var(--text-faint);border-radius:3px"></i>'+esc(T.l_plan)+'</span>':
+    '<span>'+esc(T.l_dc)+'</span><span><i style="width:2px;height:11px;background:var(--strada-accent)"></i>'+esc(T.l_need)+'</span><span><i style="width:9px;height:9px;border-radius:50%;background:var(--danger)"></i>'+esc(T.l_miss)+'</span>';
+  (st.view==='re'?drawRe:drawDc)();
+  panel();
+}
+function span(){
+  const R=S(),Hs=H();let a=DATA.today,b=DATA.today;
+  DATA.res.forEach(r=>{a=Math.min(a,r.s,start(R,r.id),start(Hs,r.id));b=Math.max(b,r.e,start(R,r.id)+dur(r)-1,start(Hs,r.id)+dur(r)-1)});
+  a=a-(a%3);b=b+(3-(b%3));return [a,b+1];
+}
+function axis(X,top,H,a,b){
+  let g='';
+  for(let m=a;m<=b;m++){const x=X(m);
+    if(m%3===0)g+='<line x1="'+x+'" y1="'+(top-6)+'" x2="'+x+'" y2="'+(top+H)+'" stroke="var(--border)" '+(m%12===0?'':'stroke-dasharray="2 4"')+'/>';
+    if(m%12===0&&m<b)g+='<text class="yr" x="'+(x+4)+'" y="'+(top-24)+'">'+Math.floor(m/12)+'</text>';
+    if(m%3===0&&m<b)g+='<text class="m" x="'+(x+3)+'" y="'+(top-10)+'">Q'+((m%12)/3+1)+'</text>';}
+  const t=X(DATA.today);g+='<line x1="'+t+'" y1="'+(top-6)+'" x2="'+t+'" y2="'+(top+H)+'" style="stroke:var(--warning)" stroke-dasharray="4 3"/>';
+  return g;
+}
+const cut=(s,px)=>{const m=Math.max(8,Math.floor(px/6.4));return s.length>m?s.slice(0,m-1)+'…':s};
+function visibleRes(){
+  const R=S();let rows=DATA.res.slice();
+  if(st.focus){const keep=new Set([...H().chain,...R.deps.filter(d=>d.status==='dep'&&d.rel==='required'&&d.slack<0).flatMap(d=>[d.re,d.from])]);if(st.sel)keep.add(+st.sel);rows=rows.filter(r=>keep.has(r.id))}
+  return rows.sort((a,b)=>start(R,a.id)-start(R,b.id)||a.s-b.s);
+}
+function drawRe(){
+  const R=S(),wrap=$('cp-svg'),avail=$('cp-chart').clientWidth,[a,b]=span();
+  const LW=Math.min(300,Math.max(180,avail*.27)),W=Math.max(avail,(b-a)*16+LW+40),top=56,RH=40;
+  const rows=visibleRes(),Hh=rows.length*RH+8,X=m=>LW+((m-a)/(b-a))*(W-LW-24);
+  const Y={};rows.forEach((r,i)=>Y[r.id]=top+i*RH+RH/2);
+  let s='<svg width="'+W+'" height="'+(top+Hh+24)+'" role="img">'+axis(X,top,Hh,a,b);
+  s+='<defs>'+[['crit','--strada-accent'],['bad','--danger'],['faint','--text-faint']].map(([k,v])=>'<marker id="cpa-'+k+'" viewBox="0 -4 8 8" refX="7" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,-4L8,0L0,4" style="fill:var('+v+')"/></marker>').join('')+'</defs>';
+  rows.forEach(r=>{const y=Y[r.id],sm=start(R,r.id),x1=X(sm),x2=X(sm+dur(r)),cr=isCrit(r.id),sel=String(st.sel)===String(r.id);
+    if(sm!==r.s)s+='<rect x="'+X(r.s)+'" y="'+(y-8)+'" width="'+(X(r.e+1)-X(r.s))+'" height="16" rx="4" fill="none" style="stroke:var(--text-faint)" stroke-dasharray="3 3"/>';
+    s+='<g class="cp-row" data-re="'+r.id+'"><rect x="0" y="'+(y-RH/2)+'" width="'+W+'" height="'+RH+'" style="fill:'+(sel?'rgba(var(--strada-accent-rgb),0.10)':'transparent')+'"/>'+
+      '<text x="10" y="'+(y-3)+'" style="font-weight:600">'+esc(cut(r.name,LW-16))+'</text><text class="m" x="10" y="'+(y+12)+'">'+esc(cut((r.subtype||'')+' · '+fm(sm)+' → '+fm(sm+dur(r)-1)+(fl(r.id)>0?' · '+T.float+' '+fl(r.id):''),LW-16))+'</text>'+
+      '<rect x="'+x1+'" y="'+(y-8)+'" width="'+Math.max(3,x2-x1)+'" height="16" rx="4" style="fill:'+(cr?'var(--strada-accent)':'var(--surface-3)')+';stroke:'+(cr?'none':'var(--border)')+'"/></g>';
+    const seen={};
+    DATA.effects.filter(e=>e.re===r.id).forEach(e=>{const k=e.dc+'|'+e.m;if(seen[k])return;seen[k]=1;const x=X(sm+(e.m-r.s)+1),dc=dcK[e.dc]||{label:e.dc,dom:''};
+      s+='<rect x="'+(x-5)+'" y="'+(y-5)+'" width="10" height="10" transform="rotate(45 '+x+' '+y+')" style="fill:var(--surface);stroke:'+(COL[dc.dom]||'var(--text)')+'" stroke-width="2.2"><title>'+esc(dc.label)+' — '+fm(sm+(e.m-r.s))+'</title></rect>';});
+    (DATA.milestones||[]).filter(ms=>ms.re===r.id).forEach(ms=>{const x=X(sm+(ms.m-r.s)+1),yt=y-9,c=ms.overdue?'--danger':ms.status==='achieved'?'--success':'--text';
+      s+='<path d="M'+(x-5)+','+(yt-9)+' L'+(x+5)+','+(yt-9)+' L'+x+','+yt+' Z" style="fill:var('+c+')"><title>'+esc(ms.name+' — '+(ms.label||fm(sm+(ms.m-r.s))))+'</title></path>';});
+  });
+  R.deps.filter(d=>d.status==='dep'&&(st.soft||d.rel==='required'||String(st.sel)===String(d.re))&&Y[d.from]!=null&&Y[d.re]!=null).forEach(d=>{
+    const xa=X(d.ready),ya=Y[d.from],xb=X(start(R,d.re)),yb=Y[d.re];
+    const k=d.rel!=='required'||d.co?'faint':d.slack<0?'bad':(d.slack===0&&isCrit(d.re)&&isCrit(d.from))?'crit':'faint';
+    const w=d.idf?1+d.idf*0.5:1.6,dash=k==='faint'?'5 4':d.kind==='derived'?'2 3':'';
+    const dim=st.sel&&String(st.sel)!==String(d.re)&&String(st.sel)!==String(d.from);
+    if(k==='faint'&&!st.soft&&(!st.sel||dim))return;          // dependencies with float: on request or around the selection
+    const dc=dcK[d.dc]||{label:d.dc};
+    s+='<path d="M'+xa+','+(ya+7)+' C'+xa+','+((ya+yb)/2)+' '+(xb-26)+','+yb+' '+(xb-2)+','+yb+'" fill="none" style="stroke:var('+(k==='crit'?'--strada-accent':k==='bad'?'--danger':'--text-faint')+')" stroke-width="'+w+'" stroke-dasharray="'+dash+'" marker-end="url(#cpa-'+k+')" opacity="'+(dim?.12:.9)+'"><title>'+esc(reK[d.re].name+' '+T.needs+' '+dc.label+' '+T.at+' '+LVL[d.lvl]+' — '+fm(d.ready)+' / '+T.planned_start+' '+fm(start(R,d.re)))+'</title></path>';
+    if(k==='bad'&&!dim)s+='<text x="'+(xb-6)+'" y="'+(yb-11)+'" text-anchor="end" style="fill:var(--danger);font-weight:700;paint-order:stroke;stroke:var(--surface-2);stroke-width:4px">'+d.slack+'</text>';
+  });
+  const xe=X(R.end+1);s+='<line x1="'+xe+'" y1="'+(top-4)+'" x2="'+xe+'" y2="'+(top+Hh)+'" style="stroke:var(--strada-accent)" stroke-width="2"/><text x="'+(xe-4)+'" y="'+(top+Hh+15)+'" text-anchor="end" style="fill:var(--strada-accent);font-weight:600">'+esc(T.end)+' '+fm(R.end)+'</text>';
+  wrap.innerHTML=s+'</svg>';
+}
+function levelAt(tl,m){let l=tl[0].lvl;for(const x of tl)if(x.m!=null&&x.m<=m)l=x.lvl;return l}
+function drawDc(){
+  const R=S(),wrap=$('cp-svg'),avail=$('cp-chart').clientWidth,[a,b]=span();
+  const LW=Math.min(300,Math.max(180,avail*.27)),W=Math.max(avail,(b-a)*16+LW+40),top=56,RH=58;
+  const used=new Set([...R.deps.filter(d=>d.status!=='internal').map(d=>d.dc),...DATA.effects.map(e=>e.dc)]);
+  let dcs=DATA.dcs.filter(d=>R.timelines[d.id]&&used.has(d.id));
+  if(st.focus){const keep=new Set(R.deps.filter(d=>(d.status==='dep'&&d.slack<0)||d.status==='gap').map(d=>d.dc));dcs=dcs.filter(d=>keep.has(d.id))}
+  dcs.sort((x,y)=>x.id.localeCompare(y.id));
+  const Hh=dcs.length*RH+8,X=m=>LW+((m-a)/(b-a))*(W-LW-24);
+  let s='<svg width="'+W+'" height="'+(top+Hh+24)+'" role="img">'+axis(X,top,Hh,a,b);
+  dcs.forEach((d,i)=>{const y0=top+i*RH,base=y0+RH-10,h=l=>base-l*11,tl=R.timelines[d.id],c=COL[d.dom]||'var(--text)';
+    s+='<text x="10" y="'+(y0+22)+'" style="font-weight:600;cursor:pointer" data-info="'+esc(d.id)+'">'+esc(cut(d.label,LW-16))+'</text><text class="m" x="10" y="'+(y0+37)+'">'+esc(d.id)+' · '+esc(LVL[tl[0].lvl])+'</text>';
+    for(let l=1;l<=3;l++)s+='<line x1="'+LW+'" x2="'+(W-24)+'" y1="'+h(l)+'" y2="'+h(l)+'" stroke="var(--border)"/>';
+    let p='M'+X(a)+','+h(tl[0].lvl),prev=tl[0].lvl;
+    tl.slice(1).forEach(x=>{if(x.lvl!==prev){p+=' H'+X(x.m)+' V'+h(x.lvl);prev=x.lvl}});p+=' H'+X(b);
+    s+='<path d="'+p+' V'+base+' H'+X(a)+' Z" style="fill:'+c+'" opacity=".13"/><path d="'+p+'" fill="none" style="stroke:'+c+'" stroke-width="2.2"/>';
+    let lastL=tl[0].lvl;tl.slice(1).forEach(x=>{if(x.lvl>lastL){s+='<text class="m" x="'+(X(x.m)+3)+'" y="'+(h(x.lvl)-3)+'">'+esc(LVL[x.lvl])+'</text>';lastL=x.lvl}});
+    R.deps.filter(n=>n.dc===d.id&&(st.soft||n.rel==='required')&&reK[n.re]).forEach(n=>{const m=start(R,n.re),ok=n.status==='baseline'||(n.status==='dep'&&n.slack>=0),x=X(m),k=ok?'--strada-accent':'--danger';
+      s+='<line x1="'+x+'" x2="'+x+'" y1="'+(h(n.lvl)-6)+'" y2="'+base+'" style="stroke:var('+k+')" stroke-width="1.8" stroke-dasharray="'+(n.rel==='required'?'':'3 3')+'"/><circle cx="'+x+'" cy="'+h(n.lvl)+'" r="4.5" style="fill:var('+k+')" class="cp-row" data-re="'+n.re+'"><title>'+esc(reK[n.re].name+' '+T.needs+' '+LVL[n.lvl]+' — '+fm(m))+'</title></circle>';});
+    s+='<line x1="0" x2="'+W+'" y1="'+(y0+RH)+'" y2="'+(y0+RH)+'" stroke="var(--border)"/>';
+  });
+  wrap.innerHTML=s+'</svg>';
+}
+function needLine(d,R){
+  const dc=dcK[d.dc]||{label:d.dc};
+  if(d.status==='internal')return '';
+  const tag=d.co?'<span class="cp-pill cp-crit">'+esc(T.co)+'</span>':d.status==='baseline'?'<span class="cp-pill cp-ok">'+esc(T.already)+'</span>':d.status==='gap'?'<span class="cp-pill cp-bad">'+esc(T.gap)+'</span>':d.slack<0?'<span class="cp-pill cp-bad">'+d.slack+'</span>':d.slack===0?'<span class="cp-pill cp-crit">'+esc(T.binding)+'</span>':'<span class="cp-pill cp-ok">+'+d.slack+'</span>';
+  const why=d.kind==='derived'?fmt(T.dom_dep,{c:(dcK[d.via]||{label:d.via}).label}):T.reliance+' '+(T[d.rel]||d.rel)+(d.crit?' · '+(T[d.crit]||d.crit):'')+(d.idf?' · '+T.idf+' '+d.idf+'/5':'')+(d.lvl_default?' · '+T.default_lvl:'');
+  return '<div class="cp-it static">'+tag+'<b>'+esc(dc.label)+'</b> '+esc(T.at)+' '+esc(LVL[d.lvl])+'<div class="cp-meta">'+esc(why)+(d.status==='dep'?' · '+esc(T.brought_by)+' '+esc(reK[d.from].name)+' '+esc(T.in)+' '+fm(d.ready-1):'')+'</div></div>';
+}
+function panel(){
+  const p=$('cp-panel');if(!DATA){p.innerHTML='';return}
+  const R=S(),Hs=H();
+  if(st.sel&&reK[st.sel]){
+    const r=reK[st.sel],ins=R.deps.filter(d=>d.re===r.id),outs=R.deps.filter(d=>d.from===r.id),sm=start(R,r.id);
+    const effs={};DATA.effects.filter(e=>e.re===r.id).forEach(e=>{const k=e.dc+'|'+e.m;(effs[k]=effs[k]||{dc:e.dc,m:e.m,dims:[],lvl:e.lvl}).dims.push(e.dim);effs[k].lvl=Math.max(effs[k].lvl,e.lvl)});
+    p.innerHTML='<div class="cp-h">'+esc(r.name)+'</div><div class="cp-meta">'+esc(r.subtype||'')+(r.lifecycle?' · '+esc(r.lifecycle.replace('_',' ')):'')+' · '+esc(T.planned)+' '+fm(r.s)+' → '+fm(r.e)+(sm!==r.s?' · '+esc(T.now)+' '+fm(sm)+' → '+fm(sm+dur(r)-1):'')+'</div>'+
+      '<p class="cp-note">'+(isCrit(r.id)?'<b class="cp-crit">'+esc(T.on_path)+'</b>':'<b class="cp-ok">'+esc(T.can_slip)+' '+fl(r.id)+'</b>')+'</p>'+
+      '<div class="cp-sub">'+esc(T.needs_first)+'</div>'+(ins.length?ins.map(d=>needLine(d,R)).join(''):'<p class="cp-note">'+esc(T.nothing)+'</p>')+
+      '<div class="cp-sub">'+esc(T.brings)+'</div>'+Object.values(effs).map(e=>{const aw=outs.filter(d=>d.dc===e.dc);return '<div class="cp-it static"><b>'+esc((dcK[e.dc]||{label:e.dc}).label)+'</b> → '+esc(LVL[e.lvl])+'<div class="cp-meta">'+esc(e.dims.map(x=>T[x]||x).join(', '))+' · '+fm(sm+(e.m-r.s))+(aw.length?' · '+esc(T.awaited)+' '+esc(aw.map(d=>reK[d.re].name).join(', ')):'')+'</div></div>'}).join('')+
+      '<div style="display:flex;gap:.4rem;margin-top:.8rem;flex-wrap:wrap"><button class="btn btn-secondary btn-sm" id="cp-back">← '+esc(T.back)+'</button><a class="btn btn-secondary btn-sm" href="/projects/'+PID+'/nodes/realization/'+r.id+'">'+esc(T.open)+'</a></div>';
+    return;
+  }
+  const conf=R.deps.filter(d=>d.status==='dep'&&d.rel==='required'&&d.slack<0&&!d.co).sort((a,b)=>a.slack-b.slack);
+  const gaps=R.deps.filter(d=>d.status==='gap'&&d.rel==='required');
+  const ch=Hs.chain;
+  let h='<div class="cp-h">'+esc(st.mode==='plan'?T.wrong:T.honoured)+'</div><p class="cp-note">'+esc(st.mode==='plan'?fmt(T.wrong_txt,{n:conf.length,a:fm(DATA.plan_end),b:fm(Hs.end)}):fmt(T.hon_txt,{b:fm(Hs.end)}))+'</p>';
+  h+='<div class="cp-sub">'+esc(st.mode==='plan'?T.cp_hon:T.cp)+'</div>'+ch.map((id,i)=>'<button class="cp-it" data-re="'+id+'"><b class="cp-crit">'+esc(reK[id].name)+'</b><div class="cp-meta">'+fm(start(Hs,id))+' → '+fm(start(Hs,id)+dur(reK[id])-1)+(i<ch.length-1?' · '+esc(T.then):'')+'</div></button>').join('');
+  if(st.mode==='plan'&&conf.length)h+='<div class="cp-sub">'+esc(T.early)+' ('+conf.length+')</div>'+conf.map(d=>'<button class="cp-it" data-re="'+d.re+'"><span class="cp-pill cp-bad">'+d.slack+'</span><b>'+esc(reK[d.re].name)+'</b><div class="cp-meta">'+esc(T.needs+' '+(dcK[d.dc]||{label:d.dc}).label+' '+T.at+' '+LVL[d.lvl]+', '+T.brought_by+' '+reK[d.from].name+' '+T.in+' '+fm(d.ready-1)+'; '+T.planned_start+' '+fm(start(R,d.re)))+'</div></button>').join('');
+  if((Hs.cycles||[]).length)h+='<div class="cp-sub">'+esc(T.cycles)+'</div><p class="cp-note">'+esc(T.cycles_note)+'</p>'+Hs.cycles.map(c=>'<div class="cp-it static">'+c.map(id=>'<button class="cp-it" style="display:inline;width:auto;border:0;padding:0;color:var(--strada-accent)" data-re="'+id+'">'+esc(reK[id].name)+'</button>').join(' ⇄ ')+'</div>').join('');
+  if(gaps.length)h+='<div class="cp-sub">'+esc(T.gaps)+' ('+gaps.length+')</div>'+gaps.map(d=>'<button class="cp-it" data-re="'+d.re+'"><span class="cp-pill cp-bad">'+esc(T.gap)+'</span><b>'+esc((dcK[d.dc]||{label:d.dc}).label)+'</b> '+esc(T.at)+' '+esc(LVL[d.lvl])+'<div class="cp-meta">'+esc(T.needed_by+' '+reK[d.re].name)+'</div></button>').join('');
+  const fls=DATA.res.filter(r=>!isCrit(r.id)).sort((a,b)=>fl(a.id)-fl(b.id));
+  if(fls.length)h+='<div class="cp-sub">'+esc(T.floats)+'</div>'+fls.map(r=>'<button class="cp-it" data-re="'+r.id+'">'+esc(r.name)+'<div class="cp-meta">'+esc(T.float)+' '+fl(r.id)+' '+esc(fl(r.id)>1?T.months:T.month)+'</div></button>').join('');
+  if(DATA.unplanned.length)h+='<div class="cp-sub">'+esc(T.unplanned)+' ('+DATA.unplanned.length+')</div>'+DATA.unplanned.map(r=>'<a class="cp-it" style="text-decoration:none" href="/projects/'+PID+'/nodes/realization/'+r.id+'" title="'+esc(T['why_'+r.why]||'')+(r.gantt?' · '+esc(T.gantt_was)+': '+esc(r.gantt):'')+'">'+esc(r.name)+'</a>').join('');
+  p.innerHTML=h;
+}
+const seg=(a,b,on)=>{$(a).setAttribute('aria-pressed',on);$(b).setAttribute('aria-pressed',!on)};
+$('cp-vre').onclick=()=>{st.view='re';seg('cp-vre','cp-vdc',true);render()};
+$('cp-vdc').onclick=()=>{st.view='dc';seg('cp-vre','cp-vdc',false);render()};
+$('cp-mplan').onclick=()=>{st.mode='plan';seg('cp-mplan','cp-mhon',true);render()};
+$('cp-mhon').onclick=()=>{st.mode='hon';seg('cp-mplan','cp-mhon',false);render()};
+$('cp-soft').onchange=e=>{st.soft=e.target.checked;render()};
+$('cp-focus').onchange=e=>{st.focus=e.target.checked;render()};
+const wi=()=>{st.delayRe=$('cp-wre').value;st.delay=+$('cp-wm').value;$('cp-wout').textContent=st.delay?(st.delay>0?'+':'')+st.delay+' '+T.months:T.no_delay;clearTimeout(pending);pending=setTimeout(load,250)};
+$('cp-wm').addEventListener('input',wi);$('cp-wre').addEventListener('change',wi);
+$('cp-reset').onclick=()=>{st.view='re';st.mode='plan';st.soft=false;st.focus=false;st.sel=null;$('cp-soft').checked=false;$('cp-focus').checked=false;
+  seg('cp-vre','cp-vdc',true);seg('cp-mplan','cp-mhon',true);$('cp-chart').scrollTo(0,0);
+  if(st.delay){$('cp-wm').value=0;st.delay=0;$('cp-wout').textContent=T.no_delay;load()}else render()};
+document.addEventListener('click',e=>{
+  if(e.target.closest('#cp-back')){st.sel=null;render();return}
+  const inf=e.target.closest('[data-info]');if(inf&&typeof openDomInfo==='function'){openDomInfo(inf.dataset.info,e);return}
+  const r=e.target.closest('[data-re]');if(r&&(r.closest('#cp-svg')||r.closest('#cp-panel'))){const id=r.dataset.re;st.sel=(String(st.sel)===id&&r.closest('svg'))?null:id;render()}
+});
+new ResizeObserver(()=>{if(DATA&&DATA.res.length)(st.view==='re'?drawRe:drawDc)()}).observe($('cp-chart'));
+load();
+window.cpReload=load;
+}
+</script>
+{% endblock %}

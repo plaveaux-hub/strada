@@ -1,0 +1,548 @@
+{% extends "base.html" %}
+{% block title %}Import Org Units — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/org">{{ _("Organisation") }}</a> /
+    <strong>{{ _("Import") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+/* ── Page layout ───────────────────────────────────────────────────────────── */
+.import-layout{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;align-items:start;}
+@media(max-width:900px){.import-layout{grid-template-columns:1fr;}}
+
+/* ── Drop zone ─────────────────────────────────────────────────────────────── */
+.drop-zone{
+    border:2px dashed var(--border);border-radius:12px;
+    padding:2.5rem 1.5rem;text-align:center;cursor:pointer;
+    transition:border-color .15s,background .15s;background:var(--surface-2);
+    position:relative;
+}
+.drop-zone:hover,.drop-zone.dragover{
+    border-color:var(--strada-accent);
+    background:rgba(var(--strada-accent-rgb),.05);
+}
+.drop-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.drop-icon{width:40px;height:40px;margin:0 auto .75rem;opacity:.45;display:block;}
+.drop-label{font-size:.85rem;font-weight:600;color:var(--text2);margin-bottom:.3rem;}
+.drop-hint{font-size:0.75rem;color:var(--text3);}
+.drop-filename{
+    display:none;margin-top:.75rem;font-size:.78rem;font-weight:600;
+    color:var(--strada-accent);background:rgba(var(--strada-accent-rgb),.08);
+    border:0.5px solid rgba(var(--strada-accent-rgb),.25);
+    border-radius:6px;padding:.35rem .75rem;
+}
+
+/* ── Form card ─────────────────────────────────────────────────────────────── */
+.import-card{
+    background:var(--glass);backdrop-filter:var(--glass-blur);
+    border:0.5px solid var(--glass-border);border-radius:12px;
+    padding:1.25rem;
+}
+.import-card h3{font-size:.88rem;font-weight:700;color:var(--text1);margin-bottom:1rem;
+    display:flex;align-items:center;gap:.5rem;}
+.import-card h3 span.card-icon{
+    width:28px;height:28px;border-radius:7px;display:flex;align-items:center;
+    justify-content:center;background:rgba(var(--strada-accent-rgb),.1);flex-shrink:0;
+}
+
+/* ── Format info table ─────────────────────────────────────────────────────── */
+.format-table{width:100%;border-collapse:collapse;font-size:0.75rem;margin:.5rem 0;}
+.format-table th{text-align:left;font-size:0.75rem;font-weight:700;text-transform:uppercase;
+    letter-spacing:.05em;color:var(--text3);padding:.3rem .5rem;border-bottom:1px solid var(--border);}
+.format-table td{padding:.3rem .5rem;color:var(--text2);border-bottom:0.5px solid color-mix(in srgb,var(--border) 40%,transparent);}
+.format-table code{font-size:0.75rem;background:var(--surface-3);padding:.05rem .25rem;border-radius:3px;
+    font-family:monospace;color:var(--text1);}
+.layout-badge{display:inline-block;font-size:0.75rem;font-weight:800;padding:.1rem .35rem;
+    border-radius:3px;margin-right:.35rem;}
+.lb-a{background:rgba(34,197,94,.12);color:var(--success);}
+.lb-b{background:rgba(99,102,241,.12);color:var(--strada-accent);}
+.lb-c{background:rgba(196,123,12,.12);color:var(--c-dc);}
+
+/* ── Preview table ─────────────────────────────────────────────────────────── */
+.preview-section{display:none;margin-top:1.5rem;}
+.preview-section.visible{display:block;}
+.preview-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;}
+.preview-header h3{font-size:.88rem;font-weight:700;color:var(--text1);margin:0;}
+.preview-stats{display:flex;gap:.5rem;flex-wrap:wrap;}
+.pstat{font-size:0.75rem;font-weight:600;padding:.2rem .6rem;border-radius:4px;}
+.pstat-created{background:rgba(34,197,94,.12);color:var(--success);}
+.pstat-updated{background:rgba(99,102,241,.12);color:var(--strada-accent);}
+.pstat-skipped{background:var(--surface-3);color:var(--text3);}
+.pstat-errors{background:rgba(239,68,68,.12);color:var(--danger);}
+
+.preview-table{width:100%;border-collapse:collapse;font-size:.75rem;}
+.preview-table th{text-align:left;font-size:0.75rem;font-weight:700;text-transform:uppercase;
+    letter-spacing:.05em;color:var(--text3);padding:.35rem .5rem;
+    border-bottom:1px solid var(--border);background:var(--surface-2);}
+.preview-table td{padding:.3rem .5rem;border-bottom:0.5px solid color-mix(in srgb,var(--border) 40%,transparent);
+    color:var(--text2);}
+.preview-table tr:hover td{background:var(--surface-2);}
+.action-badge{font-size:0.75rem;font-weight:800;padding:.1rem .3rem;border-radius:3px;}
+.ab-created{background:rgba(34,197,94,.12);color:var(--success);}
+.ab-updated{background:rgba(99,102,241,.12);color:var(--strada-accent);}
+.ab-skipped{background:var(--surface-3);color:var(--text3);}
+.parent-chain{color:var(--text3);font-size:0.75rem;}
+.error-list{margin-top:.75rem;}
+.error-item{font-size:0.75rem;color:var(--danger);padding:.2rem .5rem;
+    background:rgba(239,68,68,.06);border-radius:4px;margin-bottom:.25rem;
+    border-left:2px solid var(--danger);}
+
+/* ── Import result ─────────────────────────────────────────────────────────── */
+.result-banner{
+    display:none;border-radius:10px;padding:1rem 1.25rem;margin-top:1.5rem;
+    display:none;align-items:flex-start;gap:.75rem;
+}
+.result-banner.visible{display:flex;}
+.result-banner.success{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);}
+.result-banner.error{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);}
+.result-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;
+    justify-content:center;flex-shrink:0;font-size:1.1rem;}
+.result-banner.success .result-icon{background:rgba(34,197,94,.15);}
+.result-banner.error .result-icon{background:rgba(239,68,68,.15);}
+.result-text h4{font-size:.88rem;font-weight:700;margin-bottom:.2rem;}
+.result-banner.success .result-text h4{color:var(--success);}
+.result-banner.error .result-text h4{color:var(--danger);}
+.result-text p{font-size:.78rem;color:var(--text2);margin:0;}
+
+/* ── Spinner ───────────────────────────────────────────────────────────────── */
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;
+    border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* ── Options row ───────────────────────────────────────────────────────────── */
+.options-row{display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;margin-top:.75rem;}
+.options-row label{font-size:0.75rem;color:var(--text2);display:block;margin-bottom:.2rem;}
+.options-row input[type=date]{font-size:.78rem;}
+
+/* ── Action bar ────────────────────────────────────────────────────────────── */
+.action-bar{
+    display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;
+    margin-top:1.25rem;padding-top:1rem;
+    border-top:1px solid var(--border);
+}
+</style>
+
+<div style="max-width:1100px;">
+
+    <!-- Page header -->
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1.5rem;flex-wrap:wrap;gap:.75rem;">
+        <div>
+            <h1 style="font-size:1.25rem;font-weight:700;color:var(--text1);margin-bottom:.25rem;">
+                {{ _("Import Org Units") }}
+            </h1>
+            <p style="font-size:.78rem;color:var(--text3);margin:0;">
+                {{ _("Upload an Excel or CSV file to populate the organisational hierarchy.
+                Existing units are updated, not duplicated.") }}
+            </p>
+        </div>
+        <a href="/projects/{{ project.id }}/org" class="btn btn-ghost btn-small">
+            {{ _("← Back to Organisation") }}
+        </a>
+    </div>
+
+    <div class="import-layout">
+
+        <!-- ══ LEFT COLUMN: Upload + options ═════════════════════════════════ -->
+        <div>
+            <div class="import-card">
+                <h3>
+                    <span class="card-icon">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                             stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="17 8 12 3 7 8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                    </span>
+                    {{ _("Upload file") }}
+                </h3>
+
+                <!-- Drop zone -->
+                <div class="drop-zone" id="drop-zone" data-on-dragover='[["call","onDragOver",[{"$":"event"}],0]]'
+                     data-on-dragleave='[["call","onDragLeave",[{"$":"event"}],0]]' data-on-drop='[["call","onDrop",[{"$":"event"}],0]]'>
+                    <input type="file" id="file-input" accept=".xlsx,.xls,.xlsm,.csv,.tsv"
+                           data-on-change='[["call","onFileSelected",[{"$":"el"}],0]]'>
+                    <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="3" width="20" height="14" rx="2"/>
+                        <path d="M8 21h8M12 17v4"/>
+                        <path d="M9 8h1M9 11h6M9 14h4"/>
+                    </svg>
+                    <div class="drop-label">{{ _("Drop file here or click to browse") }}</div>
+                    <div class="drop-hint">{{ _(".xlsx · .xls · .csv · .tsv — max 5 MB") }}</div>
+                    <div class="drop-filename" id="drop-filename"></div>
+                </div>
+
+                <!-- Options -->
+                <div class="options-row">
+                    <div>
+                        <label for="valid-from">{{ _("Valid from (optional)") }}</label>
+                        <input type="date" id="valid-from" style="width:150px;">
+                    </div>
+                </div>
+
+                <!-- Action bar -->
+                <div class="action-bar">
+                    <button class="btn btn-secondary btn-small" id="btn-preview"
+                            data-on-click='[["call","runPreview",[],0]]' disabled>
+                        {{ _("Preview") }}
+                    </button>
+                    {% if is_writer %}
+                    <button class="btn btn-primary btn-small" id="btn-import"
+                            data-on-click='[["call","runImport",[],0]]' disabled>
+                        {{ _("Import") }}
+                    </button>
+                    {% endif %}
+                    <span id="action-status" style="font-size:.75rem;color:var(--text3);"></span>
+                </div>
+            </div>
+
+            <!-- Result banner -->
+            <div class="result-banner" id="result-banner">
+                <div class="result-icon" id="result-icon">✓</div>
+                <div class="result-text">
+                    <h4 id="result-title"></h4>
+                    <p id="result-body"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ══ RIGHT COLUMN: Format guide ════════════════════════════════════ -->
+        <div>
+            <div class="import-card">
+                <h3>
+                    <span class="card-icon">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                             stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" y1="8" x2="12" y2="12"/>
+                            <line x1="12" y1="16" x2="12.01" y2="16"/>
+                        </svg>
+                    </span>
+                    {{ _("Supported formats") }}
+                </h3>
+
+                <p style="font-size:.75rem;color:var(--text2);margin-bottom:.75rem;line-height:1.5;">
+                    {{ _("Three column layouts are auto-detected. Column names are case-insensitive
+                    and accept French or English aliases.") }}
+                </p>
+
+                <!-- Layout A -->
+                <div style="margin-bottom:1rem;">
+                    <div style="font-size:0.75rem;font-weight:700;color:var(--text2);margin-bottom:.4rem;">
+                        <span class="layout-badge lb-a">A</span>
+                        {{ _("Division / Department (recommended)") }}
+                    </div>
+                    <table class="format-table">
+                        <thead><tr>
+                            <th>{{ _("Direction") }}</th><th>{{ _("Department") }}</th>
+                            <th>{{ _("Manager") }}</th><th>{{ _("Missions") }}</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr><td>{{ _("General management") }}</td><td>{{ _("General management") }}</td>
+                                <td>{{ _("Marc D.") }}</td><td>…</td></tr>
+                            <tr><td>{{ _("Operations") }}</td><td>{{ _("Refining") }}</td>
+                                <td>{{ _("Olivier P.") }}</td><td>…</td></tr>
+                        </tbody>
+                    </table>
+                    <p style="font-size:0.75rem;color:var(--text3);margin:.3rem 0 0;">
+                        {{ _("When Division = Department, the row defines the top-level unit itself.") }}
+                    </p>
+                </div>
+
+                <!-- Layout B -->
+                <div style="margin-bottom:1rem;">
+                    <div style="font-size:0.75rem;font-weight:700;color:var(--text2);margin-bottom:.4rem;">
+                        <span class="layout-badge lb-b">B</span>
+                        {{ _("Flat list with parent column") }}
+                    </div>
+                    <table class="format-table">
+                        <thead><tr>
+                            <th>{{ _("name") }}</th><th>{{ _("type") }}</th><th>{{ _("parent") }}</th><th>{{ _("description") }}</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr><td>{{ _("Finance") }}</td><td>{{ _("division") }}</td><td></td><td>…</td></tr>
+                            <tr><td>{{ _("Tax") }}</td><td>{{ _("department") }}</td><td>{{ _("Finance") }}</td><td>…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Layout C -->
+                <div>
+                    <div style="font-size:0.75rem;font-weight:700;color:var(--text2);margin-bottom:.4rem;">
+                        <span class="layout-badge lb-c">C</span>
+                        {{ _("Person-centric") }}
+                    </div>
+                    <table class="format-table">
+                        <thead><tr>
+                            <th>{{ _("full_name") }}</th><th>{{ _("job_title") }}</th>
+                            <th>{{ _("department") }}</th><th>{{ _("email") }}</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr><td>{{ _("Alice Moy") }}</td><td>{{ _("CDO") }}</td>
+                                <td>{{ _("Data Office") }}</td><td>{{ _("alice@…") }}</td></tr>
+                        </tbody>
+                    </table>
+                    <p style="font-size:0.75rem;color:var(--text3);margin:.3rem 0 0;">
+                        {{ _("Departments are created on-the-fly; persons are linked to them.") }}
+                    </p>
+                </div>
+
+                <!-- Accepted aliases -->
+                <div style="margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--border);">
+                    <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;
+                                letter-spacing:.05em;color:var(--text3);margin-bottom:.4rem;">
+                        {{ _("Accepted column aliases") }}
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--text2);line-height:1.7;">
+                        <code>division</code> · <code>department</code>
+                        · <code>service</code> · <code>nom</code> · <code>name</code> ·
+                        <code>missions</code> · <code>description</code> ·
+                        <code>responsable</code> · <code>full_name</code> ·
+                        <code>parent</code> · <code>type</code>
+                    </div>
+                </div>
+
+                <!-- Idempotence note -->
+                <div style="margin-top:.75rem;padding:.6rem .75rem;border-radius:7px;
+                            background:rgba(var(--strada-accent-rgb),.06);
+                            border:0.5px solid rgba(var(--strada-accent-rgb),.15);">
+                    <div style="font-size:0.75rem;font-weight:700;color:var(--strada-accent);margin-bottom:.2rem;">
+                        {{ _("Idempotent import") }}
+                    </div>
+                    <p style="font-size:0.75rem;color:var(--text2);margin:0;line-height:1.5;">
+                        {{ _("Re-importing the same file is safe. Units are matched by name — existing
+                        ones are updated if description or parent changed, never duplicated.") }}
+                    </p>
+                </div>
+            </div>
+        </div>
+
+    </div><!-- /import-layout -->
+
+    <!-- ══ Preview results (full width) ══════════════════════════════════════ -->
+    <div class="preview-section" id="preview-section">
+        <div class="preview-header">
+            <h3 id="preview-title">{{ _("Preview") }}</h3>
+            <div class="preview-stats" id="preview-stats"></div>
+        </div>
+
+        <!-- Error list -->
+        <div class="error-list" id="preview-errors"></div>
+
+        <!-- Units table -->
+        <div style="overflow-x:auto;">
+            <table class="preview-table">
+                <thead>
+                    <tr>
+                        <th>{{ _("Unit name") }}</th>
+                        <th>{{ _("Parent") }}</th>
+                        <th>{{ _("Action") }}</th>
+                    </tr>
+                </thead>
+                <tbody id="preview-tbody"></tbody>
+            </table>
+        </div>
+        <p id="preview-truncation" style="font-size:0.75rem;color:var(--text3);
+           margin-top:.5rem;display:none;">
+            {{ _("Showing first 50 units. All units will be imported.") }}
+        </p>
+    </div>
+
+</div><!-- /max-width -->
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Preview ready.": _("Preview ready."), "Preview failed \u2014 check file format.": _("Preview failed \u2014 check file format."), "Import failed": _("Import failed"), "Unknown error.": _("Unknown error.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let _selectedFile = null;
+let _previewDone  = false;
+
+// ── Drop zone interactions ────────────────────────────────────────────────────
+function onDragOver(e) {
+    e.preventDefault();
+    document.getElementById('drop-zone').classList.add('dragover');
+}
+function onDragLeave(e) {
+    document.getElementById('drop-zone').classList.remove('dragover');
+}
+function onDrop(e) {
+    e.preventDefault();
+    document.getElementById('drop-zone').classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file) _setFile(file);
+}
+function onFileSelected(input) {
+    if (input.files[0]) _setFile(input.files[0]);
+}
+function _setFile(file) {
+    _selectedFile = file;
+    const fn = document.getElementById('drop-filename');
+    fn.textContent = file.name;
+    fn.style.display = 'inline-block';
+    document.getElementById('btn-preview').disabled = false;
+    document.getElementById('btn-import').disabled = true;
+    _previewDone = false;
+    // Clear previous preview / result
+    _clearPreview();
+    _clearResult();
+    _setStatus('');
+}
+
+// ── Preview ───────────────────────────────────────────────────────────────────
+async function runPreview() {
+    if (!_selectedFile) return;
+    _setStatus('<span class="spin"></span> Analysing file…');
+    document.getElementById('btn-preview').disabled = true;
+    _clearPreview();
+    _clearResult();
+
+    const fd = new FormData();
+    fd.append('file', _selectedFile);
+
+    try {
+        const res = await apiFetch(
+            '/projects/{{ project.id }}/org/units/import-preview',
+            { method: 'POST', body: fd }
+        );
+        const data = await res.json();
+        _renderPreview(data);
+        _previewDone = true;
+        document.getElementById('btn-import').disabled = (data.created + data.updated) === 0;
+        _setStatus(_t('Preview ready.'));
+    } catch(err) {
+        _setStatus(_t('Preview failed — check file format.'));
+    }
+    document.getElementById('btn-preview').disabled = false;
+}
+
+function _renderPreview(data) {
+    const sec = document.getElementById('preview-section');
+    sec.classList.add('visible');
+
+    // Layout label
+    const layoutLabels = { A: 'Division / Department', B: 'Generic flat', C: 'Person-centric', unknown: 'Unknown' };
+    document.getElementById('preview-title').textContent =
+        `Preview — layout ${data.layout}: ${layoutLabels[data.layout] || data.layout}`;
+
+    // Stats
+    const statsEl = document.getElementById('preview-stats');
+    statsEl.innerHTML = [
+        data.created > 0  ? `<span class="pstat pstat-created">${data.created} to create</span>` : '',
+        data.updated > 0  ? `<span class="pstat pstat-updated">${data.updated} to update</span>` : '',
+        data.skipped > 0  ? `<span class="pstat pstat-skipped">${data.skipped} unchanged</span>` : '',
+        data.errors?.length ? `<span class="pstat pstat-errors">${data.errors.length} warning(s)</span>` : '',
+    ].join('');
+
+    // Errors
+    const errEl = document.getElementById('preview-errors');
+    errEl.innerHTML = '';
+    (data.errors || []).forEach(e => {
+        const div = document.createElement('div');
+        div.className = 'error-item';
+        div.textContent = e.message;
+        errEl.appendChild(div);
+    });
+
+    // Units table
+    const tbody = document.getElementById('preview-tbody');
+    tbody.innerHTML = '';
+    (data.units || []).forEach(u => {
+        const tr = document.createElement('tr');
+        const actionClass = `ab-${u.action}`;
+        tr.innerHTML = `
+            <td><strong style="font-weight:600;">${_esc(u.name)}</strong></td>
+            <td class="parent-chain">${u.parent_name ? '↳ ' + _esc(u.parent_name) : '<span style="color:var(--text3);">root</span>'}</td>
+            <td><span class="action-badge ${actionClass}">${u.action}</span></td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    // Truncation notice
+    const trunc = document.getElementById('preview-truncation');
+    trunc.style.display = (data.units?.length >= 50) ? 'block' : 'none';
+}
+
+// ── Import ────────────────────────────────────────────────────────────────────
+async function runImport() {
+    if (!_selectedFile) return;
+    _setStatus('<span class="spin"></span> Importing…');
+    document.getElementById('btn-import').disabled = true;
+    document.getElementById('btn-preview').disabled = true;
+    _clearResult();
+
+    const fd = new FormData();
+    fd.append('file', _selectedFile);
+    const vf = document.getElementById('valid-from').value;
+    if (vf) fd.append('valid_from', vf);
+
+    try {
+        const res = await apiFetch(
+            '/projects/{{ project.id }}/org/units/import-excel',
+            { method: 'POST', body: fd }
+        );
+        const data = await res.json();
+
+        if (data.ok) {
+            _showResult('success',
+                `Import complete`,
+                `${data.created} unit(s) created, ${data.updated} updated, ${data.skipped} unchanged.`
+                + (data.errors?.length ? ` ${data.errors.length} warning(s).` : '')
+            );
+            _setStatus('');
+            // Refresh preview stats with actual DB result
+            if (data.units_preview) {
+                _renderPreview({
+                    created: data.created,
+                    updated: data.updated,
+                    skipped: data.skipped,
+                    errors: data.errors,
+                    layout: data.layout,
+                    units: data.units_preview,
+                });
+            }
+        } else {
+            _showResult('error', _t('Import failed'), data.error || _t('Unknown error.'));
+            _setStatus('');
+        }
+    } catch(err) {
+        _showResult('error', _t('Import failed'), String(err));
+        _setStatus('');
+    }
+    document.getElementById('btn-preview').disabled = false;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function _esc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function _setStatus(html) {
+    document.getElementById('action-status').innerHTML = html;
+}
+function _clearPreview() {
+    const sec = document.getElementById('preview-section');
+    sec.classList.remove('visible');
+    document.getElementById('preview-tbody').innerHTML = '';
+    document.getElementById('preview-stats').innerHTML = '';
+    document.getElementById('preview-errors').innerHTML = '';
+}
+function _clearResult() {
+    const b = document.getElementById('result-banner');
+    b.className = 'result-banner';
+}
+function _showResult(type, title, body) {
+    const b = document.getElementById('result-banner');
+    b.className = `result-banner ${type} visible`;
+    document.getElementById('result-icon').textContent = type === 'success' ? '✓' : '✕';
+    document.getElementById('result-title').textContent = title;
+    document.getElementById('result-body').textContent = body;
+}
+</script>
+{% endblock %}

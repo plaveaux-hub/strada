@@ -1,0 +1,69 @@
+# STRADA — Python dependencies
+# Python 3.11+ required
+# Install: pip install -r requirements.txt
+
+# ── Web framework ──────────────────────────────────────────────────────────────
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9          # form data / file uploads
+
+# ── Database ───────────────────────────────────────────────────────────────────
+sqlalchemy>=2.0.35
+psycopg2-binary>=2.9.9           # PostgreSQL driver
+psycopg[binary]>=3.2                # PostgreSQL driver used by SQLAlchemy 2.1 for postgresql:// URLs
+pgvector>=0.2.0                  # vector column type (RAG / ChromaDB pg backend)
+
+# ── Templates (SSR) ────────────────────────────────────────────────────────────
+jinja2>=3.1.4
+
+# ── HTTP client (LLM provider API calls) ───────────────────────────────────────
+httpx>=0.25.0
+
+# ── Data processing ────────────────────────────────────────────────────────────
+pandas>=2.0
+openpyxl>=3.1                    # Excel import/export
+networkx>=3.3                    # DC dependency graph
+
+# ── Document parsing ───────────────────────────────────────────────────────────
+PyMuPDF>=1.23                    # PDF text extraction
+extract-msg>=0.28               # Outlook .msg file parsing (email documents)
+python-docx>=1.0                 # DOCX parsing
+python-pptx>=0.6.23              # PPTX parsing and export
+beautifulsoup4>=4.12             # HTML parsing
+
+# ── Ontology / RDF ─────────────────────────────────────────────────────────────
+rdflib>=7.0.0                    # DOM OWL taxonomy loading
+
+# ── Security ───────────────────────────────────────────────────────────────────
+argon2-cffi>=23.1                # password hashing (Argon2)
+
+# ── i18n ───────────────────────────────────────────────────────────────────────
+babel>=2.12                      # translations / locale
+
+# ── Export (PDF / PPTX) ────────────────────────────────────────────────────────
+reportlab>=4.0                   # PDF export (ExCom narrative)
+
+# ── Vector store / RAG (ARCH-02) ───────────────────────────────────────────────
+chromadb>=0.5
+sentence-transformers>=2.7
+
+# ── Named-entity recognition (Data Citizenship discovery) ──────────────────────
+# Both optional at run time: without them the discovery falls back to built-in patterns.
+# Models are installed once with:  python scripts/download_ner_models.py
+gliner>=0.2.20                   # zero-shot multilingual NER (person / team / job title)
+spacy>=3.7                       # per-language NER models (fr_core_news_md, en_core_web_md, …)
+# GLiNER's tokenizer (mdeberta spm.model) is read with a sentencepiece proto generated for protobuf 7.36;
+# an older runtime refuses it and GLiNER silently falls back to patterns. pip reports a conflict with
+# opentelemetry-proto (pulled by chromadb, declares protobuf<7): verified harmless on 25 Nov 2026
+# (chromadb telemetry and the mdeberta tokenizer both load under protobuf 7.36.2).
+protobuf>=7.36.1
+cryptography>=42.0                # credentials encrypted at rest (core/crypto_store.py)
+defusedxml>=0.7                  # safe XML parsing of uploaded Office files (openpyxl uses it)
+
+# ── Used directly by STRADA (until now only pulled in by other packages) ──────────
+PyYAML>=6.0                      # anchor keyword vocabulary (data/anchor_keywords.yaml)
+python-dateutil>=2.8             # task due dates
+requests>=2.31                   # RE import from external URLs
+scikit-learn>=1.3                # TF-IDF fallback of the RAG index
+
+# Optional features: see requirements-optional.txt

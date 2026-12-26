@@ -1,0 +1,54 @@
+{# DC readiness (F-06): shared styles and badges. #}
+{% macro styles() %}
+<style>
+  .rd-card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:0.9rem 1.1rem; margin-bottom:1rem; }
+  .rd-card h2 { font-size:1rem; margin:0 0 0.5rem; color:var(--text); }
+  .rd-card a:not(.btn) { color:var(--text); text-decoration:underline; text-decoration-color:var(--text-muted); text-underline-offset:2px; }
+  .rd-muted { color:var(--text-muted); font-size:0.8rem; }
+  .rd-tabs { display:flex; gap:0.4rem; margin:0.4rem 0 1rem; flex-wrap:wrap; }
+  .rd-tabs a { padding:0.3rem 0.7rem; border-radius:6px; border:1px solid var(--border); font-size:0.8rem; color:var(--text); text-decoration:none; }
+  .rd-tabs a.active { background:color-mix(in srgb, #5B4FD3 18%, transparent); border-color:#5B4FD3; }
+  .rd-lv { display:inline-block; min-width:3.6rem; text-align:center; padding:0 0.35rem; border-radius:4px; font-size:0.75rem; font-weight:600;
+           border:1px solid var(--border); color:var(--text); }
+  .rd-lv-absent { color:var(--text-muted); }
+  .rd-lv-basic { background:rgba(59,130,246,0.12); }
+  .rd-lv-on_par { background:rgba(14,159,110,0.15); }
+  .rd-lv-leading { background:rgba(91,79,211,0.22); }
+  .rd-st { display:inline-block; white-space:nowrap; padding:0.05rem 0.45rem; border-radius:4px; font-size:0.75rem; font-weight:700; }
+  .rd-st-ready { background:rgba(14,159,110,0.15); color:#0E9F6E; }
+  .rd-st-accepted { background:rgba(217,119,6,0.15); color:#D97706; }
+  .rd-st-uncovered { background:rgba(220,38,38,0.14); color:#DC2626; }
+  .rd-st-no_requirement { background:rgba(148,163,184,0.15); color:var(--text-muted); }
+  .rd-dim { display:inline-flex; gap:0.15rem; align-items:center; font-size:0.75rem; padding:0 0.3rem; border-radius:3px; border:1px solid var(--border); margin-right:0.15rem; }
+  .rd-dim.ok { border-color:#0E9F6E; color:#0E9F6E; }
+  .rd-dim.gap { border-color:#DC2626; color:#DC2626; font-weight:700; }
+  .rd-form { display:flex; gap:0.5rem; flex-wrap:wrap; align-items:flex-end; }
+  .rd-form label { font-size:0.75rem; color:var(--text-muted); display:flex; flex-direction:column; gap:0.15rem; }
+  .rd-banner { padding:0.5rem 0.8rem; border-radius:8px; margin-bottom:0.8rem; font-size:0.82rem; }
+  .rd-err { background:rgba(220,38,38,0.12); color:#DC2626; }
+  .rd-ok { background:rgba(14,159,110,0.12); color:#0E9F6E; }
+  .rd-warn { background:rgba(217,119,6,0.12); color:#B45309; }
+</style>
+{% endmacro %}
+
+{% macro lv(level) -%}
+{%- set names = {'absent': _('Absent'), 'basic': _('Basic'), 'on_par': _('On Par'), 'leading': _('Leading')} -%}
+<span class="rd-lv rd-lv-{{ level or 'absent' }}">{{ names.get(level or 'absent', level) }}</span>
+{%- endmacro %}
+
+{% macro status(s) -%}
+{%- set names = {'ready': _('Ready'), 'accepted': _('Under accepted risk'), 'uncovered': _('Uncovered risk'), 'no_requirement': _('No expectation'), 'natives': _('Read through its natives')} -%}
+<span class="rd-st rd-st-{{ s }}">{{ names.get(s, s) }}</span>
+{%- endmacro %}
+
+{% macro head(project, tab) %}
+<div class="page-header"><div><h1>{{ _("Readiness") }}</h1>
+<p class="rd-muted" style="margin:0.2rem 0 0;">
+  {{ _("A data capability is ready at a level when each of its four dimensions holds the minimum of the level's profile; no dimension makes up for another. The critical capabilities say, on the BP → DC links, which level they expect. Below it, the capability may still be used, once the risk is identified, owned and accepted.") }}
+</p></div></div>
+<nav class="rd-tabs" aria-label="{{ _('Readiness sections') }}">
+  <a href="/projects/{{ project.id }}/readiness" {% if tab == 'home' %}class="active" aria-current="page"{% endif %}>{{ _("Capabilities") }}</a>
+  <a href="/projects/{{ project.id }}/readiness/profiles" {% if tab == 'profiles' %}class="active" aria-current="page"{% endif %}>{{ _("Profiles") }}</a>
+  <a href="/projects/{{ project.id }}/readiness/dsm" {% if tab == 'dsm' %}class="active" aria-current="page"{% endif %}>{{ _("DC-DC relations") }}</a>
+</nav>
+{% endmacro %}

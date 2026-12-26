@@ -1,0 +1,745 @@
+{# user_project_role and is_writer available in context #}
+{% extends "base.html" %}
+{% block title %}TIF — {{ project.name }}{% endblock %}
+
+{% block extra_css %}<style>
+.tif-kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:0.75rem; margin-bottom:1.5rem; }
+.tif-kpi { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:0.85rem 1rem; }
+.tif-kpi-val { font-size:1.6rem; font-weight:800; color:var(--strada-accent); line-height:1.1; }
+.tif-kpi-val.good  { color:var(--success); }
+.tif-kpi-val.warn  { color:var(--warning); }
+.tif-kpi-val.danger{ color:var(--danger);  }
+.tif-kpi-label { font-size:0.75rem; color:var(--text-muted); margin-top:0.3rem; text-transform:uppercase; letter-spacing:0.06em; }
+.tif-kpi-sub { font-size:0.75rem; color:var(--text-faint); margin-top:0.15rem; }
+.proj-card { border:1px solid var(--border); border-radius:8px; padding:0.85rem 1rem; margin-bottom:0.6rem; background:var(--surface); }
+.proj-card:hover { border-color:var(--strada-accent); }
+.proj-state-pill { display:inline-block; font-size:0.75rem; font-weight:600; padding:0.12rem 0.45rem; border-radius:4px; }
+.ps-open { background:rgba(79,140,255,0.12); color:#4f8cff; border:1px solid rgba(79,140,255,0.25); }
+.ps-realized { background:rgba(52,211,153,0.12); color:#34d399; border:1px solid rgba(52,211,153,0.25); }
+.ps-overdue  { background:rgba(239,68,68,0.12);  color:#ef4444; border:1px solid rgba(239,68,68,0.25); }
+.acc-bar { height:6px; border-radius:3px; background:var(--border); overflow:hidden; margin-top:4px; }
+.acc-fill { height:100%; border-radius:3px; background:var(--success); transition:width 0.6s ease; }
+.dc-window-row td { font-size:0.78rem; }
+.drift-badge { display:inline-block; font-size:0.75rem; font-weight:700; padding:0.1rem 0.4rem; border-radius:4px; background:rgba(239,68,68,0.12); color:#ef4444; border:1px solid rgba(239,68,68,0.25); }
+.tabs-simple { display:flex; gap:0; border-bottom:2px solid var(--border); margin-bottom:1.25rem; }
+.tab-s { padding:0.5rem 1rem; font-size:0.82rem; font-weight:600; color:var(--text-muted); cursor:pointer; border:none; background:none; border-bottom:2px solid transparent; margin-bottom:-2px; font-family:inherit; transition:color .15s,border-color .15s; }
+.tab-s.active { color:var(--primary-light); border-bottom-color:var(--primary-light); }
+.tab-panel { display:none; }
+.tab-panel.active { display:block; }
+/* ── DC Table Horizontal Design — TIF Metrics DC ── */
+.ex-data-table{border-collapse:separate;border-spacing:0;width:100%;border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+.ex-data-table th{background:var(--nav-bg);color:#fff;font-size:0.75rem;font-weight:600;padding:0.55rem 0.75rem;text-align:left;white-space:nowrap;}
+.ex-data-table th:first-child{border-radius:8px 0 0 0;}.ex-data-table th:last-child{border-radius:0 8px 0 0;}
+.ex-data-table td{padding:0.45rem 0.75rem;border-bottom:1px solid var(--border);font-size:0.82rem;vertical-align:middle;}
+.ex-data-table tbody tr:last-child td{border-bottom:none;}
+.ex-l0-row td{background:var(--surface-2);border-bottom:2px solid var(--border);font-size:0.75rem;font-weight:700;letter-spacing:0.08em;}
+.tif-l2-row{display:none;}.tif-l2-row.visible{display:table-row;}
+.tif-l2-row td{background:var(--surface);color:var(--text-muted);}
+.tif-l1-row td{border-bottom:1px solid var(--border);}
+.ex-data-table .mx-hdr-btn{width:18px;height:18px;font-size:0.75rem;}
+.ex-data-table .mx-hdr-toggle{width:20px;height:20px;font-size:0.75rem;font-weight:700;border:1.5px solid var(--text-muted);border-radius:4px;}
+</style>
+<script nonce="{{ csp_nonce() }}">
+function tifToggleMacro(btn) {
+    var macroId = btn.dataset.macro;
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '\u2212' : '+';
+    document.querySelectorAll('tr.tif-l1-row[data-macro="' + macroId + '"]').forEach(function(r) {
+        r.style.display = expanding ? '' : 'none';
+        if (!expanding) {
+            var l1Id = r.dataset.l1;
+            var l1Btn = r.querySelector('.mx-hdr-toggle[data-l1]');
+            if (l1Btn) l1Btn.textContent = '+';
+            document.querySelectorAll('tr.tif-l2-row[data-l1="' + l1Id + '"]').forEach(function(l2r) {
+                l2r.classList.remove('visible'); l2r.style.display = 'none';
+            });
+        }
+    });
+}
+function tifToggleL2(btn) {
+    var l1Id = btn.dataset.l1;
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '\u2212' : '+';
+    document.querySelectorAll('tr.tif-l2-row[data-l1="' + l1Id + '"]').forEach(function(r) {
+        r.classList.toggle('visible', expanding);
+        r.style.display = expanding ? '' : 'none';
+    });
+}
+</script>{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <strong>{{ _("TIF") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ _("Temporal Intelligence Framework") }}</h1>
+        <a href="/projects/{{ project.id }}/tif/timeline" class="btn btn-secondary btn-small" style="margin-left:0.5rem;"
+           title="{{ _('Each DC on the organisation\'s timeline: signals, history, collections, decisions') }}">🕒 {{ _("Timeline") }}</a>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["tif",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+        <p class="page-subtitle">{{ _("Measure of the Data Office predictive efficiency over time") }}</p>
+    </div>
+    <div style="margin-left:auto;display:flex;gap:0.5rem;align-items:center;">
+        <button class="btn btn-secondary btn-small" data-on-click='[["call","computeTIF",[],0]]' id="tif-compute-btn">⚙ {{ _("Compute Phase 1") }}</button>
+        <button class="btn btn-secondary btn-small" data-on-click='[["call","computeTIF2",[],0]]' id="tif-compute2-btn">⚙ {{ _("Compute Phase 2") }}</button>
+    </div>
+</div>
+
+{# ── Temporal follow-up: signals the TIF cannot place, and promises whose period is over ── #}
+{% from 'documents/_signal_time.html' import sig_time, set_aside_dialog with context %}
+{% if undated_signals or promises_no_effect or expired_promise_tensions %}
+<section class="tif-time-card" style="display:block; box-sizing:border-box; margin-bottom:1rem; padding:0.9rem 1.1rem;
+         background:var(--surface); border:1px solid var(--border); border-radius:var(--radius, 10px);" aria-labelledby="tif-time-title">
+    <h2 id="tif-time-title" style="font-size:1rem; margin:0 0 0.3rem;">🕒 {{ _("Temporal follow-up") }}</h2>
+    <p style="font-size:0.8rem; color:var(--text-muted); margin:0 0 0.6rem;">
+        {{ _("The TIF places each signal on the organisation's timeline by what it is about (an event or a period), not by when its document was loaded. Signals it cannot place, and promises whose period is over, wait for your decision here.") }}
+    </p>
+
+    {% if expired_promise_tensions %}
+    <p style="font-size:0.84rem; margin:0 0 0.6rem;">
+        ⌛ <strong>{{ expired_promise_tensions }}</strong>
+        {{ _("expired promise(s) on realizations that rely on a DC are open as tensions.") }}
+        <a href="/projects/{{ project.id }}/documents/tensions">{{ _("Review the tensions →") }}</a>
+    </p>
+    {% endif %}
+
+    {% if undated_signals %}
+    <details {% if undated_signals | length <= 10 %}open{% endif %}>
+    <summary style="cursor:pointer;"><h3 style="display:inline; font-size:0.88rem; margin:0.6rem 0 0.3rem;">⚠ {{ _("Undated signals") }} ({{ undated_signals | length }})</h3></summary>
+    <p style="font-size:0.78rem; color:var(--text-muted); margin:0 0 0.4rem;">
+        {{ _("Validated before signals carried a date, and neither the passage nor its document says when they apply. They are left out of the TIF until you date them. Setting one aside is final: you will see what rests on it first.") }}
+    </p>
+    <table class="data-table" style="font-size:0.8rem;">
+        <thead><tr><th style="width:4rem;">#</th><th>{{ _("Signal") }}</th><th style="width:9rem;">DC</th></tr></thead>
+        <tbody>
+        {% for sig in undated_signals %}
+        <tr id="sig-{{ sig.id }}">
+            <td>#{{ sig.id }}</td>
+            <td>{{ (sig.final_desc or sig.description or '')[:200] }}{{ sig_time(sig, project.id, csrf_token, compact=True) }}</td>
+            <td>{{ sig.dc_anchor_id or '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </details>
+    {% endif %}
+
+    {% if promises_no_effect %}
+    <h3 style="font-size:0.88rem; margin:0.8rem 0 0.3rem;">⌛ {{ _("Expired promises without effect?") }} ({{ promises_no_effect | length }})</h3>
+    <p style="font-size:0.78rem; color:var(--text-muted); margin:0 0 0.4rem;">
+        {{ _("Their period is over and no realization relying on a DC is attached to them. Confirm they expired without effect (they leave the analysis), or re-date them if they still run.") }}
+    </p>
+    <table class="data-table" style="font-size:0.8rem;">
+        <thead><tr><th style="width:4rem;">#</th><th>{{ _("Promise") }}</th><th style="width:15rem;">{{ _("Decision") }}</th></tr></thead>
+        <tbody>
+        {% for sig in promises_no_effect %}
+        <tr id="sig-{{ sig.id }}">
+            <td>#{{ sig.id }}</td>
+            <td>{{ (sig.final_desc or sig.description or '')[:200] }}{{ sig_time(sig, project.id, csrf_token, compact=True) }}</td>
+            <td>
+                <form method="POST" action="/projects/{{ project.id }}/documents/signals/{{ sig.id }}/promise-no-effect"
+                      style="display:flex; flex-direction:column; gap:0.25rem;">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <input type="text" name="note" placeholder="{{ _('Note (optional)') }}" aria-label="{{ _('Note') }}" style="font-size:0.75rem;">
+                    <button type="submit" class="btn btn-tiny btn-secondary">{{ _("Confirm: expired without effect") }}</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</section>
+{% endif %}
+{{ set_aside_dialog(project.id, csrf_token) }}
+
+{# ── KPIs ── #}
+<div class="tif-kpi-grid">
+    {% if tif_overview.computed %}
+    <div class="tif-kpi">
+        <div class="tif-kpi-val {% if tif_overview.avg_accuracy and tif_overview.avg_accuracy >= 0.7 %}good{% elif tif_overview.avg_accuracy %}warn{% endif %}">
+            {% if tif_overview.avg_accuracy %}{{ (tif_overview.avg_accuracy * 100)|round(0)|int }}%{% else %}—{% endif %}
+        </div>
+        <div class="tif-kpi-label">{{ _("Predictive Accuracy") }}</div>
+        <div class="tif-kpi-sub">{{ _("avg on") }} {{ tif_overview.dc_count }} DC</div>
+    </div>
+    <div class="tif-kpi">
+        <div class="tif-kpi-val {% if tif_overview.avg_stability and tif_overview.avg_stability >= 0.7 %}good{% elif tif_overview.avg_stability %}warn{% endif %}">
+            {% if tif_overview.avg_stability %}{{ (tif_overview.avg_stability * 100)|round(0)|int }}%{% else %}—{% endif %}
+        </div>
+        <div class="tif-kpi-label">{{ _("Stability Index") }}</div>
+        <div class="tif-kpi-sub">{{ _("variance across DC indicators") }}</div>
+    </div>
+    <div class="tif-kpi">
+        <div class="tif-kpi-val {% if tif_overview.silent_drift_count == 0 %}good{% elif tif_overview.silent_drift_count <= 2 %}warn{% else %}danger{% endif %}">
+            {{ tif_overview.silent_drift_count }}
+        </div>
+        <div class="tif-kpi-label">{{ _("Silent Drifts") }}</div>
+        <div class="tif-kpi-sub">{{ _("degradations without active tension") }}</div>
+    </div>
+    <div class="tif-kpi">
+        <div class="tif-kpi-val">{{ tif_overview.open_projections }}</div>
+        <div class="tif-kpi-label">{{ _("Open Projections") }}</div>
+        <div class="tif-kpi-sub">{{ _("awaiting realization") }}</div>
+    </div>
+    {% if tif_overview.last_computed %}
+    <div class="tif-kpi">
+        <div class="tif-kpi-val" style="font-size:1rem;">{{ tif_overview.last_computed }}</div>
+        <div class="tif-kpi-label">{{ _("Last Computed") }}</div>
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="tif-kpi" style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:1.5rem;">
+        {{ _("No TIF metric computed yet. Click \"Compute Phase 1\" to start.") }}
+    </div>
+    {% endif %}
+</div>
+
+{# ── Tabs ── #}
+<div class="tabs-simple">
+    <button class="tab-s active" data-on-click='[["call","tifTab",["projections",{"$":"el"}],0]]'>📍 {{ _("Open Projections") }} ({{ open_projections|length }})</button>
+    <button class="tab-s" data-on-click='[["call","tifTab",["realized",{"$":"el"}],0]]'>✓ {{ _("Realized") }} ({{ realized_projections|length }})</button>
+    <button class="tab-s" data-on-click='[["call","tifTab",["dc-metrics",{"$":"el"}],0]]'>📊 {{ _("DC Metrics") }} ({{ dc_windows|length }})</button>
+    <button class="tab-s" data-on-click='[["call","tifTab",["profile",{"$":"el"}],0]]'>🕸 {{ _("DM Profile") }}</button>
+</div>
+
+{# ── Tab: Open projections ── #}
+<div id="tif-projections" class="tab-panel active">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+        <h3 style="margin:0;font-size:0.9rem;font-weight:700;">{{ _("Projections awaiting realization") }}</h3>
+        <button class="btn btn-primary btn-small" data-on-click='[["call","openNewProjModal",[],0]]'>+ {{ _("New projection") }}</button>
+    </div>
+
+    {% if open_projections %}
+    <div id="open-proj-list">
+    {% for p in open_projections %}
+    <div class="proj-card" id="proj-card-{{ p.id }}">
+        <div style="display:flex;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+            <div style="flex:1;min-width:200px;">
+                <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem;flex-wrap:wrap;">
+                    <a href="/projects/{{ project.id }}/dc-dashboard/{{ p.dc_anchor_id }}"
+                       style="font-weight:700;font-size:0.88rem;color:var(--text);text-decoration:none;">
+                        {{ p.dc_label }}
+                    </a>
+                    <span class="proj-state-pill ps-open">H+{{ p.horizon_periods }}</span>
+                    {% if p.horizon_date %}<span style="font-size:0.75rem;color:var(--text-muted);">→ {{ p.horizon_date }}</span>{% endif %}
+                </div>
+                {% if p.projection_basis %}
+                <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.4rem;">{{ p.projection_basis[:120] }}</div>
+                {% endif %}
+                {# Projected state pills #}
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                    {% for dim, val in p.projected_state.items() %}
+                    <span style="font-size:0.75rem;padding:0.1rem 0.4rem;border-radius:4px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-muted);">
+                        {{ dim }}: <strong style="color:var(--text);">{{ val }}</strong>
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:0.4rem;align-items:flex-end;">
+                <span style="font-size:0.75rem;color:var(--text-faint);">{{ _("Projected on") }} {{ p.projected_at }}</span>
+                <button class="btn btn-success btn-small" data-on-click='[["call","openRealizeModal",[{{ (p.id)|tojson }},{{ (((p.dc_anchor_id)|string))|tojson }},{{ (((p.dc_label)|string))|tojson }}],0]]'>
+                    ✓ {{ _("Mark as realized") }}
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:2rem;">
+        <div class="empty-state-icon">📍</div>
+        <div class="empty-state-title">{{ _("No open projections") }}</div>
+        <div class="empty-state-body">{{ _("Create projections from the DC Dashboard for each Data Capability.") }}</div>
+    </div>
+    {% endif %}
+</div>
+
+{# ── Tab: Realized projections ── #}
+<div id="tif-realized" class="tab-panel">
+    {% if realized_projections %}
+    <table class="data-table">
+        <thead><tr>
+            <th>{{ _("Data Capability") }}</th><th>{{ _("Projected on") }}</th><th>H+</th><th>{{ _("Realized on") }}</th>
+            <th>{{ _("Accuracy") }}</th><th>{{ _("Progress") }}</th>
+        </tr></thead>
+        <tbody>
+        {% for p in realized_projections %}
+        <tr>
+            <td><a href="/projects/{{ project.id }}/dc-dashboard/{{ p.dc_anchor_id }}" style="color:var(--text);text-decoration:none;font-weight:600;">{{ p.dc_label }}</a></td>
+            <td class="cell-muted">{{ p.projected_at }}</td>
+            <td class="cell-muted">{{ p.horizon_periods }}</td>
+            <td class="cell-muted">{{ p.realized_at or '—' }}</td>
+            <td>
+                {% if p.accuracy_score is not none %}
+                <strong style="color:{% if p.accuracy_score >= 0.7 %}var(--success){% elif p.accuracy_score >= 0.4 %}var(--warning){% else %}var(--danger){% endif %};">
+                    {{ (p.accuracy_score * 100)|round(0)|int }}%
+                </strong>
+                {% else %}
+                <span class="cell-muted">—</span>
+                {% endif %}
+            </td>
+            <td style="min-width:80px;">
+                {% if p.accuracy_score is not none %}
+                <div class="acc-bar"><div class="acc-fill" style="width:{{ (p.accuracy_score*100)|round(0)|int }}%;background:{% if p.accuracy_score >= 0.7 %}var(--success){% elif p.accuracy_score >= 0.4 %}var(--warning){% else %}var(--danger){% endif %};"></div></div>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" style="padding:2rem;"><div class="empty-state-icon">✓</div><div class="empty-state-title">{{ _("No realized projections") }}</div></div>
+    {% endif %}
+</div>
+
+{# ── Tab: DC Metrics ── #}
+<div id="tif-dc-metrics" class="tab-panel">
+    {% if tif_metrics_full %}
+    <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+        <div class="dc-tree-mode-toggle" id="tif-mode-toggle">
+            <button class="dc-tree-mode-btn active" data-on-click='[["call","tifSetMode",["anchor",{"$":"el"}],0]]'>{{ _("DC Anchor") }}</button>
+            <button class="dc-tree-mode-btn" data-on-click='[["call","tifSetMode",["native",{"$":"el"}],0]]'>{{ _("DC Native") }}</button>
+        </div>
+    </div>
+    {#
+      10-column layout — DC Table Horizontal Design spec:
+      Col 1 (36px)   — toggle +/− : L0 and L1 only, empty on L2
+      Col 2 (35%)    — DC label   : indented by level, italic if inactive
+      Col 3 (32px)   — ? button
+      Cols 4–10     — Accuracy | Stability | Drift | Rev.Fact. | Rev.Analyt. | Velocity | Effectiveness
+      Inactive/no-metrics DC → N/A colspan=7
+    #}
+    <table class="ex-data-table" style="table-layout:fixed;width:100%;">
+        <colgroup>
+            <col style="width:36px;">
+            <col style="width:35%;">
+            <col style="width:32px;">
+            <col><col><col><col><col><col><col>
+        </colgroup>
+        <thead>
+            <tr>
+                <th></th>
+                <th>{{ _("Data Capability") }}</th>
+                <th></th>
+                <th style="text-align:center;" title="{{ _('Predictive precision') }}">{{ _("Accuracy") }}</th>
+                <th style="text-align:center;" title="{{ _('Stability index') }}">{{ _("Stability") }}</th>
+                <th style="text-align:center;" title="{{ _('Degradation without active tension') }}">{{ _("Drift") }}</th>
+                <th style="text-align:center;" title="{{ _('Factual revision rate') }}">{{ _("Rev. Fact.") }}</th>
+                <th style="text-align:center;" title="{{ _('Analytical revision rate') }}">{{ _("Rev. Analyt.") }}</th>
+                <th style="text-align:center;" title="{{ _('Response velocity (days)') }}">{{ _("Velocity") }}</th>
+                <th style="text-align:center;" title="{{ _('Effective decisions / total') }}">{{ _("Effectiveness") }}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% set tif_ns = namespace(cur_macro='', cur_macro_id='') %}
+        {% for dc in tif_metrics_full %}
+        {% set _level = dc.dc_level %}
+
+        {# ── L0 macro row ── #}
+        {% if _level == 'macro_process' %}
+        {% set tif_ns.cur_macro    = dc.dc_name %}
+        {% set tif_ns.cur_macro_id = dc.dc_id %}
+        <tr class="cap-row-l0 ex-l0-row" data-macro="{{ dc.dc_id }}">
+            <td style="text-align:center;">
+                <button class="mx-hdr-btn mx-hdr-toggle" data-macro="{{ dc.dc_id }}" data-tree="tif-macro"
+                        data-on-click='[["stop"],["call","tifToggleMacro",[{"$":"el"}],0]]' title="{{ _('Fold/unfold') }}">−</button>
+            </td>
+            <td><span class="cap-l0-name">{{ dc.dc_name }}</span></td>
+            <td style="text-align:center;">
+                <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View macro details') }}">?</button>
+            </td>
+            <td colspan="7"></td>
+        </tr>
+
+        {# ── L1 capability row ── #}
+        {% elif _level == 'l2_capability' %}
+        <tr class="tif-l1-row ex-macro-{{ tif_ns.cur_macro_id | replace('.','_') }}"
+            data-l1="{{ dc.dc_id }}" data-macro="{{ tif_ns.cur_macro_id }}">
+            <td style="text-align:center;">
+                <button class="mx-hdr-btn mx-hdr-toggle" data-l1="{{ dc.dc_id }}" data-tree="tif"
+                        data-on-click='[["stop"],["call","tifToggleL2",[{"$":"el"}],0]]' title="{{ _('Show/hide sub-capabilities') }}">+</button>
+            </td>
+            <td style="padding-left:2.5rem;font-weight:600;{% if not dc.active %}font-style:italic;color:var(--text-muted);{% endif %}">
+                <a href="/projects/{{ project.id }}/dc-dashboard/{{ dc.dc_id }}"
+                   style="color:inherit;text-decoration:none;">
+                  <span class="tif-anchor-label">{{ dc.dc_name }}</span>
+                  {% set _tn = tif_native_labels.get(dc.dc_id, '') %}
+                  {% if _tn %}<span class="tif-native-label" style="display:none;">{{ _tn }}</span>{% endif %}
+                </a>
+            </td>
+            <td style="text-align:center;">
+                <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('DOM details') }}">?</button>
+            </td>
+            {% if dc.has_metrics %}{% set m = dc.metrics %}
+            <td style="text-align:center;">{% if m.predictive_accuracy is not none %}<strong style="color:{% if m.predictive_accuracy >= 0.7 %}var(--success){% elif m.predictive_accuracy >= 0.4 %}var(--warning){% else %}var(--danger){% endif %};">{{ (m.predictive_accuracy*100)|round(0)|int }}%</strong>{% else %}<span class="cell-muted">—</span>{% endif %}</td>
+            <td style="text-align:center;">{% if m.stability_index is not none %}<span style="color:{% if m.stability_index >= 0.7 %}var(--success){% elif m.stability_index >= 0.4 %}var(--warning){% else %}var(--danger){% endif %};">{{ (m.stability_index*100)|round(0)|int }}%</span>{% else %}<span class="cell-muted">—</span>{% endif %}</td>
+            <td style="text-align:center;">{% if m.silent_drift %}<span class="drift-badge">{{ _("⚠ drift") }}</span>{% else %}<span class="cell-muted">—</span>{% endif %}</td>
+            <td style="text-align:center;" class="cell-muted">{% if m.factual_revision_rate is not none %}{{ (m.factual_revision_rate*100)|round(1) }}%{% else %}—{% endif %}</td>
+            <td style="text-align:center;" class="cell-muted">{% if m.interpretive_revision_rate is not none %}{{ (m.interpretive_revision_rate*100)|round(1) }}%{% else %}—{% endif %}</td>
+            <td style="text-align:center;" class="cell-muted">{% if m.response_velocity_days is not none %}{{ m.response_velocity_days|round(0)|int }}j{% else %}—{% endif %}</td>
+            <td style="text-align:center;" class="cell-muted">{% if m.decision_count %}{{ m.effective_decisions or 0 }}/{{ m.decision_count }}{% else %}—{% endif %}</td>
+            {% else %}
+            <td colspan="7" style="color:var(--text-faint);font-size:0.8rem;text-align:center;">N/A</td>
+            {% endif %}
+        </tr>
+
+        {# ── L2 sub-capability row ── #}
+        {% elif _level == 'l3_sub_capability' %}
+        {% set _bl1 = tif_dc_to_l1.get(dc.dc_id, dc.dc_id) %}
+        <tr class="tif-l2-row ex-macro-{{ tif_ns.cur_macro_id | replace('.','_') }}"
+            data-l1="{{ _bl1 }}" data-macro="{{ tif_ns.cur_macro_id }}" style="display:none;">
+            <td></td>
+            <td style="padding-left:5rem;{% if not dc.active %}font-style:italic;color:var(--text-muted);{% endif %}">
+                <a href="/projects/{{ project.id }}/dc-dashboard/{{ dc.dc_id }}"
+                   style="color:inherit;text-decoration:none;">
+                  <span class="tif-anchor-label">{{ dc.dc_name }}</span>
+                  {% set _tn = tif_native_labels.get(dc.dc_id, '') %}
+                  {% if _tn %}<span class="tif-native-label" style="display:none;">{{ _tn }}</span>{% endif %}
+                </a>
+            </td>
+            <td style="text-align:center;">
+                <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('DOM details') }}">?</button>
+            </td>
+            {% if dc.has_metrics %}{% set m = dc.metrics %}
+            <td style="text-align:center;">{% if m.predictive_accuracy is not none %}<strong style="color:{% if m.predictive_accuracy >= 0.7 %}var(--success){% elif m.predictive_accuracy >= 0.4 %}var(--warning){% else %}var(--danger){% endif %};">{{ (m.predictive_accuracy*100)|round(0)|int }}%</strong>{% else %}<span class="cell-muted">—</span>{% endif %}</td>
+            <td style="text-align:center;">{% if m.stability_index is not none %}<span style="color:{% if m.stability_index >= 0.7 %}var(--success){% elif m.stability_index >= 0.4 %}var(--warning){% else %}var(--danger){% endif %};">{{ (m.stability_index*100)|round(0)|int }}%</span>{% else %}<span class="cell-muted">—</span>{% endif %}</td>
+            <td style="text-align:center;">{% if m.silent_drift %}<span class="drift-badge">{{ _("⚠ drift") }}</span>{% else %}<span class="cell-muted">—</span>{% endif %}</td>
+            <td style="text-align:center;" class="cell-muted">{% if m.factual_revision_rate is not none %}{{ (m.factual_revision_rate*100)|round(1) }}%{% else %}—{% endif %}</td>
+            <td style="text-align:center;" class="cell-muted">{% if m.interpretive_revision_rate is not none %}{{ (m.interpretive_revision_rate*100)|round(1) }}%{% else %}—{% endif %}</td>
+            <td style="text-align:center;" class="cell-muted">{% if m.response_velocity_days is not none %}{{ m.response_velocity_days|round(0)|int }}j{% else %}—{% endif %}</td>
+            <td style="text-align:center;" class="cell-muted">{% if m.decision_count %}{{ m.effective_decisions or 0 }}/{{ m.decision_count }}{% else %}—{% endif %}</td>
+            {% else %}
+            <td colspan="7" style="color:var(--text-faint);font-size:0.8rem;text-align:center;">N/A</td>
+            {% endif %}
+        </tr>
+        {% endif %}
+
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" style="padding:2rem;">
+        <div class="empty-state-icon">📊</div>
+        <div class="empty-state-title">{{ _("No metrics computed") }}</div>
+        <div class="empty-state-body">{{ _("Use \"Compute Phase 1\" to calculate metrics.") }}</div>
+    </div>
+    {% endif %}
+</div>
+
+{# ── Tab: DM Performance Profile ── #}
+<div id="tif-profile" class="tab-panel">
+    {% if dm_profile.computed %}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;align-items:start;">
+        <div>
+            <h3 style="font-size:0.9rem;font-weight:700;margin-bottom:1rem;">{{ _("DM Performance Profile") }}</h3>
+            <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:1rem;">
+                {{ _("7 dimensions normalized 0-100 representing the Data Office's operational maturity.") }}
+            </p>
+            <canvas id="dm-radar" width="400" height="320"></canvas>
+        </div>
+        <div>
+            <h3 style="font-size:0.9rem;font-weight:700;margin-bottom:1rem;">{{ _("Score global") }}</h3>
+            <div style="font-size:3rem;font-weight:900;color:var(--strada-accent);margin-bottom:0.5rem;">
+                {% if dm_profile.global_score is not none %}{{ (dm_profile.global_score*100)|round(0)|int }}<span style="font-size:1.5rem;color:var(--text-muted);">/100</span>{% else %}—{% endif %}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:0.4rem;margin-top:1rem;">
+            {% set dims = [
+                ('analytical_depth',     'Analytical depth',         '📊'),
+                ('operational_agility',  'Operational agility',   '⚡'),
+                ('strategic_impact',     'Strategic impact',       '🎯'),
+                ('operational_control',  'Operational control',    '🛡'),
+                ('governance_discipline','Governance discipline', '⚖'),
+                ('analytical_maturity',  'Analytical maturity',      '📈'),
+                ('risk_awareness',       'Risk awareness',     '🔍'),
+            ] %}
+            {% for key, label, icon in dims %}
+            {% set dim_data = dm_profile.dimensions.get(key, {}) if dm_profile.dimensions is defined else {} %}
+            {% set val = dim_data.get('score') if dim_data else None %}
+            <div style="display:flex;align-items:center;gap:0.5rem;">
+                <span style="font-size:0.9rem;width:20px;">{{ icon }}</span>
+                <span style="font-size:0.75rem;color:var(--text-muted);width:160px;">{{ label }}</span>
+                <div style="flex:1;height:6px;border-radius:3px;background:var(--border);overflow:hidden;">
+                    <div style="height:100%;border-radius:3px;background:{% if val and val >= 0.7 %}var(--success){% elif val and val >= 0.4 %}var(--warning){% else %}var(--danger){% endif %};width:{{ ((val or 0)*100)|round(0)|int }}%;"></div>
+                </div>
+                <span style="font-size:0.75rem;font-weight:600;width:35px;text-align:right;">{% if val is not none %}{{ (val*100)|round(0)|int }}%{% else %}—{% endif %}</span>
+            </div>
+            {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:2rem;"><div class="empty-state-icon">🕸</div><div class="empty-state-title">{{ _("Profile not computed") }}</div><div class="empty-state-body">{{ _("Use \"Compute Phase 2\" to generate the DM profile.") }}</div></div>
+    {% endif %}
+</div>
+
+{# ── New Projection Modal ── #}
+<div id="new-proj-modal" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0.6);align-items:center;justify-content:center;">
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;width:min(560px,95vw);padding:1.5rem;box-shadow:0 24px 64px rgba(0,0,0,.4);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;">
+            <h3 style="margin:0;font-size:1rem;font-weight:700;">{{ _("New projection") }}</h3>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","closeNewProjModal",[],0]]' style="font-size:1.1rem;" aria-label="{{ _('Close') }}">✕</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0.75rem;">
+            <div>
+                <label class="map-label">{{ _("Data Capability (DC anchor ID)") }}</label>
+                <input type="text" id="np-dc" class="map-select" style="width:100%;" placeholder="{{ _('ex: DC.DATA_QUALITY') }}">
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+                <div>
+                    <label class="map-label">{{ _("Horizon (periods)") }}</label>
+                    <input type="number" id="np-horizon" class="map-select" value="2" min="1" max="12" style="width:100%;">
+                </div>
+                <div>
+                    <label class="map-label">Date horizon ({{ _("optional") }})</label>
+                    <input type="date" id="np-date" class="map-select" style="width:100%;">
+                </div>
+            </div>
+            <div>
+                <label class="map-label">{{ _("Projected status — PPSD") }}</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
+                    {% for dim in ['people','process','system','data'] %}
+                    <div>
+                        <label style="font-size:0.75rem;color:var(--text-muted);">{{ dim|capitalize }}</label>
+                        <select id="np-ppsd-{{ dim }}" class="map-select" style="width:100%;">
+                            <option value="">{{ _("— unchanged —") }}</option>
+                            <option value="met">{{ _("Met") }}</option>
+                            <option value="partially_met">{{ _("Partially met") }}</option>
+                            <option value="not_met">{{ _("Not met") }}</option>
+                        </select>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            <div>
+                <label class="map-label">Basis (rationale, {{ _("optional") }})</label>
+                <textarea id="np-basis" class="map-select" rows="2" style="width:100%;resize:vertical;" placeholder="{{ _('optional') }}"></textarea>
+            </div>
+            <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:0.5rem;">
+                <button class="btn btn-ghost btn-small" data-on-click='[["call","closeNewProjModal",[],0]]'>{{ _("Cancel") }}</button>
+                <button class="btn btn-primary btn-small" data-on-click='[["call","createProjection",[],0]]'>{{ _("Create projection") }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ── Realize Modal ── #}
+<div id="realize-modal" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0.6);align-items:center;justify-content:center;">
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;width:min(520px,95vw);padding:1.5rem;box-shadow:0 24px 64px rgba(0,0,0,.4);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;">
+            <h3 style="margin:0;font-size:1rem;font-weight:700;">{{ _("Run projection —") }} <span id="rm-dc-label" style="color:var(--strada-accent);"></span></h3>
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","closeRealizeModal",[],0]]' style="font-size:1.1rem;" aria-label="{{ _('Close') }}">✕</button>
+        </div>
+        <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:1rem;">
+            {{ _("Indicate the currently observed status to calculate the predictive accuracy score.") }}
+        </p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:1rem;">
+            {% for dim in ['people','process','system','data'] %}
+            <div>
+                <label style="font-size:0.75rem;color:var(--text-muted);">{{ _("%(dim)s (realized)", dim=dim|capitalize) }}</label>
+                <select id="rm-ppsd-{{ dim }}" class="map-select" style="width:100%;">
+                    <option value="">{{ _("— not evaluated —") }}</option>
+                    <option value="met">{{ _("Met") }}</option>
+                    <option value="partially_met">{{ _("Partially met") }}</option>
+                    <option value="not_met">{{ _("Not met") }}</option>
+                </select>
+            </div>
+            {% endfor %}
+        </div>
+        <input type="hidden" id="rm-proj-id" value="">
+        <div style="display:flex;gap:0.5rem;justify-content:flex-end;">
+            <button class="btn btn-ghost btn-small" data-on-click='[["call","closeRealizeModal",[],0]]'>{{ _("Cancel") }}</button>
+            <button class="btn btn-success btn-small" data-on-click='[["call","realizeProjection",[],0]]'>{{ _("✓ Save current status") }}</button>
+        </div>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}" src="/static/vendor/chartjs/chart.umd.js"></script>
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Analytical depth": _("Analytical depth"), "Operational agility": _("Operational agility"), "Strategic impact": _("Strategic impact"), "Operational control": _("Operational control"), "Governance discipline": _("Governance discipline"), "Analytical maturity": _("Analytical maturity"), "Risk awareness": _("Risk awareness"), "DC anchor ID is required": _("DC anchor ID is required")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const _PID = {{ project.id }};
+const _TIF_API = `/api/v1/projects/${_PID}/tif`;
+
+
+function tifSetMode(mode, btn) {
+    // Toggle active button
+    var toggle = btn.closest('.dc-tree-mode-toggle');
+    if (toggle) toggle.querySelectorAll('.dc-tree-mode-btn').forEach(function(b) {
+        b.classList.toggle('active', b === btn);
+    });
+    var isNative = mode === 'native';
+    // ORG-05: swap anchor ↔ native labels
+    document.querySelectorAll('.tif-anchor-label').forEach(function(el) {
+        el.style.display = isNative ? 'none' : '';
+    });
+    document.querySelectorAll('.tif-native-label').forEach(function(el) {
+        el.style.display = isNative ? '' : 'none';
+    });
+    // Expand all in native mode, collapse L2 in anchor mode
+    if (isNative) {
+        document.querySelectorAll('.tif-l2-row').forEach(function(r) {
+            r.style.display = '';
+        });
+    } else {
+        document.querySelectorAll('.tif-l2-row').forEach(function(r) {
+            r.style.display = 'none';
+        });
+    }
+}
+function tifTab(id, btn) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-s').forEach(t => t.classList.remove('active'));
+    document.getElementById('tif-' + id).classList.add('active');
+    if (btn) btn.classList.add('active');
+}
+
+// ── Radar Chart ────────────────────────────────────────────────────
+const DM_PROFILE    = {{ dm_profile_json | json_script }};
+const DM_PROFILE_N1 = {{ dm_profile_n1_json | default('{}') | json_script }};
+if (DM_PROFILE.computed) {
+    document.addEventListener('DOMContentLoaded', () => {
+        const ctx = document.getElementById('dm-radar');
+        if (!ctx) return;
+        const labels = [_t('Analytical depth'),_t('Operational agility'),_t('Strategic impact'),_t('Operational control'),_t('Governance discipline'),_t('Analytical maturity'),_t('Risk awareness')];
+        const keys   = ['analytical_depth','operational_agility','strategic_impact','operational_control','governance_discipline','analytical_maturity','risk_awareness'];
+        const dims   = DM_PROFILE.dimensions || {};
+        const data   = keys.map(k => {
+            const d = dims[k];
+            return (d && d.score !== null && d.score !== undefined) ? Math.round(d.score*100) : 0;
+        });
+        const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+
+        const datasets = [{
+            label:                'Current',
+            data,
+            backgroundColor:      'rgba(79,140,255,0.12)',
+            borderColor:          '#4f8cff',
+            borderWidth:          2,
+            pointBackgroundColor: '#4f8cff',
+            pointRadius:          4,
+        }];
+
+        // N-1 overlay if available
+        if (DM_PROFILE_N1.computed) {
+            const dimsN1 = DM_PROFILE_N1.dimensions || {};
+            const dataN1 = keys.map(k => {
+                const d = dimsN1[k];
+                return (d && d.score !== null && d.score !== undefined) ? Math.round(d.score*100) : 0;
+            });
+            datasets.push({
+                label:                'Previous period',
+                data:                 dataN1,
+                backgroundColor:      'rgba(245,158,11,0.06)',
+                borderColor:          '#f59e0b',
+                borderWidth:          1.5,
+                borderDash:           [4, 3],
+                pointBackgroundColor: '#f59e0b',
+                pointRadius:          3,
+            });
+        }
+
+        new Chart(ctx, {
+            type: 'radar',
+            data: { labels, datasets },
+            options: {
+                scales: { r: { min:0, max:100,
+                    ticks:{ stepSize:20, color: isDark?'#888':'#666', font:{size:10} },
+                    grid:{color: isDark?'#333':'#e5e7eb'},
+                    pointLabels:{color: isDark?'#ccc':'#333', font:{size:11}}
+                }},
+                plugins: { legend: { display: DM_PROFILE_N1.computed || false,
+                    labels:{ color: isDark?'#ccc':'#333', font:{size:11} } } },
+                animation: { duration: 600 },
+            }
+        });
+    });
+}
+
+// ── Compute buttons ────────────────────────────────────────────────
+async function computeTIF() {
+    const btn = document.getElementById('tif-compute-btn');
+    btn.disabled = true; btn.textContent = '⏳ Computing…';
+    try {
+        const r = await apiFetch(`${_TIF_API}/compute`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({})});
+        const d = await r.json();
+        if (d.error) { alert('Error: ' + (typeof d.error === 'string' ? d.error : (d.error.message || JSON.stringify(d.error)))); }
+        else { location.reload(); }
+    } finally { btn.disabled = false; btn.textContent = '⚙ Compute Phase 1'; }
+}
+async function computeTIF2() {
+    const btn = document.getElementById('tif-compute2-btn');
+    btn.disabled = true; btn.textContent = '⏳ Computing…';
+    try {
+        const r = await apiFetch(`${_TIF_API}/compute-phase2`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({})});
+        const d = await r.json();
+        if (d.error) { alert('Error: ' + (typeof d.error === 'string' ? d.error : (d.error.message || JSON.stringify(d.error)))); }
+        else { location.reload(); }
+    } finally { btn.disabled = false; btn.textContent = '⚙ Compute Phase 2'; }
+}
+
+// ── New Projection Modal ───────────────────────────────────────────
+function openNewProjModal(dcId) {
+    if (dcId) document.getElementById('np-dc').value = dcId;
+    document.getElementById('new-proj-modal').style.display = 'flex';
+}
+function closeNewProjModal() { document.getElementById('new-proj-modal').style.display = 'none'; }
+async function createProjection() {
+    const dcId   = document.getElementById('np-dc').value.trim();
+    const horizon = parseInt(document.getElementById('np-horizon').value) || 2;
+    const date   = document.getElementById('np-date').value;
+    const basis  = document.getElementById('np-basis').value.trim();
+    if (!dcId) { alert(_t('DC anchor ID is required')); return; }
+    const ppsd = {};
+    ['people','process','system','data'].forEach(d => {
+        const v = document.getElementById('np-ppsd-' + d).value;
+        if (v) ppsd[d] = v;
+    });
+    const body = { dc_anchor_id: dcId, horizon_periods: horizon, projected_state: ppsd, projection_basis: basis || null };
+    if (date) body.horizon_date = date;
+    try {
+        const r = await apiFetch(`${_TIF_API}/projections`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+        const d = await r.json();
+        if (d.error) alert('Error: ' + (typeof d.error === 'string' ? d.error : (d.error.message || JSON.stringify(d.error))));
+        else { closeNewProjModal(); location.reload(); }
+    } catch(e) { alert('Error: ' + e); }
+}
+
+// ── Realize Modal ─────────────────────────────────────────────────
+function openRealizeModal(projId, dcId, dcLabel) {
+    document.getElementById('rm-proj-id').value = projId;
+    document.getElementById('rm-dc-label').textContent = dcLabel;
+    document.getElementById('realize-modal').style.display = 'flex';
+}
+function closeRealizeModal() { document.getElementById('realize-modal').style.display = 'none'; }
+async function realizeProjection() {
+    const projId = document.getElementById('rm-proj-id').value;
+    const realized_state = {};
+    ['people','process','system','data'].forEach(d => {
+        const v = document.getElementById('rm-ppsd-' + d).value;
+        if (v) realized_state[d] = v;
+    });
+    try {
+        const r = await apiFetch(`${_TIF_API}/projections/${projId}/realize`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({realized_state})});
+        const d = await r.json();
+        if (d.error) alert('Error: ' + (typeof d.error === 'string' ? d.error : (d.error.message || JSON.stringify(d.error))));
+        else { closeRealizeModal(); location.reload(); }
+    } catch(e) { alert('Error: ' + e); }
+}
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "tif" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

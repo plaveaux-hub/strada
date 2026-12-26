@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Audit Log — STRADA{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;">
+    <div>
+        <h1>{% if project %}{{ _('Audit Log — %(name)s', name=project.name) }}{% else %}{{ _('Audit Log') }}{% endif %}</h1>
+        <p class="page-subtitle">
+            {{ logs | length }} / {{ max_entries }} entries
+            {% if (logs | length) >= (max_entries * 0.9) %}
+            <span style="color:var(--warning);font-weight:700;margin-left:0.5rem;">{{ _("⚠ Approaching capacity (%(value)s%%)", value=((logs|length) / max_entries * 100) | round(0) | int) }}</span>
+            {% endif %}
+        </p>
+    </div>
+    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+        <button class="btn btn-secondary" data-on-click='[["call","exportAndPurge",[],0]]'>{{ _("📥 Export CSV &amp; Purge") }}</button>
+        {% if project %}
+        <a href="/projects/{{ project.id }}" class="btn btn-secondary">{{ _("← Back") }}</a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Search & Filter bar -->
+<div class="form-card form-card-compact" style="margin-bottom:1rem;">
+    <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="audit-search" placeholder="{{ _('Search text…') }}" class="input-compact" style="width:220px;" data-on-input='[["call","filterAudit",[],0]]'>
+        <select id="filter-user" class="select-small" data-on-change='[["call","filterAudit",[],0]]'>
+            <option value="">{{ _("All Users") }}</option>
+            {% for uid, u in user_map.items() %}
+            <option value="{{ u.display_name }}">{{ u.display_name }}</option>
+            {% endfor %}
+        </select>
+        <select id="filter-action" class="select-small" data-on-change='[["call","filterAudit",[],0]]'>
+            <option value="">{{ _("All Actions") }}</option>
+            {% for act in action_types %}
+            <option value="{{ act }}">{{ act }}</option>
+            {% endfor %}
+        </select>
+        <select id="filter-entity" class="select-small" data-on-change='[["call","filterAudit",[],0]]'>
+            <option value="">{{ _("All Entities") }}</option>
+            {% for et in entity_types %}
+            <option value="{{ et }}">{{ et }}</option>
+            {% endfor %}
+        </select>
+        <button class="btn btn-ghost btn-small" data-on-click='[["call","clearFilters",[],0]]'>{{ _("Clear") }}</button>
+        <span id="filter-count" style="font-size:0.75rem;color:var(--text-muted);margin-left:auto;"></span>
+    </div>
+</div>
+
+{% if logs %}
+<div style="overflow-x:auto;">
+<table class="data-table audit-table" id="audit-table">
+    <thead>
+        <tr>
+            <th style="cursor:pointer;" data-on-click='[["call","sortTable",[0],0]]'>{{ _("Timestamp ⇅") }}</th>
+            <th style="cursor:pointer;" data-on-click='[["call","sortTable",[1],0]]'>{{ _("User ⇅") }}</th>
+            <th style="cursor:pointer;" data-on-click='[["call","sortTable",[2],0]]'>{{ _("Action ⇅") }}</th>
+            <th style="cursor:pointer;" data-on-click='[["call","sortTable",[3],0]]'>{{ _("Description ⇅") }}</th>
+            <th style="cursor:pointer;" data-on-click='[["call","sortTable",[4],0]]'>{{ _("Entity ⇅") }}</th>
+        </tr>
+    </thead>
+    <tbody id="audit-body">
+        {% for log in logs %}
+        <tr class="audit-row audit-{{ log.action }}"
+            data-id="{{ log.id }}"
+            data-ts="{{ log.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}"
+            data-user="{% if log.user_id in user_map %}{{ user_map[log.user_id].display_name }}{% else %}User #{{ log.user_id }}{% endif %}"
+            data-action="{{ log.action }}"
+            data-desc="{{ log.description }}"
+            data-entity="{{ log.entity_type or '' }}"
+            data-entity-id="{{ log.entity_id or '' }}">
+            <td class="audit-ts">{{ log.timestamp.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td class="audit-user">
+                {% if log.user_id in user_map %}
+                {{ user_map[log.user_id].display_name }}
+                {% else %}
+                {{ _('User #%(id)s', id=log.user_id) }}
+                {% endif %}
+            </td>
+            <td><span class="audit-action-badge action-{{ log.action }}">{{ log.action }}</span></td>
+            <td class="audit-desc">{{ log.description }}</td>
+            <td class="audit-entity">
+                {% if log.entity_type %}
+                <span class="text-muted">{{ log.entity_type }}</span>
+                {% if log.entity_id %}
+                <span class="audit-entity-id">{{ log.entity_id }}</span>
+                {% endif %}
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state">
+    <p>{{ _("No audit entries yet.") }}</p>
+</div>
+{% endif %}
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"No entries to export.": _("No entries to export."), "CSV downloaded but purge failed. Retry from the server.": _("CSV downloaded but purge failed. Retry from the server.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+function filterAudit() {
+    const search = document.getElementById('audit-search').value.toLowerCase();
+    const fUser = document.getElementById('filter-user').value;
+    const fAction = document.getElementById('filter-action').value;
+    const fEntity = document.getElementById('filter-entity').value;
+    const rows = document.querySelectorAll('#audit-body tr');
+    let visible = 0;
+    rows.forEach(row => {
+        const user = row.dataset.user || '';
+        const action = row.dataset.action || '';
+        const desc = row.dataset.desc || '';
+        const entity = row.dataset.entity || '';
+        const ts = row.dataset.ts || '';
+        const text = (ts + ' ' + user + ' ' + action + ' ' + desc + ' ' + entity).toLowerCase();
+
+        let show = true;
+        if (search && !text.includes(search)) show = false;
+        if (fUser && user !== fUser) show = false;
+        if (fAction && action !== fAction) show = false;
+        if (fEntity && entity !== fEntity) show = false;
+
+        row.style.display = show ? '' : 'none';
+        if (show) visible++;
+    });
+    document.getElementById('filter-count').textContent = visible + ' / ' + rows.length + ' shown';
+}
+
+function clearFilters() {
+    document.getElementById('audit-search').value = '';
+    document.getElementById('filter-user').value = '';
+    document.getElementById('filter-action').value = '';
+    document.getElementById('filter-entity').value = '';
+    filterAudit();
+}
+
+let _sortDir = {};
+function sortTable(colIdx) {
+    const tbody = document.getElementById('audit-body');
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    _sortDir[colIdx] = !_sortDir[colIdx];
+    const dir = _sortDir[colIdx] ? 1 : -1;
+    rows.sort((a, b) => {
+        const aVal = a.cells[colIdx].textContent.trim().toLowerCase();
+        const bVal = b.cells[colIdx].textContent.trim().toLowerCase();
+        return aVal < bVal ? -dir : aVal > bVal ? dir : 0;
+    });
+    rows.forEach(r => tbody.appendChild(r));
+}
+
+function exportAndPurge() {
+    const rows = document.querySelectorAll('#audit-body tr');
+    if (!rows.length) { alert(_t('No entries to export.')); return; }
+
+    if (!confirm('This will:\n1. Export ALL ' + rows.length + ' audit entries to a CSV file\n2. Delete them from the database\n\nContinue?')) return;
+
+    // Build CSV
+    let csv = 'Timestamp,User,Action,Description,Entity Type,Entity ID\n';
+    const ids = [];
+    rows.forEach(row => {
+        const ts = row.dataset.ts;
+        const user = row.dataset.user;
+        const action = row.dataset.action;
+        const desc = (row.dataset.desc || '').replace(/"/g, '""');
+        const entity = row.dataset.entity || '';
+        const eid = row.dataset.entityId || '';
+        csv += '"' + ts + '","' + user + '","' + action + '","' + desc + '","' + entity + '","' + eid + '"\n';
+        ids.push(row.dataset.id);
+    });
+
+    // Download CSV
+    const blob = new Blob([csv], {type: 'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'strada_audit_' + new Date().toISOString().slice(0,10) + '.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+
+    // Purge from server
+    apiFetch('{{ "/projects/" ~ project.id ~ "/audit/purge" if project else "/admin/audit/purge" }}', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ids: ids})
+    }).then(r => r.json()).then(data => {
+        if (data.deleted > 0) {
+            rows.forEach(row => row.remove());
+            const countEl = document.getElementById('filter-count');
+            if (countEl) countEl.textContent = '0 / 0 shown';
+            alert('Exported and purged ' + data.deleted + ' entries.');
+        }
+    }).catch(() => alert(_t('CSV downloaded but purge failed. Retry from the server.')));
+}
+</script>
+{% endblock %}

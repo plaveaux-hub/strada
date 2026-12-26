@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}Document Types — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/documents">{{ _("Document Store") }}</a> /
+    <strong>{{ _("Document Types") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/projects/{{ project.id }}/documents" class="btn btn-secondary">{{ _("← Back to Store") }}</a>
+    <div>
+        <h1>{{ _("Document Types — %(name)s", name=project.name) }}</h1>
+        <p class="page-subtitle">{{ _("Configure which document categories are available in this project. Changes only affect this project.") }}</p>
+    </div>
+</div>
+
+{% if msg == 'created' %}
+<div class="toast-inline toast-success">{{ _("✓ Type added successfully.") }}</div>
+{% elif msg == 'updated' %}
+<div class="toast-inline toast-success">{{ _("✓ Type updated.") }}</div>
+{% elif msg == 'deleted' %}
+<div class="toast-inline toast-success">{{ _("✓ Type removed from project.") }}</div>
+{% elif msg == 'toggled' %}
+<div class="toast-inline toast-success">{{ _("✓ Visibility updated.") }}</div>
+{% elif msg %}
+<div class="toast-inline toast-error">✗ {{ msg }}</div>
+{% endif %}
+
+<!-- ── Add custom type ─────────────────────────────────── -->
+<div class="form-card" style="margin-bottom:1.5rem;">
+    <h3 style="margin-bottom:0.9rem;font-size:0.95rem;">{{ _("Add Custom Type for This Project") }}</h3>
+    <form method="POST" action="/projects/{{ project.id }}/documents/types/create">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <div class="form-row" style="flex-wrap:wrap;gap:0.6rem;">
+            <div class="form-group form-group-grow" style="min-width:160px;">
+                <label class="map-label required">{{ _("Label") }}</label>
+                <input type="text" name="label" placeholder="{{ _('e.g. Safety Report') }}" class="map-select" required maxlength="200">
+            </div>
+            <div class="form-group" style="min-width:140px;">
+                <label class="map-label">{{ _("Slug") }} <span style="color:var(--text-muted);font-size:0.75rem;">{{ _("(auto if empty)") }}</span></label>
+                <input type="text" name="slug" placeholder="{{ _('safety_report') }}" class="map-select" maxlength="80"
+                       pattern="[a-z0-9_]*" title="{{ _('Lowercase letters, digits, underscores only') }}">
+            </div>
+            <div class="form-group" style="min-width:120px;">
+                <label class="map-label">{{ _("Origin") }}</label>
+                <select name="origin" class="map-select">
+                    {% for o in origins %}<option value="{{ o }}">{{ o }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group" style="min-width:90px;">
+                <label class="map-label">{{ _("Relevance") }}</label>
+                <select name="relevance" class="map-select">
+                    <option value="1">★☆☆</option>
+                    <option value="2" selected>★★☆</option>
+                    <option value="3">★★★</option>
+                </select>
+            </div>
+            <div class="form-group form-group-grow" style="min-width:180px;">
+                <label class="map-label">{{ _("Description") }}</label>
+                <input type="text" name="description" placeholder="{{ _('Short description') }}" class="map-select" maxlength="500">
+            </div>
+            <div class="form-group" style="flex-shrink:0;justify-content:flex-end;">
+                <label class="map-label" style="visibility:hidden">_</label>
+                <button type="submit" class="btn btn-primary">{{ _("+ Add") }}</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- ── Type list ──────────────────────────────────────── -->
+<h2 class="section-title">
+    {{ _("Project Document Types") }}
+    <span style="font-size:0.75rem;font-weight:400;color:var(--text-muted);margin-left:0.5rem;">
+        {{ _("%(project_types)s types · %(project_types2)s active · %(project_types3)s hidden", project_types=project_types | length, project_types2=project_types | selectattr('is_active') | list | length, project_types3=project_types | rejectattr('is_active') | list | length) }}
+    </span>
+</h2>
+
+<p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1rem;">
+    {{ _("🔒 System types (seeded from the global catalog) can be hidden but not deleted.
+    Custom types (added here) can be fully removed.") }}
+    <a href="/document-types" style="color:var(--primary-light);">{{ _("Edit global catalog →") }}</a>
+</p>
+
+{% if project_types %}
+<div class="form-card" style="padding:0;overflow:hidden;">
+<table class="data-table" style="margin:0;border-radius:0;">
+    <thead>
+        <tr>
+            <th style="width:2.5rem;text-align:center;">#</th>
+            <th>{{ _("Label") }}</th>
+            <th style="width:7rem;">{{ _("Slug") }}</th>
+            <th style="width:6.5rem;">{{ _("Origin") }}</th>
+            <th style="width:4.5rem;text-align:center;">{{ _("Relevance") }}</th>
+            <th>{{ _("Description") }}</th>
+            <th style="width:5rem;text-align:center;">{{ _("Visible") }}</th>
+            <th style="width:4rem;text-align:center;">{{ _("Source") }}</th>
+            <th class="col-actions"></th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for pt in project_types %}
+    <tr id="prow-{{ pt.id }}" class="{{ '' if pt.is_active else 'row-inactive' }}">
+        <td style="text-align:center;color:var(--text-muted);font-size:0.75rem;">{{ pt.sort_order }}</td>
+        <td><strong>{{ pt.label }}</strong></td>
+        <td><code style="font-size:0.75rem;color:var(--text-muted);">{{ pt.slug }}</code></td>
+        <td>
+            <span class="origin-badge origin-{{ pt.origin | lower }}">{{ pt.origin }}</span>
+        </td>
+        <td style="text-align:center;">
+            {% if pt.relevance == 3 %}<span style="color:var(--success);">★★★</span>
+            {% elif pt.relevance == 2 %}<span style="color:var(--warning);">★★☆</span>
+            {% else %}<span style="color:var(--text-muted);">★☆☆</span>
+            {% endif %}
+        </td>
+        <td style="font-size:0.82rem;color:var(--text-muted);">
+            {{ pt.description[:80] ~ '…' if pt.description and pt.description|length > 80 else (pt.description or '—') }}
+        </td>
+        <td style="text-align:center;">
+            {% if pt.is_active %}
+            <span class="audit-action-badge action-created" style="font-size:0.75rem;">{{ _("Visible") }}</span>
+            {% else %}
+            <span class="audit-action-badge action-logout" style="font-size:0.75rem;">{{ _("Hidden") }}</span>
+            {% endif %}
+        </td>
+        <td style="text-align:center;font-size:0.8rem;">
+            {% if pt.is_system %}
+            <span title="{{ _('From global catalog') }}" style="color:var(--text-muted);">🌐</span>
+            {% else %}
+            <span title="{{ _('Custom — project-specific') }}" style="color:var(--primary-light);">✦</span>
+            {% endif %}
+        </td>
+        <td class="col-actions" style="white-space:nowrap;">
+            <button class="btn btn-small btn-ghost" data-on-click='[["call","togglePEdit",[{{ (pt.id)|tojson }}],0]]' title="{{ _('Edit') }}">✏</button>
+            <form method="POST" action="/projects/{{ project.id }}/documents/types/{{ pt.id }}/toggle"
+                  style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-small btn-ghost"
+                        style="color:{{ 'var(--warning)' if pt.is_active else 'var(--success)' }}"
+                        title="{{ 'Hide' if pt.is_active else 'Show' }}">
+                    {{ '⊘' if pt.is_active else '✓' }}
+                </button>
+            </form>
+            {% if not pt.is_system %}
+            <form method="POST" action="/projects/{{ project.id }}/documents/types/{{ pt.id }}/delete"
+                  style="display:inline;"
+                  data-on-submit='[["confirm",{{ ("Remove '" ~ ((pt.label)|string) ~ "' from this project?")|tojson }}]]'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-small btn-danger">✕</button>
+            </form>
+            {% endif %}
+        </td>
+    </tr>
+    <tr id="pedit-{{ pt.id }}" class="hidden">
+        <td colspan="9" style="background:var(--surface-1);padding:0.75rem 1rem;">
+            <form method="POST" action="/projects/{{ project.id }}/documents/types/{{ pt.id }}/update"
+                  class="form-row" style="gap:0.5rem;flex-wrap:wrap;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <div class="form-group form-group-grow" style="min-width:160px;">
+                    <label class="map-label">{{ _("Label") }}</label>
+                    <input type="text" name="label" value="{{ pt.label }}" class="map-select" required maxlength="200">
+                </div>
+                <div class="form-group" style="min-width:110px;">
+                    <label class="map-label">{{ _("Origin") }}</label>
+                    <select name="origin" class="map-select">
+                        {% for o in origins %}
+                        <option value="{{ o }}" {{ 'selected' if pt.origin == o }}>{{ o }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group" style="min-width:90px;">
+                    <label class="map-label">{{ _("Relevance") }}</label>
+                    <select name="relevance" class="map-select">
+                        <option value="1" {{ 'selected' if pt.relevance == 1 }}>★☆☆</option>
+                        <option value="2" {{ 'selected' if pt.relevance == 2 }}>★★☆</option>
+                        <option value="3" {{ 'selected' if pt.relevance == 3 }}>★★★</option>
+                    </select>
+                </div>
+                <div class="form-group form-group-grow" style="min-width:180px;">
+                    <label class="map-label">{{ _("Description") }}</label>
+                    <input type="text" name="description" value="{{ pt.description or '' }}"
+                           class="map-select" maxlength="500">
+                </div>
+                <div class="form-group" style="min-width:70px;">
+                    <label class="map-label">{{ _("Order") }}</label>
+                    <input type="number" name="sort_order" value="{{ pt.sort_order }}"
+                           class="map-select" min="0" max="9999" style="width:70px;">
+                </div>
+                <div class="form-group" style="flex-shrink:0;justify-content:flex-end;gap:0.4rem;">
+                    <label class="map-label" style="visibility:hidden;">_</label>
+                    <button type="submit" class="btn btn-primary btn-small">{{ _("Save") }}</button>
+                    <button type="button" class="btn btn-secondary btn-small"
+                            data-on-click='[["call","togglePEdit",[{{ (pt.id)|tojson }}],0]]'>{{ _("Cancel") }}</button>
+                </div>
+            </form>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty-state">
+    <p>{{ _("No types configured. Bootstrap will happen automatically on next access.") }}</p>
+</div>
+{% endif %}
+
+<style>
+.origin-badge { display:inline-block;padding:.15rem .5rem;border-radius:4px;font-size:0.75rem;font-weight:600;letter-spacing:.02em; }
+.origin-internal   { background:color-mix(in srgb,var(--primary-light) 15%,transparent);color:var(--primary-light); }
+.origin-regulatory { background:color-mix(in srgb,var(--warning) 15%,transparent);color:var(--warning); }
+.origin-external   { background:color-mix(in srgb,var(--text-muted) 20%,transparent);color:var(--text-muted); }
+.row-inactive td { opacity:.5; }
+.row-inactive td:last-child { opacity:1; }
+.toast-inline { padding:.6rem 1rem;border-radius:6px;margin-bottom:1rem;font-size:.875rem;font-weight:500; }
+.toast-success { background:color-mix(in srgb,var(--success) 15%,transparent);color:var(--success);border:1px solid color-mix(in srgb,var(--success) 30%,transparent); }
+.toast-error   { background:color-mix(in srgb,var(--danger) 15%,transparent);color:var(--danger);border:1px solid color-mix(in srgb,var(--danger) 30%,transparent); }
+</style>
+<script nonce="{{ csp_nonce() }}">
+function togglePEdit(id) {
+    document.getElementById('pedit-' + id)?.classList.toggle('hidden');
+}
+</script>
+{% endblock %}

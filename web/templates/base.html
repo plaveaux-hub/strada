@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ current_user.theme if current_user and current_user.theme else 'light' }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>{% block title %}STRADA{% endblock %}</title>
+    <link rel="stylesheet" href="/static/vendor/inter/inter.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <!-- Quill Rich Text Editor -->
+    <link href="/static/vendor/quill/quill.snow.css" rel="stylesheet">
+    <script nonce="{{ csp_nonce() }}" src="/static/vendor/quill/quill.js"></script>
+    <script nonce="{{ csp_nonce() }}" src="/static/js/htmx.min.js"></script>
+    <script nonce="{{ csp_nonce() }}" src="/static/js/actions.js"></script>
+    {% block extra_css %}{% endblock %}
+<script nonce="{{ csp_nonce() }}">
+/* a term is explained the first time it appears on a page (abbreviations and glossary share this memory) */
+window._firstTime = (function () { var seen = new Set(); return function (t) { t = t.toLowerCase(); if (seen.has(t)) return false; seen.add(t); return true; }; })();
+
+// Shared output encoding for HTML built in JavaScript (ISO 25010 audit, REC-02).
+// escHtml: text placed between tags or inside a quoted attribute. escAttr: same, kept as a separate
+// name for readability where the value goes into an attribute.
+function escHtml(str) {
+    return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function escAttr(str) {
+    // self-contained: a page may redefine escHtml for its own needs
+    return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+    /* apiFetch — available globally from head, before any template script */
+    window.apiFetch = function(url, options) {
+        options = options || {};
+        options.headers = options.headers || {};
+        options.headers['X-Requested-With'] = 'XMLHttpRequest';
+        return fetch(url, options);
+    };
+
+    /* Error answers come in two shapes: route handlers send {"error": "text"}, the middleware (route guard, CSRF,
+       validation, unexpected errors) and the v1 API send {"error": {"code", "message"}}. Page scripts print
+       `d.error`, which showed "[object Object]" for the second shape. The object is turned into a String that
+       reads as its message and keeps `code` / `message` (so `d.error.message` still works). */
+    (function () {
+        var json = Response.prototype.json;
+        Response.prototype.json = function () {
+            return json.call(this).then(function (d) {
+                var e = d && d.error;
+                if (e && typeof e === 'object' && !(e instanceof String) && !Array.isArray(e)) {
+                    var s = new String(e.message || e.detail || e.code || 'Error');
+                    Object.keys(e).forEach(function (k) { s[k] = e[k]; });
+                    d.error = s;
+                }
+                return d;
+            });
+        };
+    })();
+</script>
+</head>
+<body>
+
+{# ══ STRADA Logo — "aı" Inter 800 centered + point golden ══ #}
+<svg width="0" height="0" style="position:absolute;overflow:hidden">
+  <defs>
+    <symbol id="strada-logo" viewBox="0 0 26 26">
+      <text x="12" y="20" text-anchor="middle"
+            font-family="'Inter','Helvetica Neue',Arial,sans-serif"
+            font-size="18" font-weight="900"
+            fill="currentColor">aı</text>
+      <circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ══ Skip nav link (WCAG FR-05-02) ══ -->
+<a href="#main-content" class="skip-nav-link">{{ _("Skip to main content") }}</a>
+
+<!-- ══ Top Nav (Liquid Glass) ══ -->
+<nav class="topnav" role="navigation" aria-label="{{ _('Main navigation') }}">
+    <div class="nav-brand">
+        <a href="/">
+            <div class="nav-brand-logo">
+                <svg width="26" height="26" viewBox="0 0 26 26" style="display:block;" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="white">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+            </div>
+            <span class="topnav-brand-name">{{ _("STRADA") }}</span>
+        </a>
+    </div>
+    <div class="nav-links">
+        <a href="/projects/"{% if request.url.path == '/projects/' %} class="active" aria-current="page"{% endif %}>{{ _("Projects") }}</a>
+        <a href="/taxonomy"{% if '/taxonomy' in request.url.path %} class="active" aria-current="page"{% endif %}>{{ _("DOM Taxonomy") }}</a>
+        <a href="/glossary/"{% if '/glossary' in request.url.path %} class="active" aria-current="page"{% endif %}>{{ _("Glossary") }}</a>
+        {% if current_user and current_user.role == 'admin' %}
+        <a href="/admin/settings"{% if '/settings' in request.url.path %} class="active" aria-current="page"{% endif %}>{{ _("Settings") }}</a>
+        {% endif %}
+    </div>
+    {% if current_user %}
+    <div class="nav-user">
+        <div class="theme-selector-wrap" title="{{ _('Choose theme') }}">
+            <select class="theme-selector" id="theme-selector"
+                data-on-change='[["call","setTheme",[{"$":"value"}],0]]'
+                aria-label="{{ _('Theme selector') }}">
+                <option value="dark"          {% if current_user.theme == 'dark' %}selected{% endif %}>{{ _("🌙 Dark") }}</option>
+                <option value="light"         {% if current_user.theme == 'light' %}selected{% endif %}>{{ _("☀️ Light") }}</option>
+                <option value="high-contrast" {% if current_user.theme == 'high-contrast' %}selected{% endif %}>{{ _("⬛ High Contrast") }}</option>
+                <option value="blue"          {% if current_user.theme == 'blue' %}selected{% endif %}>{{ _("🔵 Blue") }}</option>
+                <option value="green"         {% if current_user.theme == 'green' %}selected{% endif %}>{{ _("🟢 Green") }}</option>
+            </select>
+        </div>
+        <a href="/profile" class="nav-user-name" title="{{ _('My Profile') }}">{{ current_user.display_name }}</a>
+        {# On a project page, the role that applies there (Annie may be analyst elsewhere and semantic engineer here) #}
+        {% set _here_role = request.state.project_role | default('', true) %}
+        <span class="nav-user-role" title="{{ _('Your role on this project') if _here_role else _('Your STRADA role') }}">{{ {'admin': _('Project Admin') if _here_role else _('STRADA Admin'), 'analyst': _('Analyst'), 'semantic_engineer': _('Semantic Engineer'), 'viewer': _('Reader'), 'readonly': _('Reader')}.get(_here_role or current_user.role, _here_role or current_user.role) }}</span>
+        <form method="post" action="/logout" class="nav-logout-form" style="display:inline;margin:0">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="nav-logout">{{ _("Sign Out") }}</button>
+        </form>
+
+        {# ── API usage: who pays and tunes the service, not every reader ── #}
+        {% if current_user.role == 'admin' %}
+        <div id="api-usage-widget" title="{{ _('Anthropic API usage since last reset') }}"
+             style="display:flex;align-items:center;gap:0.3rem;
+                    padding:0.15rem 0.5rem;border-radius:5px;
+                    background:rgba(var(--strada-accent-rgb,91,79,211),0.08);
+                    border:0.5px solid rgba(var(--strada-accent-rgb,91,79,211),0.2);
+                    font-size:0.75rem;color:var(--text-muted);white-space:nowrap;">
+            <svg width="10" height="10" viewBox="0 0 14 14" fill="none"
+                 stroke="var(--strada-accent,#5B4FD3)" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                <polyline points="1,10 4,6 7,8 10,4 13,2"/>
+            </svg>
+            <span id="api-rpm" style="color:var(--strada-accent,#5B4FD3);font-weight:600;transition:color .3s;">—</span><span style="opacity:.5;margin-right:0.2rem;">{{ _("rpm") }}</span>
+            <span style="opacity:.25;">|</span>
+            <span id="api-req" style="margin:0 0.15rem;">—</span><span style="opacity:.5;">{{ _("req") }}</span>
+            <span style="opacity:.25;">|</span>
+            <span id="api-tok" style="margin:0 0.15rem;">—</span><span style="opacity:.5;">{{ _("tok↑") }}</span>
+            {# Reset button — admin STRADA only #}
+            {% if current_user.role == 'admin' %}
+            <button id="api-reset-btn" data-on-click='[["call","apiUsageReset",[],0]]'
+                    title="{{ _('Reset counter') }}"
+                    style="margin-left:0.3rem;background:none;border:none;cursor:pointer;
+                           color:var(--text-muted);font-size:0.75rem;padding:0 0.2rem;
+                           opacity:.6;line-height:1;" data-on-mouseover='[["style",null,"opacity","1"]]'
+                    data-on-mouseout='[["style",null,"opacity","0.6"]]'>↺</button>
+            {% endif %}
+        </div>
+        <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Anthropic API \u2014 since last reset": _("Anthropic API \u2014 since last reset"), "Reset API usage counter to zero?": _("Reset API usage counter to zero?")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+        // Wait for apiFetch (defined later in base.html) then start polling
+        function _initApiUsageWidget() {
+            const elRpm = document.getElementById('api-rpm');
+            const elReq = document.getElementById('api-req');
+            const elTok = document.getElementById('api-tok');
+            const box   = document.getElementById('api-usage-widget');
+            if (!elRpm) return;
+
+            function fmt(n){
+                if (n == null) return '—';
+                if (n >= 1000000) return (n/1000000).toFixed(1)+'M';
+                if (n >= 1000)    return (n/1000).toFixed(1)+'k';
+                return String(n);
+            }
+            function fmtUp(s){
+                if (!s) return '—';
+                if (s < 60)   return s+'s';
+                if (s < 3600) return Math.floor(s/60)+'m';
+                return Math.floor(s/3600)+'h'+Math.floor((s%3600)/60)+'m';
+            }
+
+            async function poll(){
+                try {
+                    // Use fetch directly with explicit headers — avoids apiFetch timing issues
+                    const r = await fetch('/api/v1/admin/api-usage', {
+                        credentials: 'same-origin',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json',
+                        }
+                    });
+                    if (!r.ok) {
+                        console.debug('api-usage: HTTP', r.status);
+                        return;
+                    }
+                    const d = await r.json();
+                    if (!d.ok) {
+                        console.debug('api-usage: not ok', d.error);
+                        return;
+                    }
+                    const rpm = d.requests_per_minute ?? 0;
+                    elRpm.textContent = rpm;
+                    elRpm.style.color = rpm > 0
+                        ? 'var(--strada-accent,#5B4FD3)'
+                        : 'var(--text-muted)';
+                    elReq.textContent = fmt(d.total_requests);
+                    elTok.textContent = fmt(d.total_output_tokens);
+                    box.title = [
+                        _t('Anthropic API — since last reset'),
+                        'Req/min (last 60s): ' + (d.requests_per_minute ?? '—'),
+                        'Total requests:     ' + (d.total_requests ?? '—'),
+                        'Input tokens:       ' + (d.total_input_tokens?.toLocaleString()  || '—'),
+                        'Output tokens:      ' + (d.total_output_tokens?.toLocaleString() || '—'),
+                        'Server uptime:      ' + fmtUp(d.uptime_seconds)
+                    ].join('\n');
+                    console.debug('api-usage OK:', d.total_requests, 'req,', rpm, 'rpm');
+                } catch(e){ console.debug('api-usage poll exception:', e); }
+            }
+
+            poll();
+            setInterval(poll, 10000);
+        }
+        // Start after DOM ready (apiFetch defined at end of base.html)
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', _initApiUsageWidget);
+        } else {
+            setTimeout(_initApiUsageWidget, 100);
+        }
+
+        async function apiUsageReset(){
+            if (!confirm(_t('Reset API usage counter to zero?'))) return;
+            try {
+                const r = await apiFetch('/api/v1/admin/api-usage/reset', {method:'POST'});
+                const d = await r.json();
+                if (d.ok) {
+                    document.getElementById('api-rpm').textContent = '0';
+                    document.getElementById('api-req').textContent = '0';
+                    document.getElementById('api-tok').textContent = '0';
+                }
+            } catch(e){}
+        }
+        // apiUsageReset only callable by admin — button is hidden for non-admins in template
+        </script>
+        {% endif %}
+
+    </div>
+    {% endif %}
+</nav>
+
+<!-- ══ App Layout: Sidebar + Main ══ -->
+<div class="app-layout{% if not project %} no-sidebar{% endif %}">
+
+    {% if project %}
+    <!-- ── Project Sidebar (collapsible 200px / 64px) ── -->
+    <aside class="sidebar" id="project-sidebar" data-project-id="{{ project.id }}" role="navigation" aria-label="{{ _('Project navigation') }}">
+
+        {# ── Home ── #}
+        <a href="/projects/" class="sidebar-home" title="{{ _('All Projects') }}">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;margin-right:8px"><path d="M2 7L8 2l6 5"/><path d="M4 7v6h3v-3h2v3h3V7"/></svg>
+            <span class="sidebar-label">{{ _("All Projects") }}</span>
+        </a>
+
+        {# ── Project header ── #}
+        <div class="sidebar-header">
+            <div class="sidebar-project-name" title="{{ project.name }}">{{ project.name }}</div>
+            {% if project.client %}<div class="sidebar-client">{{ project.client }}</div>{% endif %}
+            {% if project_cdos is defined and project_cdos %}<div class="sidebar-client" title="{{ _('Designated CDO') }}">{{ _("CDO") }}: {{ project_cdos | join(', ') }}</div>{% endif %}
+        </div>
+
+        {# ── The analyst's daily path (R6 of the analyst-journey review): "My work" first for everyone; analysts
+             and readers see the daily pages and find the full journey folded under it. ── #}
+        {# the role worked out by the central guard: the same menu on every page of the project #}
+        {% set _nav_role = request.state.project_role | default('', true) or (current_user.role if current_user else '') %}
+        {% set _semantic = _nav_role == 'semantic_engineer' %}
+        {% set _compact = _nav_role in ('analyst', 'viewer', 'readonly', 'semantic_engineer') %}
+        {% set _p = '/projects/' ~ project.id %}
+        {% if _semantic %}
+        {# S7 of the semantic-engineer review: the role's own daily path #}
+        {% set _daily = [
+            (_p ~ '/vocabulary-work', _('My vocabulary work'), _('What the semantic layer needs: signals without capability, unmapped capabilities, natives, terms without relations'), '●'),
+            ('/glossary/', _('Glossary'), _('Terms, definitions and SKOS relations'), '📖'),
+            (_p ~ '/dc-matrix', _('Alignment'), _("DC mapping and SKOS review: the organisation's vocabulary onto DOM"), '⇄'),
+            (_p ~ '/whatif/natives', _('Natives'), _("The organisation's own capabilities and their anchors"), '◎'),
+            (_p ~ '/calibration', _('Calibration'), _('Detection precision and governed scoring thresholds'), '◈'),
+            (_p ~ '/lexicon', _('Unrecognised terms'), _('Recurring acronyms and names that are not in the glossary'), '¶'),
+            ('/taxonomy', _('Taxonomy'), _('The DOM capabilities and their specification'), '▤'),
+            (_p ~ '/evidence-map', _('Evidence map'), _('How fresh the evidence is on each capability'), '▦'),
+        ] %}
+        {% elif _nav_role in ('viewer', 'readonly') %}
+        {# RC-R3: a Reader reads — no arbitration inbox; a Reader who is a designated CDO has their queue first #}
+        {% set _daily = ([(_p ~ '/my-workspace', _('My work'), _('What waits for the CDO: cases to sign, ExCom decisions to record, reviews'), '●')] if (user_is_cdo is defined and user_is_cdo) else []) + [
+            (_p ~ '/excom', _('ExCom'), _('Executive committee synthesis'), '▲'),
+            (_p ~ '?overview=1', _('Project overview'), _('The project at a glance: signals, decisions, matrices'), '▢'),
+            (_p ~ '/value', _('Value of the work'), _('What the evidence work produced, for the Data Office and the business'), '★'),
+            (_p ~ '/dc-dashboard', _('DC Dashboard'), _('Levels and commitments of each data capability'), '◉'),
+            (_p ~ '/sdri', 'SDRI', _('Strategic Data Risk Index'), '◬'),
+            (_p ~ '/documents/tensions', _('Tensions'), _('Contradictions, ruptures and recoveries'), '⚡'),
+            (_p ~ '/decisions', _('Decisions'), _('Decision cases (DOM-DL)'), '⚖'),
+            (_p ~ '/decisions/reviews', _('Reviews'), _('Published cadenced reviews'), '▣'),
+            (_p ~ '/evidence-map', _('Evidence map'), _('How fresh the evidence is on each capability'), '▦'),
+        ] %}
+        {% elif _compact %}
+        {% set _daily = [
+            (_p ~ '/my-workspace', _('My work'), _('What waits for you: signals, contradictions, ruptures, cases'), '●'),
+            (_p ~ '/documents', _('Documents'), _('Documents, corpus runs and their review'), '▤'),
+            (_p ~ '/documents/tensions', _('Tensions'), _('Contradictions, ruptures and recoveries'), '⚡'),
+            (_p ~ '/evidence-map', _('Evidence map'), _('How fresh the evidence is on each capability'), '▦'),
+            (_p ~ '/dc-dashboard', _('DC Dashboard'), _('Levels and commitments of each data capability'), '◉'),
+            (_p ~ '/readiness', _('Readiness'), _('Is each data capability ready for what the critical capabilities expect?'), '✓'),
+            (_p ~ '/decisions', _('Decisions'), _('Decision cases (DOM-DL)'), '⚖'),
+            (_p ~ '/value', _('Value of the work'), _('What the evidence work produced, for the Data Office and the business'), '★'),
+            (_p ~ '/excom', _('ExCom'), _('Executive committee synthesis'), '▲'),
+        ] %}
+        {% else %}
+        {% set _daily = [
+            (_p ~ '/admin-workspace', _('Admin Workspace'), _('Set-up, holders of the capabilities, intake and backlog'), '⚙'),
+            (_p ~ '/my-workspace', _('My work'), _('What waits for you: signals, contradictions, ruptures, cases'), '●'),
+            (_p ~ '/vocabulary-work', _('My vocabulary work'), _('What the semantic layer needs: signals without capability, unmapped capabilities, natives, terms without relations'), '¶'),
+            (_p ~ '/value', _('Value of the work'), _('What the evidence work produced, for the Data Office and the business'), '★'),
+            (_p ~ '/evidence-map', _('Evidence map'), _('How fresh the evidence is on each capability'), '▦'),
+        ] %}
+        {% endif %}
+        <nav class="sidebar-daily" aria-label="{{ _('Daily work') }}">
+        {% for href, label, tip, icon in _daily %}
+        {% set _here = request.url.path == href or (href == _p ~ '?overview=1' and request.url.path == _p) or (href not in (_p ~ '/documents', _p ~ '/decisions') and request.url.path.startswith(href.rstrip('/') ~ '/')) or (href == _p ~ '/decisions' and request.url.path.startswith(href ~ '/') and '/decisions/reviews' not in request.url.path) %}
+        <a href="{{ href }}" {% if _here %}class="active" aria-current="page"{% endif %} title="{{ tip }}">
+            <span class="sidebar-icon">{{ icon }}</span>
+            <span class="sidebar-label">{{ label }}</span>
+            {% if loop.first and request.state.unread %}<span class="sidebar-unread" title="{{ _('Unread notifications') }}">{{ request.state.unread }}</span>{% endif %}
+        </a>
+        {% endfor %}
+        </nav>
+        {% if _compact %}<details class="sidebar-more"><summary>{{ _("Full journey") }}</summary>{% endif %}
+
+        {# ── Navigation groups: the CDO journey, top to bottom (UX-NAV-1).
+             Groups open folded, except the one holding the current page
+             (opened by the script right after the sidebar). ── #}
+        <details class="sidebar-group" data-group="organisation">
+          <summary class="sidebar-group-summary"><span class="sidebar-group-step">1</span><span class="sidebar-group-label">{{ _("Organisation") }}</span><span class="sidebar-group-count"></span></summary>
+        <a href="/projects/{{ project.id }}/org"
+            {% if '/org' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Organisations') }}">
+            <span class="sidebar-icon">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+            <circle cx="5.5" cy="2.5" r="1.5"/><path d="M1 10c0-2 2-3 4.5-3s4.5 1 4.5 3"/>
+            <path d="M5.5 4v3"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Organisations") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/citizenship"
+            {% if '/citizenship' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Stakeholders') }}">
+            <span class="sidebar-icon">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+            <circle cx="3.5" cy="3.5" r="1.5"/><circle cx="7.5" cy="3.5" r="1.5"/>
+            <path d="M1 10c0-1.5 1-2 2.5-2M10 10c0-1.5-1-2-2.5-2"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Stakeholders") }}</span>
+        </a>
+        </details>
+        <details class="sidebar-group" data-group="chain">
+          <summary class="sidebar-group-summary"><span class="sidebar-group-step">2</span><span class="sidebar-group-label">{{ _("Strategy chain") }}</span><span class="sidebar-group-count"></span></summary>
+        <a href="/projects/{{ project.id }}/nodes/business_target"
+            {% if level is defined and level == 'business_target' %}class="active"{% endif %}
+            title="{{ _('Business Targets') }}">
+            <span class="sidebar-icon" style="color:var(--c-bt);font-weight:700;">①</span>
+            <span class="sidebar-label">{{ _("Business Targets") }}</span>
+            <span class="sidebar-count">{{ counts.business_target if counts is defined else '' }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/nodes/critical_capability"
+            {% if level is defined and level == 'critical_capability' %}class="active"{% endif %}
+            title="{{ _('Critical Capabilities') }}">
+            <span class="sidebar-icon" style="color:var(--c-cc);font-weight:700;">②</span>
+            <span class="sidebar-label">{{ _("Critical Capabilities") }}</span>
+            <span class="sidebar-count">{{ counts.critical_capability if counts is defined else '' }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/nodes/business_process"
+            {% if level is defined and level == 'business_process' %}class="active"{% endif %}
+            title="{{ _('Business Processes') }}">
+            <span class="sidebar-icon" style="color:var(--c-bp);font-weight:700;">③</span>
+            <span class="sidebar-label">{{ _("Business Processes") }}</span>
+            <span class="sidebar-count">{{ counts.business_process if counts is defined else '' }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/capabilities"
+            {% if '/capabilities' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Data Capabilities') }}">
+            <span class="sidebar-icon" style="color:var(--c-dc);font-weight:700;">④</span>
+            <span class="sidebar-label">{{ _("Data Capabilities") }}</span>
+            <span class="sidebar-count">{{ dom_count if dom_count is defined else '' }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/nodes/realization"
+            {% if level is defined and level == 'realization' %}class="active"{% endif %}
+            title="{{ _('Realizations') }}">
+            <span class="sidebar-icon" style="color:var(--c-re);font-weight:700;">⑤</span>
+            <span class="sidebar-label">{{ _("Realizations") }}</span>
+            <span class="sidebar-count">{{ counts.realization if counts is defined else '' }}</span>
+        </a>
+        {% if current_user and current_user.id %}
+        <a href="/projects/{{ project.id }}/my-realizations"
+            class="sidebar-sub{% if '/my-realizations' in request.url.path %} active{% endif %}"
+            title="{{ _('RE where I am PM, Architect, Owner or Sponsor') }}">
+            <span class="sidebar-icon" style="color:var(--c-re);opacity:.6;font-size:0.75rem;">⬡</span>
+            <span class="sidebar-label">{{ _("My Realizations") }}</span>
+        </a>
+        {% endif %}
+        </details>
+        <details class="sidebar-group" data-group="alignment">
+          <summary class="sidebar-group-summary"><span class="sidebar-group-step">3</span><span class="sidebar-group-label">{{ _("Alignment") }}</span><span class="sidebar-group-count"></span></summary>
+        <a href="/projects/{{ project.id }}/matrix/bt_cc"
+            {% if 'bt_cc' in request.url.path %}class="active"{% endif %}
+            title="{{ _('IMP — impact of each critical capability on each business target') }}">
+            <span class="sidebar-icon" style="color:var(--c-bt)">■</span>
+            <span class="sidebar-label">{{ _("BT → CC") }}</span>
+            <span class="sidebar-count">{{ _("IMP") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/matrix/cc_bp"
+            {% if 'cc_bp' in request.url.path %}class="active"{% endif %}
+            title="{{ _('ICT — importance and contribution of each business process to each critical capability') }}">
+            <span class="sidebar-icon" style="color:var(--c-cc)">■</span>
+            <span class="sidebar-label">{{ _("CC → BP") }}</span>
+            <span class="sidebar-count">{{ _("ICT") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/matrix/bp_dc"
+            {% if 'bp_dc' in request.url.path %}class="active"{% endif %}
+            title="{{ _('ICT — importance and contribution of each data capability to each business process') }}">
+            <span class="sidebar-icon" style="color:var(--c-bp)">■</span>
+            <span class="sidebar-label">{{ _("BP → DC") }}</span>
+            <span class="sidebar-count">{{ _("ICT") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/structure/dc-bp"
+            {% if '/structure/dc-bp' in request.url.path %}class="active"{% endif %}
+            title="{{ _('For each data capability, the business processes that rely on it') }}">
+            <span class="sidebar-icon" style="color:var(--c-dc)">◧</span>
+            <span class="sidebar-label">{{ _("DC → BP") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/matrix/dc_re"
+            {% if 'dc_re' in request.url.path %}class="active"{% endif %}
+            title="{{ _('IDF — importance, availability and feasibility of each realization for each data capability') }}">
+            <span class="sidebar-icon" style="color:var(--c-dc)">■</span>
+            <span class="sidebar-label">{{ _("DC → RE") }}</span>
+            <span class="sidebar-count">{{ _("IDF") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/dc-matrix"
+            {% if '/dc-matrix' in request.url.path %}class="active"{% endif %}
+            title="{{ _('DC-DC Matrix') }}">
+            <span class="sidebar-icon" style="color:var(--c-dc)">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+            <circle cx="3" cy="5.5" r="2"/><circle cx="8" cy="5.5" r="2"/><path d="M5 5.5h1"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("DC-DC Matrix") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/structure"
+            {% if request.url.path.endswith('/structure') %}class="active"{% endif %}
+            title="{{ _('Dummy capabilities and processes, links to move') }}">
+            <span class="sidebar-icon" style="color:var(--text-muted)">◌</span>
+            <span class="sidebar-label">{{ _("Partial structure") }}</span>
+        </a>
+        </details>
+        <details class="sidebar-group" data-group="evidence">
+          <summary class="sidebar-group-summary"><span class="sidebar-group-step">4</span><span class="sidebar-group-label">{{ _("Evidence") }}</span><span class="sidebar-group-count"></span></summary>
+        <a href="/projects/{{ project.id }}/documents"
+            {% if '/documents' in request.url.path and 'tensions' not in request.url.path and 'signal-dashboard' not in request.url.path and '/arrivals' not in request.url.path %}class="active"{% endif %}
+            title="{{ _('Documents') }}">
+            <span class="sidebar-icon">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+            <rect x="1" y="1" width="9" height="9" rx="1.5"/><path d="M3 4h5M3 6.5h3"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Documents") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/documents/tensions"
+            {% if 'tensions' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Tensions') }}">
+            <span class="sidebar-icon">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M8 2v5M8 9v5M4 6l4-4 4 4M4 10l4 4 4-4"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Tensions") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/documents/arrivals"
+            {% if '/arrivals' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Arrivals') }}">
+            <span class="sidebar-icon">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+            <path d="M1 9.5h9M2.5 8V5.5M5 8V3M7.5 8V4.5"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Arrivals") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/documents/signal-dashboard"
+            {% if '/signal-dashboard' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Signal Intelligence Dashboard') }}">
+            <span class="sidebar-icon" style="color:var(--c-dc);">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="1 10 4 6 7 8 10 4 13 2"/>
+            <line x1="1" y1="12" x2="13" y2="12"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Signal Intel") }}</span>
+        </a>
+        </details>
+        <details class="sidebar-group" data-group="assess">
+          <summary class="sidebar-group-summary"><span class="sidebar-group-step">5</span><span class="sidebar-group-label">{{ _("Assess") }}</span><span class="sidebar-group-count"></span></summary>
+        <a href="/projects/{{ project.id }}/dc-dashboard"
+            {% if '/dc-dashboard' in request.url.path %}class="active"{% endif %}
+            title="{{ _('DC Dashboard') }}">
+            <span class="sidebar-icon" style="color:var(--c-dc);">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="8" width="3" height="4" rx="1"/><rect x="5.5" y="5" width="3" height="7" rx="1"/><rect x="9" y="2" width="3" height="10" rx="1"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("DC Dashboard") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/readiness"
+            {% if '/readiness' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Is each data capability ready for what the critical capabilities expect?') }}">
+            <span class="sidebar-icon" style="color:var(--c-dc);">◔</span>
+            <span class="sidebar-label">{{ _("Readiness") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/diagnosis"
+            {% if '/diagnosis' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Diagnose the situation: patterns, hypotheses and explicit rules') }}">
+            <span class="sidebar-icon" style="color:var(--c-dc);">⚕</span>
+            <span class="sidebar-label">{{ _("Diagnosis") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/sdri"
+            {% if '/sdri' in request.url.path %}class="active"{% endif %}
+            title="{{ _('SDRI — Strategic Data Risk Index: unmet commitments, budget and roadmap risk, in one score') }}">
+            <span class="sidebar-icon" style="color:var(--c-re);">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 10.5Q4 8 7 5.5Q10 3 12 2M2 10.5L12 2"/>
+            <circle cx="7" cy="7" r="1.5" fill="currentColor"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("SDRI") }}</span>
+        </a>
+        </details>
+        <details class="sidebar-group" data-group="anticipate">
+          <summary class="sidebar-group-summary"><span class="sidebar-group-step">6</span><span class="sidebar-group-label">{{ _("Anticipate") }}</span><span class="sidebar-group-count"></span></summary>
+        <a href="/projects/{{ project.id }}/tif"
+            {% if '/tif' in request.url.path %}class="active"{% endif %}
+            title="{{ _('TIF — Temporal Intelligence Framework: narrative projections from the history of signals') }}">
+            <span class="sidebar-icon" style="color:#4f8cff;">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="7" cy="7" r="5"/><path d="M7 4v3l2 2"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("TIF") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/evolution"
+            {% if '/evolution' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Evolution inter-periods') }}">
+            <span class="sidebar-icon" style="color:#34d399;">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="1,11 4.5,6 7.5,8.5 12,2"/>
+            <polyline points="9,2 12,2 12,5"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Evolution") }}</span>
+        </a>
+        </details>
+        <details class="sidebar-group" data-group="decide">
+          <summary class="sidebar-group-summary"><span class="sidebar-group-step">7</span><span class="sidebar-group-label">{{ _("Decide") }}</span><span class="sidebar-group-count"></span></summary>
+        <a href="/projects/{{ project.id }}/decisions"
+            {% if '/decisions' in request.url.path and '/quality' not in request.url.path and '/euf-settings' not in request.url.path and '/portfolio' not in request.url.path %}class="active"{% endif %}
+            title="{{ _('Decision Cases') }}">
+            <span class="sidebar-icon" style="color:#a78bfa;">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+            stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="7" cy="3" r="1.5"/>
+            <path d="M7 4.5V7"/>
+            <path d="M7 7L3.5 10.5"/>
+            <path d="M7 7L10.5 10.5"/>
+            <circle cx="3.5" cy="11.5" r="1"/>
+            <circle cx="10.5" cy="11.5" r="1"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Decisions") }}</span>
+        </a>
+        {% if _nav_role not in ('viewer', 'readonly') %}
+        <a href="/projects/{{ project.id }}/decisions/quality"
+            class="sidebar-sub{% if '/quality' in request.url.path or '/euf-settings' in request.url.path %} active{% endif %}"
+            title="{{ _('Governance Quality Metrics') }}">
+            <span class="sidebar-icon" style="color:#a78bfa;opacity:0.7;">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+            stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1" y="7" width="2" height="5" rx="0.5"/>
+            <rect x="5" y="4" width="2" height="8" rx="0.5"/>
+            <rect x="9" y="1" width="2" height="11" rx="0.5"/>
+            <path d="M1.5 5L5.5 3L9.5 1"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Quality Metrics") }}</span>
+        </a>
+        {% endif %}
+        <a href="/projects/{{ project.id }}/decisions/portfolio"
+            class="sidebar-sub{% if '/portfolio' in request.url.path %} active{% endif %}"
+            title="{{ _('Portfolio Rebalancing') }}">
+            <span class="sidebar-icon" style="color:#a78bfa;opacity:0.7;">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+            stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="3" cy="10" r="1.5"/>
+            <circle cx="6.5" cy="6" r="1.5"/>
+            <circle cx="10" cy="3" r="1.5"/>
+            <path d="M3 8.5V5M6.5 4.5V2M10 1.5V0.5"/>
+            <path d="M1 13h11"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Portfolio") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/whatif"
+            class="sidebar-sub{% if '/whatif' in request.url.path %} active{% endif %}"
+            title="{{ _('What-If: test a plan of action before committing to it') }}">
+            <span class="sidebar-icon" style="color:#a78bfa;opacity:0.7;">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"
+            stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1.5 6.5h3l2-4 2 8 2-4h1"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("What-If") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/continuity"
+            {% if '/continuity' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Continuity') }}">
+            <span class="sidebar-icon">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+            <path d="M1 5.5h3l1-3 1 6 1-3h3"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Continuity") }}</span>
+        </a>
+        </details>
+        <details class="sidebar-group" data-group="plan">
+          <summary class="sidebar-group-summary"><span class="sidebar-group-step">8</span><span class="sidebar-group-label">{{ _("Plan") }}</span><span class="sidebar-group-count"></span></summary>
+        <a href="/projects/{{ project.id }}/nodes/roadmap"
+            {% if '/roadmap' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Planning') }}">
+            <span class="sidebar-icon">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+            <rect x="1" y="2" width="11" height="10" rx="1.5"/><path d="M1 5h11M4 2V1M9 2V1"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Planning") }}</span>
+        </a>
+        <a href="/projects/{{ project.id }}/critical-path"
+            {% if '/critical-path' in request.url.path %}class="active"{% endif %}
+            title="{{ _('Critical path of the realizations against the capabilities they need') }}">
+            <span class="sidebar-icon" style="font-size:0.75rem;">⤳</span>
+            <span class="sidebar-label">{{ _("Critical path") }}</span>
+        </a>
+        </details>
+        <details class="sidebar-group" data-group="report">
+          <summary class="sidebar-group-summary"><span class="sidebar-group-step">9</span><span class="sidebar-group-label">{{ _("Report") }}</span><span class="sidebar-group-count"></span></summary>
+        <a href="/projects/{{ project.id }}/excom"
+            {% if '/excom' in request.url.path %}class="active"{% endif %}
+            title="{{ _('ExCom') }}">
+            <span class="sidebar-icon" style="color:var(--c-bt);">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1" y="3" width="12" height="8" rx="2"/>
+            <path d="M4 7h6M4 9.5h4"/>
+            <circle cx="3.5" cy="5.5" r="0.8" fill="currentColor" stroke="none"/>
+            </svg>
+            </span>
+            <span class="sidebar-label">{{ _("ExCom") }}</span>
+        </a>
+        </details>
+        {% if _compact %}</details>{% endif %}
+
+        <div class="sidebar-spacer"></div>
+        <div class="sidebar-divider"></div>
+        {% if _nav_role not in ('viewer', 'readonly') %}
+        <a href="/projects/{{ project.id }}/settings"
+           {% if '/settings' in request.url.path and '/email-ingestion' not in request.url.path %}class="active"{% endif %}
+           title="{{ _('Project Settings') }}">
+            <span class="sidebar-icon">
+                <svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+                    <circle cx="5.5" cy="5.5" r="2"/>
+                    <path d="M5.5 1v1.2M5.5 8.3V9.5M1 5.5h1.2M8.3 5.5H9.5"/>
+                </svg>
+            </span>
+            <span class="sidebar-label">{{ _("Project Settings") }}</span>
+        </a>
+        {% endif %}
+
+        {# Sidebar toggle removed — sidebar always open (v0.44-revised) #}
+
+    </aside>
+    <script nonce="{{ csp_nonce() }}">
+    (function () {
+        var cur = document.querySelector('#project-sidebar a.active');
+        var grp = cur && cur.closest('details.sidebar-group');
+        if (grp) grp.open = true;
+        var more = cur && cur.closest('details.sidebar-more');
+        if (more) more.open = true;
+    })();
+    </script>
+    {% endif %}
+
+    <!-- ── Main Content ── -->
+    {% if project %}
+    <script nonce="{{ csp_nonce() }}">try { sessionStorage.setItem('strada_from', {{ {'id': project.id, 'name': project.name} | tojson | tojson }}); } catch (e) {}</script>
+    {% endif %}
+    <div class="main-content{% if data_context is defined %} ctx-{{ data_context }}{% endif %}" id="main-content" tabindex="-1" role="main">
+        {% if not project %}
+        <a id="back-to-project" class="back-to-project" hidden data-label="{{ _('Back to') }}"></a>
+        <script nonce="{{ csp_nonce() }}">
+        // the glossary and the taxonomy are common to all projects: the way back to the one the user came from
+        (function () {
+            try {
+                var p = JSON.parse(sessionStorage.getItem('strada_from') || 'null'), a = document.getElementById('back-to-project');
+                if (!p || !/^\/(glossary|taxonomy)/.test(location.pathname)) return;
+                a.href = '/projects/' + p.id; a.textContent = '← ' + a.dataset.label + ' ' + p.name; a.hidden = false;
+            } catch (e) {}
+        })();
+        </script>
+        {% endif %}
+        {% block breadcrumb %}{% endblock %}
+        {% block content %}{% endblock %}
+    </div>
+</div>
+
+<footer class="footer">
+    <span>{{ _("STRADA v%(strada_version)s — Data Operating Model ·", strada_version=strada_version or "?") }} <a href="/source" title="{{ _('GNU Affero General Public License v3') }}">{{ _("Source code (AGPL-3.0)") }}</a></span>
+</footer>
+
+<!-- ══ Toast Container ══ -->
+<div class="toast-container" id="toast-container" role="status" aria-live="polite" aria-atomic="false"></div>
+
+<!-- ══ Command Palette (Ctrl+K) ══ -->
+<div class="cmd-overlay hidden" id="cmd-palette" role="dialog" aria-modal="true" aria-label="{{ _('Command palette') }}" data-on-click='[["when_self",[["call","closeCmdPalette",[],0]]]]'>
+    <div class="cmd-palette">
+        <div class="cmd-search-row">
+            <span class="cmd-search-icon">
+                <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                    <circle cx="6.5" cy="6.5" r="4.5"/><path d="M10.5 10.5l3 3"/>
+                </svg>
+            </span>
+            <input type="text" class="cmd-input" id="cmd-input"
+                   placeholder="{{ _('Search…') }}"
+                   autocomplete="off" data-on-input='[["call","filterCmdResults",[{"$":"value"}],0]]'>
+            <span class="cmd-kbd">{{ _("ESC") }}</span>
+        </div>
+        <div class="cmd-results" id="cmd-results"></div>
+        <div class="cmd-footer">
+            <span class="cmd-footer-key"><kbd>↑↓</kbd> {{ _("navigate") }}</span>
+            <span class="cmd-footer-key"><kbd>↵</kbd> {{ _("open") }}</span>
+            <span class="cmd-footer-key"><kbd>{{ _("Ctrl K") }}</kbd> {{ _("close") }}</span>
+        </div>
+    </div>
+</div>
+
+<!-- ══ DOM Capability Info Modal (15 Sections) — Liquid Glass ══ -->
+<div id="dom-info-modal" class="dom-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dmi-label">
+    <div class="dom-modal dialog">
+        <div class="dialog-header">
+            <div style="flex:1;min-width:0">
+                <div style="font-size:0.75rem;color:var(--text-faint);margin-bottom:2px">
+                    <span id="dmi-macro"></span>
+                    <span style="opacity:.5"> › </span>
+                    <span id="dmi-parent"></span>
+                </div>
+                <span id="dmi-id" style="font-family:Consolas,monospace;font-size:0.75rem;color:var(--text-faint)"></span>
+                <h2 id="dmi-label" style="font-size:1rem;font-weight:700;color:var(--text);margin:2px 0 0;"></h2>
+            </div>
+            <button data-on-click='[["call","closeDomInfo",[],0]]' class="dialog-close" aria-label="{{ _('Close') }}">✕</button>
+        </div>
+        <div id="dmi-meta" style="padding:8px 20px;font-size:0.78rem;color:var(--text-muted);background:rgba(255,255,255,.3);border-bottom:0.5px solid rgba(0,0,0,.06);">
+            <div id="dmi-def"></div>
+            <div id="dmi-focus" style="margin-top:4px;"></div>
+            <div id="dmi-chapter" style="margin-top:4px;"></div>
+        </div>
+        <div class="dom-modal-body" style="padding:8px 0;overflow-y:auto;max-height:55vh;">
+            <div id="dmi-sections"></div>
+        </div>
+        <div class="dialog-footer" style="padding:10px 20px;border-top:0.5px solid rgba(0,0,0,.07);display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.4);">
+            <span id="dmi-stats" style="font-size:0.75rem;color:var(--text-faint)"></span>
+            <div style="display:flex;gap:6px;">
+                <button data-on-click='[["call","printDomInfo",[],0]]' class="btn btn-ghost btn-small">{{ _("🖨 Print") }}</button>
+                <button data-on-click='[["call","closeDomInfo",[],0]]' class="btn btn-secondary btn-small">{{ _("Close") }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══ Sidebar JS ══ -->
+<script nonce="{{ csp_nonce() }}" src="/static/js/sidebar.js"></script>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Not found": _("Not found")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+/* ═══ Toast Notifications ═══ */
+function showToast(message, type='info', duration=3500) {
+    const container = document.getElementById('toast-container');
+    const icons = {success:'✓', error:'✗', warning:'⚠', info:'ℹ'};
+    const toast = document.createElement('div');
+    toast.className = 'toast toast-' + type;
+    toast.innerHTML = '<span class="toast-icon">' + (icons[type]||'') + '</span>' +
+        '<span>' + message + '</span>' +
+        '<button class="toast-close" data-on-click="'+dataOn([["up","parent",null,[["el",null,"remove"]]]])+'">&times;</button>';
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.style.animation = 'toastOut 0.3s forwards';
+        setTimeout(() => toast.remove(), 300);
+    }, duration);
+}
+
+/* ═══ Command Palette ═══ */
+let _cmdItems = [];
+// WCAG FR-05-02: track opener for cmd-palette
+let _cmdOpener = null;
+
+function openCmdPalette() {
+    _cmdOpener = document.activeElement;
+    const pal = document.getElementById('cmd-palette');
+    pal.classList.remove('hidden');
+    const input = document.getElementById('cmd-input');
+    input.value = '';
+    input.focus();
+    if (!_cmdItems.length) loadCmdItems();
+    filterCmdResults('');
+}
+function closeCmdPalette() {
+    // Return focus to opener
+    if (_cmdOpener && typeof _cmdOpener.focus === 'function') {
+        try { _cmdOpener.focus(); } catch(e) {}
+        _cmdOpener = null;
+    }
+    document.getElementById('cmd-palette').classList.add('hidden');
+}
+function _cmdActiveItem() {
+    return document.querySelector('#cmd-results .cmd-item.active');
+}
+function _cmdMoveActive(dir) {
+    const items = Array.from(document.querySelectorAll('#cmd-results .cmd-item'));
+    if (!items.length) return;
+    const cur = _cmdActiveItem();
+    let idx = cur ? items.indexOf(cur) : -1;
+    if (cur) cur.classList.remove('active');
+    idx = (idx + dir + items.length) % items.length;
+    items[idx].classList.add('active');
+    items[idx].scrollIntoView({ block: 'nearest' });
+}
+function loadCmdItems() {
+    _cmdItems = [
+        {icon: '📁', label: 'Projects', url: '/projects/', hint: ''},
+        {icon: '🌳', label: 'DOM Taxonomy', url: '/taxonomy', hint: ''},
+        {icon: '🕸', label: 'DC-DC relations graph', url: '/taxonomy/relations', hint: 'DOM Taxonomy'},
+        {icon: '📖', label: 'Glossary', url: '/glossary/', hint: ''},
+        {icon: '⚙', label: 'Settings', url: '/admin/settings', hint: ''},
+    ];
+    const _PROJECT_CMD_ITEMS = {{ ([
+        {'icon':'🏢','label':_("Organisations"),'url':'/projects/'~project.id~'/org','hint':_("Organisation")},
+        {'icon':'👥','label':_("Stakeholders"),'url':'/projects/'~project.id~'/citizenship','hint':_("Organisation")},
+        {'icon':'①','label':_("Business Targets"),'url':'/projects/'~project.id~'/nodes/business_target','hint':_("Strategy chain")},
+        {'icon':'②','label':_("Critical Capabilities"),'url':'/projects/'~project.id~'/nodes/critical_capability','hint':_("Strategy chain")},
+        {'icon':'③','label':_("Business Processes"),'url':'/projects/'~project.id~'/nodes/business_process','hint':_("Strategy chain")},
+        {'icon':'④','label':_("Data Capabilities"),'url':'/projects/'~project.id~'/capabilities','hint':_("Strategy chain")},
+        {'icon':'⑤','label':_("Realizations"),'url':'/projects/'~project.id~'/nodes/realization','hint':_("Strategy chain")},
+        {'icon':'⬡','label':_("My Realizations"),'url':'/projects/'~project.id~'/my-realizations','hint':_("Strategy chain")},
+        {'icon':'▦','label':_("BT → CC"),'url':'/projects/'~project.id~'/matrix/bt_cc','hint':_("Alignment")},
+        {'icon':'▦','label':_("CC → BP"),'url':'/projects/'~project.id~'/matrix/cc_bp','hint':_("Alignment")},
+        {'icon':'▦','label':_("BP → DC"),'url':'/projects/'~project.id~'/matrix/bp_dc','hint':_("Alignment")},
+        {'icon':'◧','label':_("DC → BP"),'url':'/projects/'~project.id~'/structure/dc-bp','hint':_("Alignment")},
+        {'icon':'▦','label':_("DC → RE"),'url':'/projects/'~project.id~'/matrix/dc_re','hint':_("Alignment")},
+        {'icon':'⛓','label':_("DC-DC Matrix"),'url':'/projects/'~project.id~'/dc-matrix','hint':_("Alignment")},
+        {'icon':'🕸','label':_("DC-DC relations graph"),'url':'/projects/'~project.id~'/dc-matrix/graph','hint':_("Alignment")},
+        {'icon':'◌','label':_("Partial structure"),'url':'/projects/'~project.id~'/structure','hint':_("Alignment")},
+        {'icon':'📚','label':_("Documents"),'url':'/projects/'~project.id~'/documents','hint':_("Evidence")},
+        {'icon':'⚡','label':_("Tensions"),'url':'/projects/'~project.id~'/documents/tensions','hint':_("Evidence")},
+        {'icon':'📡','label':_("Signal Intel"),'url':'/projects/'~project.id~'/documents/signal-dashboard','hint':_("Evidence")},
+        {'icon':'📊','label':_("DC Dashboard"),'url':'/projects/'~project.id~'/dc-dashboard','hint':_("Assess")},
+        {'icon':'◔','label':_("Readiness"),'url':'/projects/'~project.id~'/readiness','hint':_("Assess")},
+        {'icon':'⚕','label':_("Diagnosis"),'url':'/projects/'~project.id~'/diagnosis','hint':_("Assess")},
+        {'icon':'🎯','label':_("SDRI"),'url':'/projects/'~project.id~'/sdri','hint':_("Assess")},
+        {'icon':'◎','label':_("TIF"),'url':'/projects/'~project.id~'/tif','hint':_("Anticipate")},
+        {'icon':'📈','label':_("Evolution"),'url':'/projects/'~project.id~'/evolution','hint':_("Anticipate")},
+        {'icon':'🗂','label':_("Decisions"),'url':'/projects/'~project.id~'/decisions','hint':_("Decide")},
+        {'icon':'◈','label':_("Quality Metrics"),'url':'/projects/'~project.id~'/decisions/quality','hint':_("Decide")},
+        {'icon':'⚖','label':_("Portfolio"),'url':'/projects/'~project.id~'/decisions/portfolio','hint':_("Decide")},
+        {'icon':'⇄','label':_("What-If"),'url':'/projects/'~project.id~'/whatif','hint':_("Decide")},
+        {'icon':'∿','label':_("Continuity"),'url':'/projects/'~project.id~'/continuity','hint':_("Decide")},
+        {'icon':'🗓','label':_("Planning"),'url':'/projects/'~project.id~'/nodes/roadmap','hint':_("Plan")},
+        {'icon':'⤳','label':_("Critical path"),'url':'/projects/'~project.id~'/critical-path','hint':_("Plan")},
+        {'icon':'📑','label':_("ExCom"),'url':'/projects/'~project.id~'/excom','hint':_("Report")},
+        {'icon':'⚙','label':_("Project Settings"),'url':'/projects/'~project.id~'/settings','hint':''}
+    ] if project else []) | tojson }};
+    _PROJECT_CMD_ITEMS.forEach(function(item){ _cmdItems.push(item); });
+}
+function filterCmdResults(q) {
+    const results = document.getElementById('cmd-results');
+    const query = q.toLowerCase().trim();
+    const filtered = query ? _cmdItems.filter(i => i.label.toLowerCase().includes(query) || (i.hint||'').toLowerCase().includes(query)) : _cmdItems;
+
+    if (!filtered.length) {
+        results.innerHTML = '';
+        return;
+    }
+
+    // Group by hint (section label) when no query; flat list when searching
+    let html = '';
+    if (!query) {
+        let prevHint = null;
+        filtered.forEach(i => {
+            if (i.hint && i.hint !== prevHint) {
+                html += '<div class="cmd-section">' + i.hint + '</div>';
+                prevHint = i.hint;
+            } else if (!i.hint && prevHint !== '') {
+                prevHint = '';
+            }
+            html += _cmdItemHTML(i);
+        });
+    } else {
+        filtered.forEach(i => { html += _cmdItemHTML(i); });
+    }
+    results.innerHTML = html;
+    // Highlight first item
+    const first = results.querySelector('.cmd-item');
+    if (first) first.classList.add('active');
+}
+function _cmdItemHTML(i) {
+    return '<a class="cmd-item" href="' + i.url + '" data-on-click="'+dataOn([["call","closeCmdPalette",[],0]])+'">' +
+        '<span class="cmd-item-icon">' + (i.icon||'') + '</span>' +
+        '<span class="cmd-item-label">' + escHtml(i.label||'') + '</span>' +
+        (i.hint ? '<span class="cmd-item-hint">' + escHtml(i.hint) + '</span>' : '') +
+        '</a>';
+}
+document.addEventListener('keydown', function(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        const pal = document.getElementById('cmd-palette');
+        pal.classList.contains('hidden') ? openCmdPalette() : closeCmdPalette();
+    }
+    // Navigate palette with ↑↓ and Enter
+    if (!document.getElementById('cmd-palette').classList.contains('hidden')) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); _cmdMoveActive(1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); _cmdMoveActive(-1); }
+        else if (e.key === 'Enter') {
+            e.preventDefault();
+            const active = _cmdActiveItem();
+            if (active) { closeCmdPalette(); active.click(); }
+        }
+    }
+    if (e.key === 'Escape') {
+        closeCmdPalette();
+        closeDomInfo();
+    }
+
+    // ── WCAG FR-05-02: Focus trap for open modals ──
+    if (e.key === 'Tab') {
+        const domModal = document.getElementById('dom-info-modal');
+        const cmdPalette = document.getElementById('cmd-palette');
+        let activeModal = null;
+        if (domModal && !domModal.classList.contains('hidden')) activeModal = domModal;
+        else if (cmdPalette && !cmdPalette.classList.contains('hidden')) activeModal = cmdPalette;
+        if (activeModal) {
+            const focusable = activeModal.querySelectorAll(
+                'a[href], button:not([disabled]), input:not([disabled]), ' +
+                'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            );
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (!focusable.length) { e.preventDefault(); return; }
+            if (e.shiftKey) {
+                if (document.activeElement === first) { e.preventDefault(); last.focus(); }
+            } else {
+                if (document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
+        }
+    }
+});
+
+/* ═══ Theme Toggle ═══ */
+function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    apiFetch('/api/theme', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({theme: theme})
+    });
+}
+
+/* ═══ DOM Capability Info Modal ═══ */
+const SECTION_ICONS = {1:"📋",2:"🏢",3:"🔑",4:"🎯",5:"🔗",6:"💰",7:"📐",8:"📥",9:"👥",10:"⚙️",11:"🛠️",12:"📦",13:"📤",14:"📊",15:"✅"};
+let _domInfoCache = {};
+
+// WCAG FR-05-02: track element that opened modal for focus return
+let _domInfoOpener = null;
+
+async function openDomInfo(nodeId, evt) {
+    _domInfoOpener = evt ? evt.currentTarget || evt.target : document.activeElement;
+    if (evt) { evt.preventDefault(); evt.stopPropagation(); }
+    const modal = document.getElementById('dom-info-modal');
+    modal.classList.remove('hidden');
+    document.getElementById('dmi-sections').innerHTML = '<div style="padding:2rem;text-align:center;color:var(--text-faint)">Loading…</div>';
+
+    if (!_domInfoCache[nodeId]) {
+        try {
+            const resp = await apiFetch('/api/dom/' + encodeURIComponent(nodeId) + '/sections');
+            if (!resp.ok) throw new Error(_t('Not found'));
+            _domInfoCache[nodeId] = await resp.json();
+        } catch (e) {
+            document.getElementById('dmi-sections').innerHTML = '<div style="padding:2rem;text-align:center;color:var(--text-faint)">No data available.</div>';
+            return;
+        }
+    }
+
+    const data = _domInfoCache[nodeId];
+    const node = data.node;
+    document.getElementById('dmi-macro').textContent = data.macro ? data.macro.label_en : '';
+    document.getElementById('dmi-parent').textContent = data.parent ? data.parent.label_en : '';
+    document.getElementById('dmi-id').textContent = node.id;
+    document.getElementById('dmi-label').textContent = node.label_en;
+    document.getElementById('dmi-def').textContent = node.definition_en || '';
+    document.getElementById('dmi-def').style.display = node.definition_en ? '' : 'none';
+    const focusEl = document.getElementById('dmi-focus');
+    if (node.primary_focus) { focusEl.innerHTML = '<strong>Focus:</strong> ' + escHtml(node.primary_focus); focusEl.style.display = ''; }
+    else { focusEl.style.display = 'none'; }
+    const chapterEl = document.getElementById('dmi-chapter');
+    if (node.book_chapter) { chapterEl.innerHTML = '<strong>Book:</strong> ' + escHtml(node.book_chapter); chapterEl.style.display = ''; }
+    else { chapterEl.style.display = 'none'; }
+
+    const grid = document.getElementById('dmi-sections');
+    let html = '', populated = 0;
+    for (const sec of data.sections) {
+        const icon = SECTION_ICONS[sec.number] || "•";
+        const hasItems = sec.items && sec.items.length > 0;
+        if (hasItems) populated++;
+        html += '<div class="dom-section ' + (hasItems ? 'has-items' : '') + '">';
+        html += '<div class="dom-section-head" data-on-click="'+dataOn([["up","parent",null,[["cls",null,"toggle","open"]]]])+'">';
+        html += '<span>' + icon + ' <strong>S' + sec.number + '</strong> ' + escHtml(sec.label) + '</span>';
+        html += '<span class="dom-section-arrow">›</span></div>';
+        if (hasItems) {
+            html += '<div class="dom-section-body"><ul style="padding-left:1.2rem;margin:0;">';
+            for (const item of sec.items) {
+                html += '<li style="margin-bottom:0.3rem;">' + escHtml(item.text);
+                if (item.tool_example) html += ' <span style="font-size:0.75rem;color:var(--accent);">[' + escHtml(item.tool_example) + ']</span>';
+                html += '</li>';
+            }
+            html += '</ul></div>';
+        }
+        html += '</div>';
+    }
+    grid.innerHTML = html;
+    if (window._lexHighlightNode && window._lexRe && window._lexLookup) {
+        window._lexHighlightNode(grid, window._lexRe, window._lexLookup);
+    }
+    document.getElementById('dmi-stats').textContent = populated + ' of 15 sections populated';
+}
+
+function closeDomInfo() {
+    const modal = document.getElementById('dom-info-modal');
+    modal.classList.add('hidden');
+    modal.removeAttribute('data-trap-active');
+    // Return focus to triggering element (WCAG FR-05-02)
+    if (_domInfoOpener && typeof _domInfoOpener.focus === 'function') {
+        try { _domInfoOpener.focus(); } catch(e) {}
+        _domInfoOpener = null;
+    }
+}
+document.getElementById('dom-info-modal').addEventListener('click', function(e) { if (e.target === this) closeDomInfo(); });
+
+
+function printDomInfo() {
+    const nodeId = document.getElementById('dmi-id').textContent;
+    const data = _domInfoCache[nodeId];
+    if (!data) return;
+    const w = window.open('', '_blank');
+    let html = '<html><head><title>' + escHtml(data.node.label_en) + '</title>';
+    html += '<style>body{font-family:Arial,sans-serif;padding:2rem;font-size:13px;color:#222;} h1{font-size:18px;} .sec{margin:10px 0;border:1px solid #ddd;border-radius:4px;padding:8px 12px;} .sec h3{font-size:13px;margin:0 0 6px;} ul{margin:4px 0;padding-left:18px;} li{margin:3px 0;}</style></head><body>';
+    html += '<h1>' + escHtml(data.node.label_en) + '</h1>';
+    html += '<p style="color:#666;">' + escHtml(data.node.id) + '</p>';
+    if (data.node.definition_en) html += '<p>' + escHtml(data.node.definition_en) + '</p>';
+    for (const sec of data.sections) {
+        if (!sec.items || !sec.items.length) continue;
+        html += '<div class="sec"><h3>S' + sec.number + ' ' + escHtml(sec.label) + '</h3><ul>';
+        for (const item of sec.items) html += '<li>' + escHtml(item.text) + '</li>';
+        html += '</ul></div>';
+    }
+    html += '</body></html>';
+    w.document.write(html); w.document.close(); w.print();
+}
+
+</script>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Command palette (\u2318K / Ctrl+K)": _("Command palette (\u2318K / Ctrl+K)")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+/* ═══ Command Palette ═══ */
+
+(function(){
+"use strict";
+// Project context as data (avoids Jinja control flow / interpolation inside JS)
+const PROJECT = {{ {'id': project.id, 'name': project.name} | tojson if project else 'null' }};
+
+const palette = document.getElementById('strada-palette');
+const input   = document.getElementById('strada-palette-input');
+const results = document.getElementById('strada-palette-results');
+if (!palette || !input || !results) return;
+
+let _items = [];
+let _activeIdx = -1;
+let _debounce  = null;
+let _cache     = {};
+
+/* ── Open/close ── */
+function openPalette(){
+  palette.style.display = 'block';
+  input.value = '';
+  results.innerHTML = '';
+  _activeIdx = -1;
+  setTimeout(() => input.focus(), 50);
+  _renderStatic();
+}
+function closePalette(){
+  palette.style.display = 'none';
+  input.value = '';
+  results.innerHTML = '';
+  _items = [];
+  _activeIdx = -1;
+}
+palette.addEventListener('click', function(e){ if(e.target===palette) closePalette(); });
+
+/* ── Keyboard trigger ── */
+document.addEventListener('keydown', function(e){
+  if((e.metaKey||e.ctrlKey) && e.key === 'k'){
+    e.preventDefault();
+    palette.style.display === 'none' ? openPalette() : closePalette();
+  }
+  if(e.key === 'Escape' && palette.style.display !== 'none') closePalette();
+});
+
+/* ── Static items (always shown when query empty) ── */
+const _PROJECT_ID = (function(){
+  const m = window.location.pathname.match(/\/projects\/(\d+)/);
+  return m ? m[1] : null;
+})();
+
+function _renderStatic(){
+  const groups = [];
+
+  if (PROJECT) {
+  groups.push({
+    label: 'Quick navigation',
+    items: [
+      { icon:'🗂', label:'Decision Cases',     sub:PROJECT.name, url:'/projects/'+PROJECT.id+'/decisions' },
+      { icon:'◈', label:'Quality Metrics',     sub:'AI-06 · Calibration', url:'/projects/'+PROJECT.id+'/decisions/quality' },
+      { icon:'⚖', label:'Portfolio',           sub:'Rebalancing', url:'/projects/'+PROJECT.id+'/decisions/portfolio' },
+      { icon:'📚', label:'Documents',          sub:'Corpus · Signals', url:'/projects/'+PROJECT.id+'/documents' },
+      { icon:'📖', label:'Glossary',           sub:'Terms · SKOS', url:'/glossary/' },
+      { icon:'📊', label:'DC Dashboard',       sub:'PPSD · Roadmap', url:'/projects/'+PROJECT.id+'/dc-dashboard' },
+    ]
+  });
+  }
+  groups.push({
+    label: 'Projects',
+    items: [{ icon:'📁', label:{{ _("All Projects") | tojson }}, sub:{{ _("Complete list") | tojson }}, url:'/projects/' }]
+  });
+  groups.push({
+    label: 'Formation',
+    items: [
+      { icon:'📖', label:'Training Hub',       sub:'Guides by persona', url:'/training' },
+      { icon:'🧩', label:'Semantic Engineer',  sub:'SE persona guide', url:'/training/semantic-engineer' },
+    ]
+  });
+
+  _items = [];
+  groups.forEach(function(g){
+    _items.push({ type:'sep', label:g.label });
+    g.items.forEach(function(it){ _items.push({type:'item', ...it}); });
+  });
+  _render();
+}
+
+/* ── Search ── */
+input.addEventListener('input', function(){
+  const q = input.value.trim();
+  clearTimeout(_debounce);
+  if(!q){ _activeIdx=-1; _renderStatic(); return; }
+  _debounce = setTimeout(function(){ _search(q); }, 160);
+});
+
+async function _search(q){
+  const ql = q.toLowerCase();
+
+  // Check cache
+  if(_cache[ql]){ _items = _cache[ql]; _render(); return; }
+
+  _items = [{ type:'sep', label:'Searching…' }];
+  _render();
+
+  const fetches = [];
+
+  // Projects
+  fetches.push(
+    fetch('/api/v1/search?q='+encodeURIComponent(q)+'&types=project,dc,term,signal,case', {
+      headers: {'X-Requested-With':'XMLHttpRequest'}
+    }).then(r=>r.ok?r.json():null).catch(()=>null)
+  );
+
+  const [unified] = await Promise.all(fetches);
+
+  const items = [];
+  if(unified && unified.results){
+    const typeIcon = {project:'📁',dc:'④',term:'📖',signal:'📡',case:'🗂'};
+    const typeLabel= {project:'Project',dc:'Data Capability',term:'Term',signal:'Signal',case:'Decision Case'};
+    unified.results.forEach(function(r){
+      items.push({
+        type: 'item',
+        icon: typeIcon[r.type] || '•',
+        label: r.label || r.name || r.title || r.id,
+        sub:  (typeLabel[r.type]||r.type) + (r.context?' · '+r.context:''),
+        url:  r.url || '#',
+      });
+    });
+  }
+
+  // Fallback if search API not available: simple project navigation
+  if(!unified){
+    if (PROJECT) {
+    const matches = [
+      { icon:'🗂',label:'Decision Cases', url:'/projects/'+PROJECT.id+'/decisions' },
+      { icon:'📡',label:'Signals',        url:'/projects/'+PROJECT.id+'/documents' },
+      { icon:'📖',label:'Glossary',       url:'/glossary/' },
+      { icon:'⚖', label:'Portfolio',      url:'/projects/'+PROJECT.id+'/decisions/portfolio' },
+      { icon:'◈', label:'Quality',        url:'/projects/'+PROJECT.id+'/decisions/quality' },
+    ].filter(function(it){ return it.label.toLowerCase().includes(ql); });
+    matches.forEach(function(it){ items.push({type:'item',...it,sub:PROJECT.name}); });
+    }
+  }
+
+  if(items.length === 0){
+    items.push({ type:'empty', label:{{ _("No results for") | tojson }} + ' «' + q + '»' });
+  }
+
+  _items = [{ type:'sep', label:{{ _("Results") | tojson }} }, ...items];
+  _cache[ql] = _items;
+  _activeIdx = -1;
+  _render();
+}
+
+/* ── Render ── */
+function _render(){
+  results.innerHTML = '';
+  let itemIdx = 0;
+  _items.forEach(function(it, i){
+    if(it.type === 'sep'){
+      const el = document.createElement('div');
+      el.className = 'palette-sep'; el.textContent = it.label;
+      results.appendChild(el);
+    } else if(it.type === 'empty'){
+      const el = document.createElement('div');
+      el.style.cssText = 'padding:20px 16px;text-align:center;color:var(--text-faint);font-size:13px;';
+      el.textContent = it.label;
+      results.appendChild(el);
+    } else {
+      const a = document.createElement('a');
+      a.className = 'palette-item';
+      a.href = it.url || '#';
+      a.dataset.idx = i;
+      a.innerHTML = '<div class="palette-item-icon">'+esc(it.icon||'•')+'</div>'
+        +'<div class="palette-item-main">'
+        +'<div class="palette-item-label">'+esc(it.label||'')+'</div>'
+        +(it.sub?'<div class="palette-item-sub">'+esc(it.sub)+'</div>':'')
+        +'</div>';
+      a.addEventListener('click', closePalette);
+      results.appendChild(a);
+      itemIdx++;
+    }
+  });
+}
+
+function esc(s){ const d=document.createElement('div');d.textContent=s||'';return d.innerHTML;}
+
+/* ── Keyboard navigation ── */
+input.addEventListener('keydown', function(e){
+  const anchors = [...results.querySelectorAll('a.palette-item')];
+  if(e.key === 'ArrowDown'){
+    e.preventDefault();
+    _activeIdx = Math.min(_activeIdx+1, anchors.length-1);
+    anchors.forEach(function(a,i){ a.classList.toggle('palette-active', i===_activeIdx); });
+    if(anchors[_activeIdx]) anchors[_activeIdx].scrollIntoView({block:'nearest'});
+  } else if(e.key === 'ArrowUp'){
+    e.preventDefault();
+    _activeIdx = Math.max(_activeIdx-1, -1);
+    anchors.forEach(function(a,i){ a.classList.toggle('palette-active', i===_activeIdx); });
+    if(_activeIdx>=0 && anchors[_activeIdx]) anchors[_activeIdx].scrollIntoView({block:'nearest'});
+  } else if(e.key === 'Enter'){
+    e.preventDefault();
+    if(_activeIdx >= 0 && anchors[_activeIdx]){
+      anchors[_activeIdx].click();
+    } else if(anchors.length > 0){
+      anchors[0].click();
+    }
+  }
+});
+
+/* ── Show palette shortcut label in topbar if possible ── */
+document.addEventListener('DOMContentLoaded', function(){
+  const topbar = document.querySelector('.topnav-actions, .nav-actions, .topbar-right');
+  if(!topbar) return;
+  const btn = document.createElement('button');
+  btn.title = _t('Command palette (⌘K / Ctrl+K)');
+  btn.style.cssText = 'background:transparent;border:1px solid var(--border);border-radius:6px;'
+    +'padding:3px 8px;font-size:12px;color:var(--text-muted);cursor:pointer;display:flex;'
+    +'align-items:center;gap:5px;transition:border-color .15s;';
+  btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><line x1="11.5" y1="11.5" x2="15" y2="15"/></svg>'
+    +'<span>Search</span><kbd style="font-size:12px;padding:1px 4px;background:var(--surface-2);border:1px solid var(--border);border-radius:3px;">⌘K</kbd>';
+  btn.addEventListener('click', openPalette);
+  topbar.prepend(btn);
+});
+
+})();
+</script>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"View \u2192": _("View \u2192"), "Review \u2192": _("Review \u2192")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Corpus Run": _("Corpus Run")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+/* ═══ Lexicon Highlighter ═══ */
+(function() {
+    const tip = document.createElement('div');
+    tip.id = 'lex-tooltip';
+    tip.className = 'lex-tooltip';
+    tip.innerHTML = '<div class="lex-tip-header"></div><div class="lex-tip-body"></div>';
+    tip.style.display = 'none';
+    tip.style.position = 'absolute';
+    tip.style.zIndex = '600';
+    document.body.appendChild(tip);
+
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('.lex-highlight') && !e.target.closest('#lex-tooltip')) tip.style.display = 'none';
+    });
+
+    if (window.location.pathname.indexOf('/admin/lexicon') === 0) return;
+    if (window.location.pathname.includes('/documents')) return;
+
+    apiFetch('/api/lexicon')
+        .then(r => r.json())
+        .then(entries => {
+            if (!entries || !entries.length) return;
+            const lookup = {};
+            entries.forEach(e => { lookup[e.term.toLowerCase()] = e; });
+            const terms = entries.map(e => e.term).sort((a, b) => b.length - a.length);
+            const escaped = terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+            const re = new RegExp('\\b(' + escaped.join('|') + ')\\b', 'gi');
+            const container = document.querySelector('.main-content');
+            if (container) highlightNode(container, re, lookup);
+            window._lexHighlightNode = highlightNode;
+            window._lexRe = re;
+            window._lexLookup = lookup;
+        }).catch(() => {});
+
+    function highlightNode(root, re, lookup) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode: function(node) {
+                const p = node.parentElement;
+                if (!p) return NodeFilter.FILTER_REJECT;
+                const tag = p.tagName;
+                if (['SCRIPT','STYLE','TEXTAREA','INPUT','SELECT','OPTION','CODE','PRE','BUTTON','A','LABEL'].indexOf(tag) >= 0) return NodeFilter.FILTER_REJECT;
+                if (/^(H[1-6]|TH|SUMMARY|LEGEND)$/.test(tag) || p.closest('[class*="hdr"],[class*="-label"],.tab-btn,[role="tab"],th,summary')) return NodeFilter.FILTER_REJECT;
+                if (p.classList.contains('lex-highlight') || p.closest('.lex-highlight')) return NodeFilter.FILTER_REJECT;
+                if (p.closest('nav') || p.closest('footer') || p.closest('.dialog') || p.closest('.sidebar')) return NodeFilter.FILTER_REJECT;
+                if (p.closest('.modal') || p.closest('.btn') || p.closest('button')) return NodeFilter.FILTER_REJECT;
+                if (p.closest('.page-header') || p.closest('.breadcrumb') || p.closest('.term-header')) return NodeFilter.FILTER_REJECT;
+                if (p.closest('.letter-header') || p.closest('.filter-bar') || p.closest('.glossary-header')) return NodeFilter.FILTER_REJECT;
+                if (p.closest('.form-group label') || p.closest('.mapping-row label')) return NodeFilter.FILTER_REJECT;
+                if (p.closest('[class*="-title"]') || p.closest('[class*="-header"]')) return NodeFilter.FILTER_REJECT;
+                // an HTML span inside SVG <text> is not rendered: chart labels vanished
+                if (p.closest('svg') || p.closest('[data-no-lexicon]')) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            }
+        });
+        const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach(function(tn) {
+            const text = tn.textContent;
+            re.lastIndex = 0;
+            if (!re.test(text)) return;
+            const frag = document.createDocumentFragment();
+            let lastIdx = 0;
+            // a term is explained the first time it appears on the page, not at every line
+            const matches = [...text.matchAll(new RegExp(re.source, re.flags))].filter(m => _firstTime(m[0]));
+            if (!matches.length) return;
+            matches.forEach(function(m) {
+                if (m.index > lastIdx) frag.appendChild(document.createTextNode(text.slice(lastIdx, m.index)));
+                const span = document.createElement('span');
+                span.className = 'lex-highlight'; span.textContent = m[0]; span.dataset.term = m[0].toLowerCase();
+                span.addEventListener('click', function(ev) { ev.stopPropagation(); showTip(this, lookup); });
+                frag.appendChild(span);
+                lastIdx = m.index + m[0].length;
+            });
+            if (lastIdx < text.length) frag.appendChild(document.createTextNode(text.slice(lastIdx)));
+            tn.parentNode.replaceChild(frag, tn);
+        });
+    }
+
+    function showTip(el, lookup) {
+        const entry = lookup[el.dataset.term];
+        if (!entry) return;
+        const header = tip.querySelector('.lex-tip-header');
+        const body = tip.querySelector('.lex-tip-body');
+        if (entry.type === 'vocabulary') {
+            header.textContent = entry.term;
+            body.innerHTML = entry.definition ? '<div>' + escHtml(entry.definition) + '</div>' : '<em>No definition.</em>';
+        } else {
+            header.textContent = entry.abbreviation || entry.term;
+            body.innerHTML = '<div>' + escHtml(entry.full_form) + '</div>';
+        }
+        tip.style.display = 'block';
+        const rect = el.getBoundingClientRect();
+        let left = rect.left + window.scrollX, top = rect.bottom + window.scrollY + 6;
+        if (left + 300 > window.innerWidth) left = window.innerWidth - 310;
+        if (left < 8) left = 8;
+        tip.style.left = left + 'px'; tip.style.top = top + 'px';
+    }
+})();
+
+/* ═══ R-UX-4: Glossary Tooltip (FR-01-03) ═══
+   Hover tooltip on acronyms and key vocabulary terms, project-scoped.
+   Loaded only when a project is in context. Complements the lexicon
+   highlighter (which covers all terms) with richer SKOS-aware rendering.
+*/
+(function() {
+    const PID = {{ project.id if project else 'null' }};
+    if (!PID) return;
+
+    const tip = document.getElementById('lex-tooltip') || (() => {
+        const t = document.createElement('div');
+        t.id = 'lex-tooltip'; t.className = 'lex-tooltip';
+        t.innerHTML = '<div class="lex-tip-header"></div><div class="lex-tip-body"></div>';
+        t.style.cssText = 'display:none;position:absolute;z-index:600;';
+        document.body.appendChild(t); return t;
+    })();
+
+    apiFetch('/api/glossary-tooltips?project_id=' + PID)
+        .then(r => r.json())
+        .then(function(entries) {
+            if (!entries || !entries.length) return;
+
+            // R-UX-4: merge DOM framework acronyms (always available)
+            apiFetch('/api/dom-acronyms')
+                .then(r2 => r2.json())
+                .then(function(domAcros) {
+                    // DOM acronyms fill any gaps — glossary terms take precedence
+                    const merged = [...entries];
+                    const existingTerms = new Set(entries.map(e => (e.term || '').toLowerCase()));
+                    (domAcros || []).forEach(function(da) {
+                        if (!existingTerms.has((da.term || '').toLowerCase())) merged.push(da);
+                    });
+                    _applyGlossTooltips(merged);
+                }).catch(function() { _applyGlossTooltips(entries); });
+        }).catch(function() {
+            // Fallback: still try to load DOM acronyms even if glossary fails
+            apiFetch('/api/dom-acronyms').then(r => r.json()).then(_applyGlossTooltips).catch(function(){});
+        });
+
+    function _applyGlossTooltips(entries) {
+            const lookup = {};
+            entries.forEach(function(e) {
+                lookup[(e.term || '').toLowerCase()] = e;
+            });
+
+            // Sort longest first to match multi-word terms before single words
+            const tokens = entries.map(e => e.term).sort((a, b) => b.length - a.length);
+            const escaped = tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+            if (!escaped.length) return;
+            const re = new RegExp('\\b(' + escaped.join('|') + ')\\b', 'g');
+
+            // Only decorate the main content area and not already-decorated spans
+            const container = document.querySelector('.main-content');
+            if (!container) return;
+
+            const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+                acceptNode: function(node) {
+                    const p = node.parentElement;
+                    if (!p) return NodeFilter.FILTER_REJECT;
+                    const tag = p.tagName;
+                    if (['SCRIPT','STYLE','TEXTAREA','INPUT','SELECT','OPTION','CODE','PRE',
+                         'BUTTON','A','LABEL'].includes(tag)) return NodeFilter.FILTER_REJECT;
+                    if (/^(H[1-6]|TH|SUMMARY|LEGEND)$/.test(tag) || p.closest('[class*="hdr"],[class*="-label"],.tab-btn,[role="tab"],th,summary')) return NodeFilter.FILTER_REJECT;
+                    if (p.closest('.lex-highlight,.gloss-highlight,.sidebar,nav,footer,.modal,button,.btn')) return NodeFilter.FILTER_REJECT;
+                    if (p.closest('svg,[data-no-lexicon]')) return NodeFilter.FILTER_REJECT;
+                    if (p.closest('[class*="-title"],[class*="-header"],[class*="-label"]')) return NodeFilter.FILTER_REJECT;
+                    return NodeFilter.FILTER_ACCEPT;
+                }
+            });
+
+            const textNodes = [];
+            while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+            textNodes.forEach(function(tn) {
+                const text = tn.textContent;
+                re.lastIndex = 0;
+                if (!re.test(text)) return;
+                re.lastIndex = 0;
+                const frag = document.createDocumentFragment();
+                let lastIdx = 0;
+                for (const m of text.matchAll(new RegExp(re.source, re.flags + 'i'))) {
+                    if (!_firstTime(m[0])) continue;
+                    if (m.index > lastIdx) frag.appendChild(document.createTextNode(text.slice(lastIdx, m.index)));
+                    const span = document.createElement('span');
+                    span.className = 'gloss-highlight';
+                    span.textContent = m[0];
+                    span.dataset.gterm = m[0].toLowerCase();
+                    span.title = '';  // prevent native tooltip
+                    span.addEventListener('mouseenter', function(ev) { showGlossTip(this, lookup, ev); });
+                    span.addEventListener('mouseleave', function() {
+                        setTimeout(function() {
+                            if (!tip.matches(':hover')) tip.style.display = 'none';
+                        }, 180);
+                    });
+                    frag.appendChild(span);
+                    lastIdx = m.index + m[0].length;
+                }
+                if (lastIdx < text.length) frag.appendChild(document.createTextNode(text.slice(lastIdx)));
+                tn.parentNode.replaceChild(frag, tn);
+            });
+
+            tip.addEventListener('mouseleave', function() { tip.style.display = 'none'; });
+    }
+
+    function showGlossTip(el, lookup, ev) {
+        const entry = lookup[el.dataset.gterm];
+        if (!entry) return;
+        const header = tip.querySelector('.lex-tip-header');
+        const body   = tip.querySelector('.lex-tip-body');
+
+        let headerText = entry.label || entry.term;
+        if (entry.type === 'acronym' && entry.full_form) headerText = entry.abbreviation + ' — ' + entry.full_form;
+
+        header.textContent = headerText;
+
+        let bodyHtml = '';
+        if (entry.definition) bodyHtml += '<div style="margin-bottom:4px;">' + escHtml(entry.definition) + '</div>';
+        if (entry.broader && entry.broader.length) {
+            bodyHtml += '<div style="font-size:12px;color:var(--text-faint,#6e7390);margin-top:4px;">↑ ' + entry.broader.map(escHtml).join(' · ') + '</div>';
+        }
+        if (entry.domain) {
+            bodyHtml += '<div style="font-size:12px;color:var(--text-faint,#6e7390);margin-top:2px;">Domain: ' + escHtml(entry.domain) + '</div>';
+        }
+        body.innerHTML = bodyHtml || '<em>No definition.</em>';
+
+        tip.style.display = 'block';
+        const rect = el.getBoundingClientRect();
+        let left = rect.left + window.scrollX;
+        let top  = rect.bottom + window.scrollY + 6;
+        if (left + 320 > window.innerWidth) left = window.innerWidth - 328;
+        if (left < 8) left = 8;
+        tip.style.left = left + 'px';
+        tip.style.top  = top  + 'px';
+    }
+})();
+(function() {
+    const PROJECT_ID = {{ project.id if project else 'null' }};
+    if (!PROJECT_ID) return;
+    let _watcherRunId = null;
+    let _toastEl = null;
+    let _notifiedDone = new Set(JSON.parse(sessionStorage.getItem('_strada_done_runs') || '[]'));
+    function _saveNotified() { sessionStorage.setItem('_strada_done_runs', JSON.stringify([..._notifiedDone])); }
+    function _getOrCreateToast() {
+        if (_toastEl && document.body.contains(_toastEl)) return _toastEl;
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = 'toast toast-info toast-run-watcher';
+        el.style.cssText = 'min-width:280px; padding-right:0.5rem;';
+        container.appendChild(el); _toastEl = el; return el;
+    }
+    function _dismissToast() { if (_toastEl) { _toastEl.remove(); _toastEl = null; } }
+    function _updateProgressToast(d) {
+        const el = _getOrCreateToast();
+        const pct = d.progress_pct || 0;
+        const done = d.passages_done || 0, tot = d.passages_total || 0;
+        const passLabel = tot > 0 ? ` — ${done}/${tot} passages` : '';
+        el.innerHTML = `<span class="toast-icon">⟳</span>` +
+            `<div style="flex:1;min-width:0;">` +
+            `<div style="font-size:.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🧠 ${escHtml(d.label || _t('Corpus Run'))} running…${passLabel}</div>` +
+            `<div style="margin-top:4px;height:5px;border-radius:3px;overflow:hidden;background:var(--surface-2);border:1px solid var(--border);">` +
+            `<div style="height:100%;border-radius:3px;width:${Math.max(pct,3)}%;background:linear-gradient(90deg,var(--strada-accent),#8176e0);transition:width .8s ease;"></div></div></div>` +
+            `<a href="/projects/${PROJECT_ID}/documents/corpus/${d.run_id}" style="margin-left:.5rem;font-size:.75rem;color:var(--strada-accent);text-decoration:none;white-space:nowrap;">${_t('View →')}</a>`;
+    }
+    async function _watchRun() {
+        try {
+            const resp = await apiFetch(`/projects/${PROJECT_ID}/documents/active-run`);
+            if (!resp.ok) return;
+            const d = await resp.json();
+            if (!d.run_id) { _dismissToast(); _watcherRunId = null; return; }
+            if (d.status === 'completed') {
+                _dismissToast(); _watcherRunId = null;
+                if (!_notifiedDone.has(d.run_id)) {
+                    _notifiedDone.add(d.run_id); _saveNotified();
+                    const sig = d.signals_created || 0;
+                    showToast(`✅ Corpus Run #${d.run_number} complete — ${sig} signal${sig!==1?'s':''} extracted. <a href="/projects/${PROJECT_ID}/documents/corpus/${d.run_id}" style="color:var(--strada-accent);text-decoration:none;">${_t('Review →')}</a>`, 'success', 8000);
+                }
+                return;
+            }
+            _watcherRunId = d.run_id; _updateProgressToast(d);
+        } catch(_) {}
+    }
+    const _onDocPage = window.location.pathname.includes('/documents');
+    if (!_onDocPage) { setInterval(_watchRun, 4000); setTimeout(_watchRun, 1500); }
+})();
+</script>
+
+<script nonce="{{ csp_nonce() }}">
+/* ── CSRF auto-inject — adds _csrf_token to every POST form ──
+   The CSRF middleware (api/main.py) accepts the token via:
+     1. Header X-CSRF-Token  (fetch/XHR)
+     2. Form field _csrf_token (classic HTML forms)
+   This script handles case 2 for all <form method="POST"> in the app.
+*/
+(function() {
+    function getCsrfToken() {
+        // Priority 1: meta tag injected server-side (reliable, no JS cookie dependency)
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta && meta.content) return meta.content;
+        // Priority 2: cookie (fallback)
+        var match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : '';
+    }
+    function injectToken(form) {
+        var token = getCsrfToken();
+        if (!token) return;
+        var existing = form.querySelector('input[name="_csrf_token"]');
+        if (existing) {
+            existing.value = token;
+        } else {
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = '_csrf_token';
+            input.value = token;
+            form.appendChild(input);
+        }
+    }
+    // Exposed globally for inline onsubmit/onchange calls
+    window._csrfInject = injectToken;
+
+    function injectCsrfIntoForms() {
+        document.querySelectorAll('form[method="POST"], form[method="post"]').forEach(function(form) {
+            injectToken(form);
+            if (!form._csrfListenerAttached) {
+                form._csrfListenerAttached = true;
+                form.addEventListener('submit', function() { injectToken(form); });
+            }
+        });
+    }
+
+    // Inject on load
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', injectCsrfIntoForms);
+    } else {
+        injectCsrfIntoForms();
+    }
+
+    // Deferred injection for dynamically created forms
+    if (window.MutationObserver) {
+        new MutationObserver(function(mutations) {
+            var needsInject = false;
+            mutations.forEach(function(m) {
+                m.addedNodes.forEach(function(n) {
+                    if (n.nodeType === 1) needsInject = true;
+                });
+            });
+            if (needsInject) injectCsrfIntoForms();
+        }).observe(document.body, { childList: true, subtree: true });
+    }
+})();
+</script>
+
+{% block scripts %}{% endblock %}
+
+</body>
+</html>

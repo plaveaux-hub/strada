@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}History: {{ term.term }} — Business Glossary{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/glossary/">{{ _("Business Glossary") }}</a> / 
+    <a href="/glossary/term/{{ term.id }}">{{ term.term }}</a> / 
+    <strong>{{ _("History") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="history-page">
+    <div class="page-header flex-between">
+        <h1>{{ _("History: %(term)s", term=term.term) }}</h1>
+        <a href="/glossary/term/{{ term.id }}" class="btn btn-secondary">{{ _("← Back to Term") }}</a>
+    </div>
+    
+    <p class="text-muted mb-md">{{ _("Complete audit trail of all changes made to this term.") }}</p>
+    
+    {% if history %}
+    <div class="timeline">
+        {% for item in history %}
+        <div class="timeline-item {% if item.entry.action == 'created' %}timeline-created{% elif item.entry.action == 'restored' %}timeline-restored{% endif %}">
+            <div class="timeline-marker"></div>
+            <div class="timeline-content">
+                <div class="timeline-header">
+                    <span class="timeline-action action-{{ item.entry.action }}">{{ item.entry.action }}</span>
+                    <span class="timeline-date">{{ item.entry.changed_at.strftime('%Y-%m-%d %H:%M:%S') }}</span>
+                    <span class="timeline-user">by {{ item.changer.display_name if item.changer else '?' }}</span>
+                </div>
+                
+                {% if item.entry.field_changed %}
+                <div class="timeline-change">
+                    <strong>{{ item.entry.field_changed }}</strong>:
+                    {% if item.entry.old_value %}
+                    <span class="old-value">{{ item.entry.old_value[:100] }}{% if item.entry.old_value|length > 100 %}…{% endif %}</span>
+                    →
+                    {% endif %}
+                    <span class="new-value">{{ item.entry.new_value[:100] if item.entry.new_value else '(empty)' }}{% if item.entry.new_value and item.entry.new_value|length > 100 %}…{% endif %}</span>
+                </div>
+                {% endif %}
+                
+                {% if item.snapshot and can_restore %}
+                <div class="timeline-actions">
+                    <button data-on-click='[["call","showSnapshot",[{{ (item.entry.id)|tojson }}],0]]' class="btn btn-sm btn-secondary">{{ _("View Snapshot") }}</button>
+                    <form method="POST" action="/glossary/term/{{ term.id }}/restore/{{ item.entry.id }}" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn btn-sm btn-secondary" data-on-click='[["confirm","Restore to this version? Current state will be overwritten."]]'>{{ _("⏮ Restore") }}</button>
+                    </form>
+                </div>
+                
+                <div id="snapshot-{{ item.entry.id }}" class="snapshot-view hidden">
+                    <h4>{{ _("Snapshot at this point:") }}</h4>
+                    <pre>{{ item.snapshot | tojson(indent=2) }}</pre>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>{{ _("No history recorded yet.") }}</p>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+.history-page { max-width:800px; }
+.timeline { position:relative; padding-left:30px; }
+.timeline::before { content:''; position:absolute; left:10px; top:0; bottom:0; width:2px; background:var(--border); }
+.timeline-item { position:relative; margin-bottom:1.5rem; }
+.timeline-marker { position:absolute; left:-24px; top:4px; width:12px; height:12px; border-radius:50%; background:var(--surface-3); border:2px solid var(--border); }
+.timeline-created .timeline-marker { background:var(--success); border-color:var(--success); }
+.timeline-restored .timeline-marker { background:var(--warning); border-color:var(--warning); }
+.timeline-content { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1rem; }
+.timeline-header { display:flex; gap:0.75rem; align-items:center; margin-bottom:0.5rem; font-size:0.85rem; }
+.timeline-action { padding:0.15rem 0.5rem; border-radius:6px; font-weight:500; text-transform:uppercase; font-size:0.75rem; }
+.action-created { background:rgba(52,211,153,0.15); color:var(--success); }
+.action-updated { background:rgba(79,140,255,0.15); color:var(--primary-light); }
+.action-status_changed { background:rgba(245,158,66,0.15); color:var(--accent); }
+.action-restored { background:rgba(251,191,36,0.15); color:var(--warning); }
+.timeline-date { color:var(--text-muted); }
+.timeline-user { color:var(--text-faint); }
+.timeline-change { font-size:0.85rem; margin-top:0.5rem; }
+.old-value { text-decoration:line-through; color:var(--danger); opacity:0.7; }
+.new-value { color:var(--success); }
+.timeline-actions { margin-top:0.75rem; display:flex; gap:0.3rem; }
+.snapshot-view { margin-top:0.75rem; background:var(--surface-2); border-radius:var(--radius-sm); padding:0.75rem; }
+.snapshot-view h4 { font-size:0.8rem; margin-bottom:0.5rem; }
+.snapshot-view pre { font-size:0.75rem; overflow-x:auto; white-space:pre-wrap; margin:0; }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+function showSnapshot(id) {
+    const el = document.getElementById('snapshot-' + id);
+    el.classList.toggle('hidden');
+}
+</script>
+{% endblock %}

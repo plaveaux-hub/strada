@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% from "diagnosis/_macros.html" import styles, head, banners with context %}
+{% from "readiness/_macros.html" import lv %}
+{% macro arb_form(target, for_level, enabler, current, label) %}
+<details class="dg-more" style="display:inline-block;"><summary>{{ label }}</summary>
+<form method="post" action="/projects/{{ project.id }}/diagnosis/sequence/arbitrate" class="rd-form dg-form" style="margin:0.3rem 0;max-width:420px;">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="enabler" value="{{ enabler }}"><input type="hidden" name="target" value="{{ target }}"><input type="hidden" name="for_level" value="{{ for_level }}">
+  <label>{{ _("For this step, the enabler must hold") }}
+    <select name="min_level">
+      <option value="" {% if not current %}selected{% endif %}>{{ _("Not necessary") }}</option>
+      {% for k, t in [('basic', _('Basic')), ('on_par', _('On par')), ('leading', _('Leading'))] %}<option value="{{ k }}" {% if current == k %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select></label>
+  <label>{{ _("Only on a perimeter (optional)") }} <input type="text" name="perimeter" maxlength="200" placeholder="{{ _('e.g. Refining, Belgium, first business unit') }}"></label>
+  <span class="rd-muted" style="font-size:0.75rem;">{{ _("With a perimeter, the capability starts there as soon as the enabler holds the level on that perimeter; the rest follows later.") }}</span>
+  <label>{{ _("Why (required)") }} <textarea name="why" rows="2" required></textarea></label>
+  <button class="btn btn-small" type="submit">{{ _("Record the arbitration") }}</button>
+</form></details>
+{% endmacro %}
+{% macro est_form(dc, to_level, e) %}
+<details class="dg-more"><summary>{{ _("Estimate") }}</summary>
+<form method="post" action="/projects/{{ project.id }}/diagnosis/sequence/estimate" class="rd-form dg-form" style="margin:0.3rem 0;max-width:300px;">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="dc" value="{{ dc }}"><input type="hidden" name="to_level" value="{{ to_level }}">
+  <label>{{ _("Duration (months)") }} <input type="number" name="months" min="1" max="60" value="{{ e.months if e and e.months else '' }}"></label>
+  <label>{{ _("Build cost") }} <input type="number" name="cost" min="0" step="any" value="{{ e.cost if e and e.cost is not none else '' }}"></label>
+  <label>{{ _("Currency") }} <input type="text" name="currency" maxlength="3" value="{{ e.currency if e and e.currency else 'EUR' }}"></label>
+  <label>{{ _("Reversibility") }} <select name="reversibility"><option value="">—</option>
+    <option value="easy" {% if e and e.reversibility == 'easy' %}selected{% endif %}>{{ _("easy to reverse") }}</option>
+    <option value="hard" {% if e and e.reversibility == 'hard' %}selected{% endif %}>{{ _("hard to reverse") }}</option></select></label>
+  <label>{{ _("Source of the estimate (required)") }} <textarea name="why" rows="2" required>{{ e.why if e else '' }}</textarea></label>
+  <button class="btn btn-small" type="submit">{{ _("Record the estimate") }}</button>
+</form></details>
+{% endmacro %}
+{% block title %}{{ _("Sequence") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/diagnosis">{{ _("Diagnosis") }}</a> / <strong>{{ _("Sequence") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'sequence') }}
+{{ banners(error, notice) }}
+<section class="rd-card">
+  <p class="rd-muted" style="margin-top:0;">{{ _("No tunnel effect: a capability does not wait for its enablers to be complete. Each increment moves one capability up one level, and starts as soon as its enablers reach the start threshold for it. Capabilities that wait for one another are built together, in the same wave. Within a wave, obligation due dates come first, then the risk score.") }}</p>
+  {% if can_write %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/sequence" class="rd-form dg-inline">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Capacity per wave (increments, optional)") }} <input type="number" name="capacity" min="1" style="width:6rem;" value="{{ seq_params.get('capacity') or '' }}"></label>
+    <label>{{ _("Months per wave") }} <input type="number" name="wave_months" min="1" max="24" style="width:4rem;" value="{{ seq_options.wave_months }}"></label>
+    <label>{{ _("Watch contributions from (%)") }} <input type="number" name="watch_from_pct" min="1" max="100" style="width:4rem;" value="{{ seq_options.watch_from_pct }}"></label>
+    <label><input type="checkbox" name="feeds_blocking" value="1" {% if seq_options.feeds_blocking %}checked{% endif %}> {{ _("Data flows (feeds) hold the start") }}</label>
+    <label><input type="checkbox" name="extensions" value="1" {% if seq_options.extensions %}checked{% endif %}> {{ _("Include the scope extensions, after the required increments") }}</label>
+    <label>{{ _("Extensions up to") }} <select name="extension_level">
+      {% for k, t in [('basic', _('Basic')), ('on_par', _('On par')), ('leading', _('Leading'))] %}<option value="{{ k }}" {% if seq_options.extension_level == k %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select></label>
+    <button class="btn btn-primary" type="submit">{{ _("Compute the sequence") }}</button>
+  </form>
+  {% endif %}
+  {% if sequence %}
+  <p class="rd-muted">{{ _("Computed on") }} {{ sequence.created_at.strftime('%Y-%m-%d %H:%M') if sequence.created_at else '' }} ·
+    {{ seq_summary.increments }} {{ _("increment(s)") }} · {{ seq_summary.waves }} {{ _("wave(s)") }} · {{ seq_summary.capabilities }} {{ _("capabilities") }}
+    {% if seq_summary.groups %} · {{ seq_summary.groups }} {{ _("group(s) built together") }}{% endif %}
+    {% if seq_summary.required is defined %} · {{ seq_summary.required }} {{ _("required") }} · {{ seq_summary.deferrable }} {{ _("deferrable") }}{% endif %}
+    {% if seq_summary.reference_only %} · {{ seq_summary.reference_only }} {{ _("from reference relations only") }}{% endif %}
+    {% if seq_summary.estimated is defined %}<br>{{ _("Estimated increments") }}: {{ seq_summary.estimated }} / {{ seq_summary.estimated + seq_summary.not_estimated }}
+      {% for cur, c in (seq_summary.cost or {}).items() %} · {{ _("estimated build cost") }} {{ '{:,.0f}'.format(c.required + c.deferrable) }} {{ cur }} ({{ _("required") }} {{ '{:,.0f}'.format(c.required) }}){% endfor %}
+      {% if seq_summary.not_estimated %}<span class="rd-muted"> — {{ _("an increment without estimate lasts one wave and has no cost") }}</span>{% endif %}{% endif %}
+    {% for n in seq_summary.get('not_applied', []) %}<br>{{ _("Not applied") }}: {{ n }}{% endfor %}</p>
+  {% if seq_summary.critical_path %}
+  <h3 style="margin-bottom:0.25rem;">{{ _("Critical path") }}</h3>
+  <p style="margin-top:0;">{% for c in seq_summary.critical_path %}{% if not loop.first %} → {% endif %}<span class="dg-tag">{{ c.wave }}</span> {{ c.label }} {{ lv(c.to) }}{% endfor %}</p>
+  <p class="rd-muted" style="margin-top:0;">{{ _("Required levels reached by") }} {{ seq_summary.required_end }} ({% if seq_summary.required_end_months is defined %}{{ seq_summary.required_end_months }} {{ _("month(s) from") }}{% else %}{{ seq_summary.required_end_wave }} {{ _("wave(s) from") }}{% endif %} {{ seq_summary.start }}). {{ _("A delay on any increment of this path delays the required levels; the other increments have slack.") }}</p>
+  {% endif %}
+  {% if seq_summary.late %}
+  <div class="rd-banner rd-err" role="status">⚠ {{ _("Due dates not met by this sequence") }}:
+    {% for l in seq_summary.late %}<br>{{ l.label }} → {{ lv(l.to) }}: {{ _("due") }} {{ l.due }}, {% if l.end %}{{ _("reached") }} {{ l.end }}{% else %}{{ _("wave") }} {{ l.wave }}{% endif %}, {{ l.months_late }} {{ _("month(s) late") }}{% endfor %}
+    <br><span class="rd-muted">{{ _("To arbitrate: more capacity, shorter waves, a refined start threshold, or a renegotiated due date.") }}</span></div>
+  {% endif %}
+  {% set prop = seq_summary.get('proposal') %}
+  {% if prop %}
+  <p>✓ {{ _("Roadmap proposal") }}: {{ prop.realizations | length }} {{ _("proposed realization(s)") }}, {{ _("from") }} {{ prop.start }}, {{ prop.wave_months }} {{ _("months per wave") }} ·
+    <a href="/projects/{{ project.id }}/capability-roadmap">{{ _("Capability roadmap") }}</a>
+    {% if prop.whatif_scenario %} · <a href="/projects/{{ project.id }}/whatif/{{ prop.whatif_scenario }}">{{ _("Open in What-If") }}</a>{% endif %}</p>
+  {% elif can_write and waves %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/sequence/{{ sequence.id }}/propose" class="rd-form dg-inline">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("First wave starts (month)") }} <input type="month" name="start"></label>
+    <label>{{ _("Months per wave") }} <input type="number" name="wave_months" min="1" max="24" value="3" style="width:4rem;"></label>
+    <button class="btn" type="submit">{{ _("Propose the realizations") }}</button>
+    <span class="rd-muted">{{ _("Proposed only: one realization per capability and wave, one effect per increment. Nothing is approved; a What-If scenario opens for comparison.") }}</span>
+  </form>
+  {% endif %}
+  {% else %}
+  <p class="rd-muted">{{ _("No sequence computed yet.") }}</p>
+  {% endif %}
+</section>
+{% if sequence %}
+<section class="rd-card">
+  <h2>{{ _("Possible paths") }}</h2>
+  {% if variants %}
+  <p class="rd-muted" style="margin-top:0;">{{ _("The same situation under other options, side by side. Each is a proposal; you choose, then compute the sequence with those options.") }}</p>
+  <table class="table" style="width:100%;">
+    <thead><tr><th>{{ _("Path") }}</th><th>{{ _("Capabilities") }}</th><th>{{ _("Increments") }}</th><th>{{ _("Required") }}</th><th>{{ _("Deferrable") }}</th><th>{{ _("Waves") }}</th><th>{{ _("Critical path") }}</th><th>{{ _("Required levels by") }}</th><th>{{ _("Months") }}</th><th>{{ _("Estimated cost") }}</th><th>{{ _("Late targets") }}</th></tr></thead>
+    <tbody>{% for v in variants %}<tr><td>{{ _(v.label) }}</td><td>{{ v.capabilities }}</td><td>{{ v.increments }}</td><td>{{ v.required }}</td><td>{{ v.deferrable }}</td><td>{{ v.waves }}</td><td>{{ v.critical_length }}</td><td>{{ v.required_end or '—' }}</td><td>{{ v.months or '—' }}</td><td>{% for cur, c in (v.cost or {}).items() %}{{ '{:,.0f}'.format(c.required + c.deferrable) }} {{ cur }} {% else %}—{% endfor %}</td><td>{{ v.late }}{% if v.months_late %} ({{ v.months_late }} {{ _("months max") }}){% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}
+  <p><a class="btn" href="/projects/{{ project.id }}/diagnosis/sequence?variants=1">{{ _("Compare the possible paths") }}</a></p>
+  {% endif %}
+  <p><a href="/projects/{{ project.id }}/diagnosis/trajectory">{{ _("See the trajectory (paths, risks, timeline, costs)") }}</a></p>
+</section>
+{% endif %}
+{% set active_arb = arbitrations | selectattr('superseded_at', 'none') | list %}
+<section class="rd-card">
+  <h2>{{ _("Arbitrations of start conditions") }} <span class="dg-tag">{{ active_arb | length }}</span></h2>
+  <p class="rd-muted" style="margin-top:0;">{{ _("Every prerequisite holds, subject to the necessary and sufficient, which you arbitrate: for one step of a capability, set the level an enabler must hold, declare it not necessary, or make necessary a relation the engine only watches. An arbitration overrides the default rule and the project refinements for that step only; compute the sequence again to apply it. The history is kept.") }}</p>
+  {% if active_arb %}
+  <table class="table" style="width:100%;font-size:.82rem;text-align:left;">
+    <thead><tr><th>{{ _("Capability and step") }}</th><th>{{ _("Enabler") }}</th><th>{{ _("Decision") }}</th><th>{{ _("Why") }}</th><th></th></tr></thead>
+    <tbody>{% for a in active_arb %}
+      <tr><td>{{ dc_labels.get(a.target_dc, a.target_dc) }} → {{ lv(a.for_level) }}</td><td>{{ dc_labels.get(a.enabler_dc, a.enabler_dc) }}</td>
+        <td>{% if a.min_level %}{{ _("must hold") }} {{ lv(a.min_level) }}{% if a.perimeter %} {{ _("on") }} <strong>{{ a.perimeter }}</strong> ({{ _("partial start") }}){% endif %}{% else %}{{ _("not necessary") }}{% endif %}</td>
+        <td class="rd-muted">{{ a.why }}<br><span style="font-size:0.75rem;">{{ a.decided_at.strftime('%Y-%m-%d') if a.decided_at else '' }}</span></td>
+        <td>{% if can_write %}<form method="post" action="/projects/{{ project.id }}/diagnosis/sequence/arbitrations/{{ a.id }}/revoke"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button class="btn btn-small" type="submit">{{ _("Revoke") }}</button></form>{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}<p class="rd-muted">{{ _("No arbitration yet: the engine's reading applies. Use “Arbitrate” on an increment below.") }}</p>{% endif %}
+</section>
+{% for w in waves %}
+<section class="rd-card">
+  <h2>{{ _("Wave") }} {{ w.number }} <span class="dg-tag">{{ w.increments | length }}</span>{% if w.start %} <span class="rd-muted" style="font-size:0.8rem;">{{ w.start }} → {{ w.end }}</span>{% endif %}</h2>
+  {% for c in w.constraints %}<p class="rd-muted" style="margin:0.15rem 0;">⚑ {{ c }}</p>{% endfor %}
+  <table class="table" style="width:100%;margin-top:0.5rem;">
+    <thead><tr><th>{{ _("Capability") }}</th><th>{{ _("Increment") }}</th><th>{{ _("Role") }}</th><th>{{ _("Dimensions") }}</th><th>{{ _("Why") }}</th></tr></thead>
+    <tbody>
+    {% for i in w.increments %}
+      <tr>
+        <td><a href="/projects/{{ project.id }}/readiness/dc/{{ i.dc }}">{{ i.label }}</a> <span class="rd-muted">{{ i.dc }}</span>{% if i.group %} <span class="dg-tag">{{ _("together") }}</span>{% endif %}</td>
+        <td>{{ lv(i['from']) }} → {{ lv(i.to) }}{% if i.start %}<br><span class="rd-muted" style="font-size:0.75rem;">{{ i.start }} → {{ i.end }} ({{ i.months }} {{ _("mo") }})</span>{% endif %}
+          {% set e = i.estimate %}{% if e %}<br><span style="font-size:0.75rem;">✎ {% if e.months %}{{ e.months }} {{ _("mo") }}{% endif %}{% if e.cost is not none %} · {{ '{:,.0f}'.format(e.cost) }} {{ e.currency }}{% endif %}{% if e.reversibility %} · {{ _("hard to reverse") if e.reversibility == 'hard' else _("easy to reverse") }}{% endif %}</span>{% endif %}
+          {% if can_write %}{{ est_form(i.dc, i.to, e) }}{% endif %}</td>
+        <td>{{ {'target': _('target'), 'enabler': _('enabler'), 'extension': _('extension')}.get(i.role, i.role) }}
+          {% if i.critical %}<br><span class="dg-tag" title="{{ _('On the critical path: no slack') }}">{{ _("critical") }}</span>{% elif i.slack %}<br><span class="rd-muted">{{ _("slack") }} {{ i.slack }} {{ _("month(s)") if i.months is defined else _("wave(s)") }}</span>{% endif %}
+          {% if i.required is defined and not i.required %}<br><span class="rd-muted">{{ _("deferrable") }}</span>{% endif %}
+          {% if i.reference_only %}<br><span class="rd-muted" title="{{ _('Held only by relations of the DOM reference, not confirmed in this project') }}">{{ _("reference") }}</span>{% endif %}
+          {% if i.late %}<br>⚠ {{ i.late.months_late }} {{ _("month(s) late") }}{% endif %}</td>
+        <td>{{ i.dimensions | join(', ') }}</td>
+        <td class="rd-muted">{{ i.reason }}{% if i.after %}<br><span style="font-size:0.75rem;">{{ _("After") }}: {{ i.after | join(', ') }}</span>{% endif %}
+          {% for gt in i.gates or [] %}
+          <br><span style="font-size:0.75rem;">{% if gt.basis == 'analyst arbitration' %}⚖{% else %}⛓{% endif %} {{ gt.label }} ≥ {{ lv(gt.threshold) }} <span class="rd-muted">({{ gt.relation }}; {{ gt.basis }})</span></span>
+          {% if can_write %}{{ arb_form(i.dc, i.to, gt.enabler, gt.threshold, _("Arbitrate")) }}{% endif %}
+          {% endfor %}
+          {% for wt in i.watch or [] %}<br><span style="font-size:0.75rem;">👁 {{ _("To watch") }}: {{ dc_labels.get(wt.enabler, wt.enabler) }} — {{ wt.why }}</span>
+          {% if can_write %}{{ arb_form(i.dc, i.to, wt.enabler, 'basic', _("Make it necessary")) }}{% endif %}{% endfor %}
+          {% for pm in i.perimeters or [] %}<br><span style="font-size:0.75rem;">◐ {{ _("Starts on") }} <strong>{{ pm.perimeter }}</strong>: {{ pm.label }} {{ _("holds") }} {{ lv(pm.level) }} {{ _("there") }}</span>{% endfor %}
+          {% for ae in i.arbitrated or [] %}{% if not (i.gates or []) | selectattr('enabler', 'equalto', ae) | list %}<br><span style="font-size:0.75rem;">⚖ {{ dc_labels.get(ae, ae) }}: {{ _("not necessary for this step (analyst arbitration)") }}</span>{% endif %}{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+{% endblock %}

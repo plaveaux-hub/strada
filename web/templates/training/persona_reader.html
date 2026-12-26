@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STRADA Training — Reader Guide</title>
+<link href="/static/vendor/inter/inter.css" rel="stylesheet">
+<style>
+:root {
+  --accent: #f59e42;
+  --bg: #0c0d12; --surface: #14161e; --surface-2: #1a1d28;
+  --border: #282d3e; --text: #e4e6ed; --text-muted: #8b90a0; --text-faint: #6e7390;
+  --radius: 12px; --persona-color: #f59e42;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:0.75rem 2rem; border-bottom:1px solid var(--border); background:var(--surface); position:sticky; top:0; z-index:10; }
+.back { color:var(--text-muted); text-decoration:none; font-size:0.82rem; display:flex; align-items:center; gap:0.35rem; }
+.back:hover { color:var(--text); }
+.topbar-title { font-size:0.85rem; font-weight:600; color:var(--text-muted); }
+.persona-pill { background:rgba(245,158,66,.15); color:var(--persona-color); border:1px solid rgba(245,158,66,.25); border-radius:20px; font-size:0.75rem; font-weight:700; padding:0.25rem 0.75rem; text-transform:uppercase; letter-spacing:0.05em; }
+.hero { padding:3rem 2rem 2rem; max-width:800px; margin:0 auto; border-bottom:1px solid var(--border); }
+.hero-label { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--persona-color); margin-bottom:0.5rem; }
+.hero h1 { font-size:1.8rem; font-weight:800; letter-spacing:-0.02em; margin-bottom:0.5rem; }
+.hero-meta { font-size:0.85rem; color:var(--text-muted); display:flex; gap:1.5rem; flex-wrap:wrap; margin-bottom:1rem; }
+.hero-desc { font-size:0.92rem; color:var(--text-muted); line-height:1.65; max-width:640px; }
+.content { max-width:800px; margin:0 auto; padding:2rem; }
+.step { display:flex; gap:1.25rem; margin-bottom:2rem; padding-bottom:2rem; border-bottom:1px solid var(--border); }
+.step:last-child { border-bottom:none; }
+.step-num { width:36px; height:36px; border-radius:50%; flex-shrink:0; background:rgba(245,158,66,.12); border:1.5px solid rgba(245,158,66,.3); display:flex; align-items:center; justify-content:center; font-size:0.82rem; font-weight:800; color:var(--persona-color); }
+.step-body { flex:1; min-width:0; }
+.step-title { font-size:1rem; font-weight:700; margin-bottom:0.4rem; }
+.step-desc { font-size:0.87rem; color:var(--text-muted); line-height:1.6; margin-bottom:0.6rem; }
+.step-path { display:inline-flex; align-items:center; gap:0.3rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.3rem 0.7rem; font-size:0.78rem; font-family:monospace; color:var(--text-muted); }
+.step-note { margin-top:0.6rem; padding:0.6rem 0.85rem; background:rgba(245,158,66,.06); border-left:2px solid var(--persona-color); border-radius:0 6px 6px 0; font-size:0.82rem; color:var(--text-muted); line-height:1.5; }
+.step-note strong { color:var(--text); }
+.step-actions { margin-top:0.75rem; display:flex; flex-wrap:wrap; gap:0.5rem; }
+.action-tag { background:var(--surface-2); border:1px solid var(--border); border-radius:5px; padding:0.2rem 0.6rem; font-size:0.75rem; color:var(--text-muted); }
+.action-tag.see  { border-color:rgba(79,140,255,.3); color:#4f8cff; background:rgba(79,140,255,.06); }
+.action-tag.read { border-color:rgba(245,158,66,.3); color:#f59e42; background:rgba(245,158,66,.06); }
+.ro-banner {
+  background:rgba(245,158,66,.08); border:1px solid rgba(245,158,66,.2);
+  border-radius:var(--radius); padding:1rem 1.25rem; margin-bottom:2rem;
+  font-size:0.85rem; color:var(--text-muted); line-height:1.6;
+  display:flex; gap:0.75rem; align-items:flex-start;
+}
+.ro-icon { flex-shrink:0; color:var(--persona-color); margin-top:2px; }
+.section-header { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-faint); margin:2rem 0 1.25rem; padding-top:0.5rem; border-top:1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/training" class="back">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 2L4 7l5 5"/></svg>
+    {{ _("All guides") }}
+  </a>
+  <span class="topbar-title">STRADA Training</span>
+  <span class="persona-pill">{{ _("Reader") }}</span>
+</div>
+
+<div class="hero">
+  <div class="hero-label">{{ _("Persona — Reader") }}</div>
+  <h1>{{ _("Sophie Martin") }}</h1>
+  <div class="hero-meta">
+    <span>{{ _("Login:") }} <strong style="color:var(--persona-color);font-family:monospace">{{ _("reader.demo / Training2026!") }}</strong></span>
+    <span>{{ _("~25 min") }}</span>
+    <span>{{ _("7 steps") }}</span>
+  </div>
+  <p class="hero-desc">{{ _("You are Sophie, a senior executive following the Datacom Group data transformation. Your access is read-only. You read the results: the ExCom view, where you land, the SDRI risk index, the validated signals and the state of the data capabilities.") }}</p>
+</div>
+
+<div class="content">
+
+  <div class="ro-banner">
+    <svg class="ro-icon" width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="5"/><path d="M7 4v3"/><circle cx="7" cy="10" r="0.5" fill="currentColor"/></svg>
+    <div>As a <strong>{{ _("Reader") }}</strong>{{ _(", all forms, edit buttons, and validation actions are hidden from your view. You can navigate freely and export reports, but no data is modifiable. This is intentional — your role is strategic consumption, not analytical production.") }}</div>
+  </div>
+
+  <div class="section-header">{{ _("Strategic dashboards") }}</div>
+
+  <div class="step">
+    <div class="step-num">1</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Open the project dashboard") }}</div>
+      <div class="step-desc">Log in as <code>reader.demo</code> and open the <em>{{ _("Datacom Group") }}</em> {{ _("project. The dashboard gives you an instant view of the assessment status: activated DCs, number of validated signals, latest SDRI score, and collection run status. This is your starting point before any executive review.") }}</div>
+      <div class="step-path">{{ _("Projects → Datacom Group → Dashboard") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("KPI ribbon (signals, DCs, SDRI)") }}</span>
+        <span class="action-tag see">{{ _("Collection run timeline") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">2</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Read the SDRI — Strategic Data Risk Index") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>SDRI</strong>{{ _(". The gauge shows the composite risk score (0–100) for the project's Data Capabilities. The three tabs break this down: Score (global + by DC), Alerts (active high-risk signals), and History (how the score evolved across collection runs).") }}</div>
+      <div class="step-path">{{ _("Sidebar → SDRI") }}</div>
+      <div class="step-note"><strong>{{ _("Reading the score:") }}</strong> {{ _("The SDRI combines signal intensity, IMP weights, and the DC commitments that are not met. A score above 60 signals systemic risk requiring ExCom attention. Below 30 is healthy. The Datacom Group training data should show a moderate risk profile reflecting the seeded signals.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag read">{{ _("Score tab — global gauge and PPSD bars") }}</span>
+        <span class="action-tag read">{{ _("Alerts tab — top exposed DCs") }}</span>
+        <span class="action-tag read">{{ _("History tab — temporal evolution") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">3</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Read the DC Dashboard") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("DC Dashboard") }}</strong>{{ _(". This PPSD table shows, for each active Data Capability and for each of People, Process, System and Data, the commitment level wanted by management (the letter: Leading, On Par, Basic) and whether that commitment is met (the colour). As a reader, you cannot edit these values — but you can see which commitments are met and which are not.") }}</div>
+      <div class="step-path">{{ _("Sidebar → DC Dashboard") }}</div>
+      <div class="step-note"><strong>{{ _("What to look for:") }}</strong> {{ _("DCs with large gaps between current and target (e.g., basic → leading) are the highest-effort items. DCs flagged in red have at least one strong degradation signal. Cross-reference with the SDRI Alerts tab.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag read">PPSD dimension table</span>
+        <span class="action-tag read">{{ _("DO Cycle phase indicator") }}</span>
+        <span class="action-tag read">{{ _("Budget and roadmap columns") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("Signals and governance outputs") }}</div>
+
+  <div class="step">
+    <div class="step-num">4</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Browse validated signals") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Documents → Review") }}</strong>{{ _(". As a reader, you see all validated and reformulated signals (proposed and rejected signals are hidden). Each signal shows: the raw excerpt that triggered it, the DC it is anchored to, the PPSD dimension, direction, and the analyst's note explaining the arbitration decision.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Documents → Review") }}</div>
+      <div class="step-note"><strong>{{ _("Six pre-seeded signals:") }}</strong> {{ _("Including governance stewardship gaps, ETL infrastructure risk, data quality improvement, and an opportunity signal on the data catalogue pilot. Each is anchored to a specific DOM Data Capability.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag read">{{ _("Filter by DC, direction, or PPSD dimension") }}</span>
+        <span class="action-tag read">{{ _("Open a signal detail to see the source excerpt") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">5</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Explore the ExCom dashboards") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>ExCom</strong> {{ _("(if available in your sidebar). The ExCom views aggregate the analytical output into executive-level views: strategic exposure by BT, investment and roadmap positioning, and risk summary. These are designed to be presented in a steering committee without requiring DOM literacy.") }}</div>
+      <div class="step-path">{{ _("Sidebar → ExCom → Roadmap Exposure") }}</div>
+      <div class="step-actions">
+        <span class="action-tag read">{{ _("Strategic exposure heatmap") }}</span>
+        <span class="action-tag read">{{ _("Budget and roadmap view") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">6</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Explore the DOM Taxonomy") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>DOM Taxonomy</strong> {{ _("in the top navigation. As a reader, this is a powerful reference — it explains what each Data Capability means, its definition, primary focus, and the 15 standard sections (strategy, governance, economics, operations, measurement…). Click any DC you saw in the SDRI or DC State to read its full profile.") }}</div>
+      <div class="step-path">{{ _("Top nav → DOM Taxonomy") }}</div>
+      <div class="step-note"><strong>{{ _("Recommended DCs to explore:") }}</strong> GOVERN.L2.2 — Data Governance &amp; Oversight (central to the Datacom signals), and BUILD.L2.1 — Data Transport (the ETL infrastructure risk).</div>
+      <div class="step-actions">
+        <span class="action-tag read">{{ _("Taxonomy tree — GOVERN macro-process") }}</span>
+        <span class="action-tag read">DC detail panel — 15 sections</span>
+        <span class="action-tag read">{{ _("Click the ? button next to any DC in the matrix") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">7</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Take away what the work produced") }}</div>
+      <div class="step-desc">{{ _("You need nobody to export: the ExCom page gives a PDF and a PowerPoint, and a decision case gives its Decision Pack. Value of the work shows what the evidence changed, the Evidence map how fresh it is on each capability, and Reviews holds the published cadenced reviews.") }}</div>
+      <div class="step-path">{{ _("Sidebar → ExCom, Value of the work, Evidence map, Reviews") }}</div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

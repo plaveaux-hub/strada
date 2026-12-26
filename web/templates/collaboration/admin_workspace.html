@@ -1,0 +1,601 @@
+{% extends "base.html" %}
+{% block title %}Admin Workspace — {{ project.name }} — STRADA{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── DC Table Horizontal Design — Admin Workspace ── */
+.ex-data-table.aw-dc-table th{background:var(--nav-bg);color:#fff;font-size:0.75rem;font-weight:600;padding:0.5rem 0.75rem;text-align:left;white-space:nowrap;}
+.ex-data-table.aw-dc-table td{padding:0.4rem 0.75rem;border-bottom:1px solid var(--border);font-size:0.81rem;vertical-align:middle;}
+.ex-data-table.aw-dc-table tbody tr:last-child td{border-bottom:none;}
+.aw-l0-row td{background:var(--surface-2);border-bottom:2px solid var(--border);font-size:0.75rem;letter-spacing:0.07em;}
+.aw-l1-row td{border-bottom:1px solid var(--border);}
+.aw-l2-row{display:none;}
+.aw-l2-row.visible{display:table-row;}
+.aw-l2-row td{background:var(--surface);border-bottom:1px solid var(--border);}
+.ex-data-table.aw-dc-table .mx-hdr-btn{width:18px;height:18px;font-size:0.75rem;}
+.ex-data-table.aw-dc-table .mx-hdr-toggle{width:20px;height:20px;font-size:0.75rem;font-weight:700;border:1.5px solid var(--text-muted);color:var(--text);border-radius:4px;}
+</style>
+<script nonce="{{ csp_nonce() }}">
+function awToggleMacro(btn) {
+    var macroId = btn.dataset.macro;
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '\u2212' : '+';
+    document.querySelectorAll('tr.aw-l1-row[data-macro="' + macroId + '"]').forEach(function(r) {
+        r.style.display = expanding ? '' : 'none';
+        if (!expanding) {
+            var l1Id = r.dataset.l1;
+            var l1Btn = r.querySelector('.mx-hdr-toggle[data-l1]');
+            if (l1Btn) l1Btn.textContent = '+';
+            document.querySelectorAll('tr.aw-l2-row[data-l1="' + l1Id + '"]').forEach(function(l2r) {
+                l2r.classList.remove('visible'); l2r.style.display = 'none';
+            });
+        }
+    });
+}
+function awToggleL2(btn) {
+    var l1Id = btn.dataset.l1;
+    var expanding = btn.textContent.trim() === '+';
+    btn.textContent = expanding ? '\u2212' : '+';
+    document.querySelectorAll('tr.aw-l2-row[data-l1="' + l1Id + '"]').forEach(function(r) {
+        r.classList.toggle('visible', expanding);
+        r.style.display = expanding ? '' : 'none';
+    });
+}
+</script>
+{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <span>{{ _("Admin Workspace") }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+.aw-root { display:flex; flex-direction:column; gap:1.5rem; padding-bottom:2rem; }
+
+/* Header */
+.aw-header {
+    display:flex; align-items:flex-start; gap:1.25rem;
+    padding:1.25rem 1.5rem;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius-lg,14px); position:relative; overflow:hidden;
+}
+.aw-header::before {
+    content:''; position:absolute; inset:0;
+    background:linear-gradient(135deg,rgba(91,79,211,.07) 0%,transparent 55%);
+    pointer-events:none;
+}
+.aw-hicon {
+    width:46px; height:46px; border-radius:12px; flex-shrink:0;
+    background:linear-gradient(135deg,var(--strada-accent,#5B4FD3),#818cf8);
+    display:flex; align-items:center; justify-content:center;
+    font-size:1.3rem; box-shadow:0 4px 14px rgba(91,79,211,.28);
+}
+.aw-htitle { font-size:1.3rem; font-weight:800; margin:0 0 .2rem; letter-spacing:-.02em; color:var(--text); }
+.aw-hsub   { font-size:.8rem; color:var(--text-muted); margin:0; }
+.aw-hactions { margin-left:auto; display:flex; gap:.5rem; flex-shrink:0; align-items:center; }
+
+/* KPI strip */
+.aw-kpis { display:grid; grid-template-columns:repeat(5,1fr); gap:.75rem; }
+.aw-kpi {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius-md,10px);
+    padding:1rem 1.1rem; position:relative; overflow:hidden;
+    transition:box-shadow .15s;
+}
+.aw-kpi:hover { box-shadow:0 4px 18px rgba(0,0,0,.09); }
+.aw-kpi-bar { position:absolute; top:0; left:0; right:0; height:3px; border-radius:10px 10px 0 0; }
+.aw-kpi-val { font-size:1.9rem; font-weight:900; line-height:1; letter-spacing:-.03em; margin-top:.2rem; }
+.aw-kpi-lbl { font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--text-muted); margin-top:.3rem; }
+
+/* 3-col layout */
+.aw-cols { display:grid; grid-template-columns:260px 1fr 240px; gap:1rem; align-items:start; }
+
+/* Section card */
+.aw-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md,10px); overflow:hidden; }
+.aw-card-head {
+    padding:.6rem 1rem; background:var(--surface-2);
+    border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between; gap:.5rem;
+    position:sticky; top:0; z-index:2;
+}
+.aw-card-title {
+    font-size:0.75rem; font-weight:700; text-transform:uppercase;
+    letter-spacing:.07em; color:var(--text);
+    display:flex; align-items:center; gap:.35rem;
+}
+.aw-badge {
+    font-size:0.75rem; font-weight:700;
+    padding:.08rem .4rem; border-radius:20px;
+    background:var(--surface); border:1px solid var(--border);
+    color:var(--text-muted);
+}
+
+/* Analyst rows */
+.al-row { border-bottom:1px solid var(--border); }
+.al-row:last-child { border-bottom:none; }
+.al-head {
+    display:flex; align-items:center; gap:.6rem;
+    padding:.65rem 1rem; cursor:pointer; transition:background .1s;
+}
+.al-head:hover { background:var(--surface-2); }
+.al-av {
+    width:28px; height:28px; border-radius:50%; flex-shrink:0;
+    background:linear-gradient(135deg,var(--strada-accent,#5B4FD3),#818cf8);
+    display:flex; align-items:center; justify-content:center;
+    font-size:0.75rem; font-weight:800; color:#fff;
+}
+.al-name { font-size:.8rem; font-weight:600; color:var(--text); flex:1; }
+.al-pct  { font-size:0.75rem; font-weight:700; min-width:30px; text-align:right; }
+.al-chev { font-size:0.75rem; color:var(--text-muted); transition:transform .2s; }
+.al-chev.open { transform:rotate(180deg); }
+
+.al-dcs { display:none; }
+.al-dcs.open { display:block; }
+.al-dc {
+    display:flex; align-items:center; gap:.45rem;
+    padding:.4rem 1rem .4rem 2.4rem;
+    border-top:1px solid var(--border);
+    cursor:pointer; transition:background .1s; font-size:.76rem;
+}
+.al-dc:hover { background:var(--surface-2); }
+.do-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.al-dc-name { flex:1; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.al-dc-pct  { font-size:0.75rem; color:var(--text-muted); min-width:26px; text-align:right; }
+.al-dc-sel  {
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:5px; padding:.12rem .3rem;
+    color:var(--text); font-size:0.75rem; cursor:pointer; max-width:100px;
+}
+.al-dc-sel:focus { outline:none; border-color:var(--strada-accent,#5B4FD3); }
+
+/* Unassigned */
+.ua-row {
+    display:grid; grid-template-columns:1fr auto; align-items:center;
+    gap:.65rem; padding:.55rem 1rem;
+    border-bottom:1px solid var(--border); transition:background .1s;
+}
+.ua-row:last-child { border-bottom:none; }
+.ua-row:hover { background:var(--surface-2); }
+.ua-name { font-size:.8rem; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ua-id   { font-size:0.75rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ua-sel  {
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:6px; padding:.2rem .35rem;
+    color:var(--text); font-size:0.75rem; cursor:pointer; min-width:110px;
+}
+.ua-sel:focus { outline:none; border-color:var(--strada-accent,#5B4FD3); }
+
+/* Stale alert */
+.stale-banner {
+    background:var(--surface); border:1px solid rgba(239,68,68,.35);
+    border-radius:var(--radius-md,10px); overflow:hidden;
+}
+.stale-banner-head {
+    padding:.6rem 1rem; background:rgba(239,68,68,.06);
+    border-bottom:1px solid rgba(239,68,68,.2);
+    display:flex; align-items:center; justify-content:space-between;
+}
+.stale-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); }
+.stale-row {
+    display:flex; align-items:center; gap:.6rem;
+    padding:.5rem 1rem; border-bottom:1px solid var(--border);
+    transition:background .1s;
+}
+.stale-row:hover { background:rgba(239,68,68,.04); }
+.stale-name { flex:1; font-size:.78rem; font-weight:600; color:var(--text);
+              min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stale-date { font-size:0.75rem; color:#ef4444; white-space:nowrap; }
+
+/* Activity */
+.act-row {
+    display:flex; align-items:flex-start; gap:.6rem;
+    padding:.55rem 1rem; border-bottom:1px solid var(--border); font-size:.76rem;
+}
+.act-row:last-child { border-bottom:none; }
+.act-dot { width:6px; height:6px; border-radius:50%; background:var(--strada-accent,#5B4FD3);
+           flex-shrink:0; margin-top:.35rem; }
+.act-action { font-weight:600; color:var(--text); }
+.act-meta   { font-size:0.75rem; color:var(--text-muted); margin-top:.1rem; }
+
+/* Empty */
+.aw-empty {
+    padding:2.5rem 1rem; text-align:center;
+    color:var(--text-muted); font-size:.8rem;
+    display:flex; flex-direction:column; align-items:center; gap:.4rem;
+}
+.aw-empty-icon { font-size:1.4rem; opacity:.4; }
+
+/* Saving */
+.aw-saving { position:fixed; bottom:1.25rem; right:1.25rem; z-index:999; display:none; }
+.aw-saving.show { display:flex; }
+.aw-saving-pill {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:8px; padding:.35rem .85rem;
+    font-size:.76rem; color:var(--text);
+    display:flex; align-items:center; gap:.4rem;
+    box-shadow:0 4px 20px rgba(0,0,0,.14);
+}
+</style>
+
+<div class="aw-root">
+
+<!-- ═══ HEADER ═══ -->
+<div class="aw-header">
+    <div class="aw-hicon">🛠</div>
+    <div>
+        <h1 class="aw-htitle">{{ _("Admin Workspace") }}</h1>
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["workspace",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+        <p class="aw-hsub">{{ _("%(name)s · DC assignment &amp; supervision", name=project.name) }}</p>
+    </div>
+    <div class="aw-hactions">
+        <a href="/projects/{{ project.id }}?overview" class="btn btn-secondary btn-sm">{{ _("Project overview") }}</a>
+        <a href="/projects/{{ project.id }}/dc-dashboard" class="btn btn-secondary btn-sm">{{ _("DC Dashboard") }}</a>
+        <a href="/projects/{{ project.id }}/settings" class="btn btn-secondary btn-sm">{{ _("Settings") }}</a>
+    </div>
+</div>
+
+<!-- ═══ KPI STRIP ═══ -->
+<div class="aw-kpis">
+{% set kpis = [
+    (stats.total_dc,          'Active DCs',  'var(--strada-accent,#5B4FD3)', 'var(--strada-accent,#5B4FD3)'),
+    (stats.total_assigned,    'Assigned',    '#0F9B7E',                      '#0F9B7E'),
+    (stats.unassigned,        'Unassigned',
+        '#ef4444' if stats.unassigned > 0 else '#22c55e',
+        '#ef4444' if stats.unassigned > 0 else '#22c55e'),
+    (stats.coverage_pct,      'Coverage %',
+        '#22c55e' if stats.coverage_pct == 100 else '#C47B0C' if stats.coverage_pct > 50 else '#ef4444',
+        '#22c55e' if stats.coverage_pct == 100 else '#C47B0C' if stats.coverage_pct > 50 else '#ef4444'),
+    (stats.get('stale',0),    'Stale DCs',
+        '#ef4444' if stats.get('stale',0) > 0 else '#22c55e',
+        '#ef4444' if stats.get('stale',0) > 0 else '#22c55e'),
+] %}
+{% for val, lbl, color, bar in kpis %}
+<div class="aw-kpi">
+    <div class="aw-kpi-bar" style="background:{{ bar }};"></div>
+    <div class="aw-kpi-val" style="color:{{ color }};">{{ val }}</div>
+    <div class="aw-kpi-lbl">{{ lbl }}</div>
+</div>
+{% endfor %}
+</div>
+
+<!-- ═══ STALE ALERT ═══ -->
+{% if stale_dcs is defined and stale_dcs %}
+<div class="stale-banner">
+    <div class="stale-banner-head">
+        <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#ef4444;">
+            {{ _("⚠ Stale DCs — no progress for 14+ days") }}
+        </span>
+        <span style="font-size:0.75rem;font-weight:700;color:#ef4444;">{{ stale_dcs|length }}</span>
+    </div>
+    <div class="stale-grid">
+    {% for dc in stale_dcs %}
+    <div class="stale-row">
+        <div style="flex:1;min-width:0;">
+            <div class="stale-name">{{ dc.dc_label }}</div>
+            {% if dc.assignee_name %}<div style="font-size:0.75rem;color:var(--text-muted);">{{ dc.assignee_name }}</div>{% endif %}
+        </div>
+        <div class="stale-date">{{ dc.last_change }}</div>
+        <a href="/projects/{{ project.id }}/dc-dashboard/{{ dc.dc_anchor_id }}"
+           class="btn btn-secondary btn-sm" style="font-size:0.75rem;padding:.12rem .45rem;flex-shrink:0;">{{ _("View →") }}</a>
+    </div>
+    {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% include "collaboration/_admin_setup.html" %}
+
+<!-- ═══ 3-COLUMN BODY ═══ -->
+{% if backlog %}
+<div class="aw-card" style="margin-bottom:1rem;">
+    <div class="aw-card-head">
+        <span class="aw-card-title">{{ _("Signals waiting for arbitration") }}</span>
+        <span class="aw-badge">{{ backlog | sum(attribute='waiting') }}</span>
+    </div>
+    <table class="data-table" style="font-size:0.8rem;">
+        <thead><tr><th>{{ _("DC holder") }}</th><th>{{ _("Waiting") }}</th><th>{{ _("Over 7 days") }}</th><th>{{ _("Oldest") }}</th></tr></thead>
+        <tbody>
+        {% for r in backlog %}
+        <tr>
+            <td>{{ r.name if r.user_id else _("Nobody — DC to assign") }}</td>
+            <td>{{ r.waiting }}</td>
+            <td{% if r.stale %} style="color:var(--danger);font-weight:600;"{% endif %}>{{ r.stale }}</td>
+            <td>{{ ngettext("%(num)s day", "%(num)s days", r.oldest_days) }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<div class="aw-cols">
+
+<!-- Col 1 : Analyst assignment -->
+<div class="aw-card">
+    <div class="aw-card-head">
+        <span class="aw-card-title">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="5" r="3"/><path d="M1 14c0-3 2-5 5-5"/><circle cx="12" cy="10" r="3"/><path d="M9 14h6"/></svg>
+            {{ _("By analyst") }}
+        </span>
+        <span class="aw-badge">{{ stats.analysts }}</span>
+    </div>
+
+    {% set do_colors = {
+        'not_started':            '#94a3b8',
+        'impact_assessed':        '#3B6FE8',
+        'analysis_completed':     '#0F9B7E',
+        'evidences_demonstrated': '#5B4FD3',
+        'plan_established':       '#C47B0C',
+        'plan_transmitted':       '#22c55e',
+    } %}
+
+    {% if by_analyst %}
+    {% for uid, data in by_analyst.items() %}
+    <div class="al-row">
+        <div class="al-head" data-on-click='[["call","toggleAl",[{{ (uid)|tojson }}],0]]'>
+            <div class="al-av">{{ data.user.display_name[0].upper() if data.user else '?' }}</div>
+            <span class="al-name">{{ data.user.display_name if data.user else 'Unknown' }}</span>
+            <span style="font-size:0.75rem;color:var(--text-muted);margin-right:.2rem;">{{ data.dcs|length }} DC</span>
+            <span class="al-pct" style="color:{% if data.avg_pct >= 80 %}#22c55e{% elif data.avg_pct >= 40 %}#C47B0C{% else %}var(--text-muted){% endif %};">{{ data.avg_pct }}%</span>
+            <span class="al-chev" id="chev-{{ uid }}">▾</span>
+        </div>
+        <div class="al-dcs" id="al-{{ uid }}">
+            {% for dc in data.dcs %}
+            <div class="al-dc" data-on-click='[["nav",{{ ("/projects/" ~ ((project.id)|string) ~ "/dc-dashboard/" ~ ((dc.dc_anchor_id)|string))|tojson }}]]'>
+                <div class="do-dot" style="background:{{ do_colors.get(dc.do_cycle_state,'#94a3b8') }};"></div>
+                <span class="al-dc-name" title="{{ dc.dc_label }}">{{ dc.dc_label }}</span>
+                <span class="al-dc-pct">{{ dc.do_cycle_pct }}%</span>
+                <select class="al-dc-sel" data-stop
+                        data-on-change='[["call","reassign",[{{ (((dc.dc_anchor_id)|string))|tojson }},{"$":"value"},{"$":"el"}],0]]'>
+                    <option value="{{ uid }}" selected>{{ _("— keep —") }}</option>
+                    {% for u in all_users %}{% if u.id != uid %}<option value="{{ u.id }}">{{ u.display_name }}</option>{% endif %}{% endfor %}
+                    <option value="null">{{ _("Unassign") }}</option>
+                </select>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="aw-empty"><div class="aw-empty-icon">👥</div>{{ _("No DCs assigned yet.") }}</div>
+    {% endif %}
+</div>
+
+<!-- Col 2 : All DCs — DC Table Horizontal Design -->
+<div class="aw-card" style="overflow:visible;">
+    <div class="aw-card-head">
+        <span class="aw-card-title">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="2" width="12" height="12" rx="2"/><line x1="8" y1="5" x2="8" y2="11"/><line x1="5" y1="8" x2="11" y2="8"/></svg>
+            {{ _("Data Capabilities") }}
+        </span>
+        <span class="aw-badge" style="{% if stats.unassigned > 0 %}color:#ef4444;border-color:rgba(239,68,68,.3);{% else %}color:#22c55e;{% endif %}">{{ _("%(unassigned)s unassigned", unassigned=stats.unassigned) }}</span>
+    </div>
+    {#
+      6-column layout — DC Table Horizontal Design spec:
+      Col 1 (36px) — toggle +/−   L0 and L1 only
+      Col 2 (40%)  — DC label     indented by level, italic if inactive
+      Col 3 (32px) — ?
+      Col 4        — DO Cycle state
+      Col 5        — DO Cycle %
+      Col 6        — Assign to (select)
+    #}
+    <table class="ex-data-table aw-dc-table" style="table-layout:fixed;width:100%;border-radius:0;border:none;">
+      <colgroup>
+        <col style="width:36px;">
+        <col style="width:40%;">
+        <col style="width:32px;">
+        <col>
+        <col style="width:60px;">
+        <col style="width:140px;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th style="border-radius:0;"></th>
+          <th style="border-radius:0;">{{ _("Data Capability") }}</th>
+          <th style="border-radius:0;"></th>
+          <th style="border-radius:0;">{{ _("DO Cycle") }}</th>
+          <th style="text-align:center;border-radius:0;">%</th>
+          <th style="border-radius:0;">{{ _("Assign to") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% set aw_ns = namespace(cur_macro='', cur_macro_id='') %}
+      {% for dc in aw_full_tree %}
+      {% set _level  = dc.dc_level %}
+      {% set _active = dc.dc_id in aw_active_ids %}
+      {% set _info   = aw_all_dc_info.get(dc.dc_id) %}
+
+      {# ── L0 macro row ── #}
+      {% if _level == 'macro_process' %}
+      {% set aw_ns.cur_macro    = dc.dc_name %}
+      {% set aw_ns.cur_macro_id = dc.dc_id %}
+      <tr class="cap-row-l0 aw-l0-row" data-macro="{{ dc.dc_id }}">
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-toggle" data-macro="{{ dc.dc_id }}" data-tree="aw-macro"
+                  data-on-click='[["stop"],["call","awToggleMacro",[{"$":"el"}],0]]' title="{{ _('Fold/unfold') }}">−</button>
+        </td>
+        <td style="font-weight:700;"><span class="cap-l0-name">{{ dc.dc_name }}</span></td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('View macro details') }}">?</button>
+        </td>
+        <td colspan="3"></td>
+      </tr>
+
+      {# ── L1 capability row ── #}
+      {% elif _level == 'l2_capability' %}
+      <tr class="aw-l1-row aw-macro-{{ aw_ns.cur_macro_id | replace('.','_') }}"
+          data-l1="{{ dc.dc_id }}" data-macro="{{ aw_ns.cur_macro_id }}">
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-toggle" data-l1="{{ dc.dc_id }}" data-tree="aw"
+                  data-on-click='[["stop"],["call","awToggleL2",[{"$":"el"}],0]]' title="{{ _('Show/hide sub-capabilities') }}">+</button>
+        </td>
+        <td style="padding-left:2.5rem;font-weight:600;{% if not _active %}font-style:italic;color:var(--text-muted);{% endif %}">
+          {% if _active %}<a href="/projects/{{ project.id }}/dc-dashboard/{{ dc.dc_id }}" style="color:var(--text);text-decoration:none;">{{ dc.dc_name }}</a>
+          {% else %}{{ dc.dc_name }}{% endif %}
+          <div style="font-size:0.75rem;color:var(--text-muted);">{{ dc.dc_id }}</div>
+        </td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('DOM details') }}">?</button>
+        </td>
+        {% if _info %}
+        <td style="font-size:0.75rem;">
+          <span style="color:{% if _info.do_cycle_state == 'plan_transmitted' %}var(--success){% elif _info.do_cycle_state == 'not_started' %}var(--text-muted){% else %}var(--strada-accent){% endif %};">
+            {{ _info.do_cycle_state|replace('_',' ')|title if _info.do_cycle_state else '—' }}
+          </span>
+        </td>
+        <td style="text-align:center;font-size:0.75rem;color:var(--text-muted);">{{ _info.do_cycle_pct }}%</td>
+        <td>
+          {% if not _info.assigned_to %}
+          <select class="ua-sel" style="width:100%;font-size:0.75rem;" data-on-change='[["call","reassign",[{{ (((dc.dc_id)|string))|tojson }},{"$":"value"},{"$":"el"}],0]]'>
+            <option value="">{{ _("— Assign to —") }}</option>
+            {% for u in all_users %}<option value="{{ u.id }}">{{ u.display_name }}</option>{% endfor %}
+          </select>
+          {% else %}
+          <span style="font-size:0.75rem;color:var(--text-muted);">{{ _info.get('assignee_name','') or 'Assigned' }}</span>
+          {% endif %}
+        </td>
+        {% else %}
+        <td colspan="3" style="font-size:0.75rem;color:var(--text-faint);text-align:center;font-style:italic;">{{ _("not activated") }}</td>
+        {% endif %}
+      </tr>
+
+      {# ── L2 sub-capability row ── #}
+      {% elif _level == 'l3_sub_capability' %}
+      {% set _bl1 = aw_l1_of.get(dc.dc_id, dc.dc_id) %}
+      <tr class="aw-l2-row aw-macro-{{ aw_ns.cur_macro_id | replace('.','_') }}"
+          data-l1="{{ _bl1 }}" data-macro="{{ aw_ns.cur_macro_id }}" style="display:none;">
+        <td></td>
+        <td style="padding-left:5rem;{% if not _active %}font-style:italic;color:var(--text-muted);{% endif %}">
+          {% if _active %}<a href="/projects/{{ project.id }}/dc-dashboard/{{ dc.dc_id }}" style="color:var(--text);text-decoration:none;">{{ dc.dc_name }}</a>
+          {% else %}{{ dc.dc_name }}{% endif %}
+          <div style="font-size:0.75rem;color:var(--text-muted);">{{ dc.dc_id }}</div>
+        </td>
+        <td style="text-align:center;">
+          <button class="mx-hdr-btn mx-hdr-info" data-on-click='[["stop"],["when_fn","openDomInfo",[["call","openDomInfo",[{{ (((dc.dc_id)|string))|tojson }},{"$":"event"}],0]]]]' title="{{ _('DOM details') }}">?</button>
+        </td>
+        {% if _info %}
+        <td style="font-size:0.75rem;">
+          <span style="color:{% if _info.do_cycle_state == 'plan_transmitted' %}var(--success){% elif _info.do_cycle_state == 'not_started' %}var(--text-muted){% else %}var(--strada-accent){% endif %};">
+            {{ _info.do_cycle_state|replace('_',' ')|title if _info.do_cycle_state else '—' }}
+          </span>
+        </td>
+        <td style="text-align:center;font-size:0.75rem;color:var(--text-muted);">{{ _info.do_cycle_pct }}%</td>
+        <td>
+          {% if not _info.assigned_to %}
+          <select class="ua-sel" style="width:100%;font-size:0.75rem;" data-on-change='[["call","reassign",[{{ (((dc.dc_id)|string))|tojson }},{"$":"value"},{"$":"el"}],0]]'>
+            <option value="">{{ _("— Assign to —") }}</option>
+            {% for u in all_users %}<option value="{{ u.id }}">{{ u.display_name }}</option>{% endfor %}
+          </select>
+          {% else %}
+          <span style="font-size:0.75rem;color:var(--text-muted);">{{ _info.get('assignee_name','') or 'Assigned' }}</span>
+          {% endif %}
+        </td>
+        {% else %}
+        <td colspan="3" style="font-size:0.75rem;color:var(--text-faint);text-align:center;font-style:italic;">{{ _("not activated") }}</td>
+        {% endif %}
+      </tr>
+      {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+</div>
+
+<!-- Col 3 : Recent activity -->
+<div class="aw-card">
+    <div class="aw-card-head">
+        <span class="aw-card-title">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><polyline points="8 5 8 8 10 10"/></svg>
+            {{ _("Recent activity") }}
+        </span>
+    </div>
+    {% if recent_activity %}
+    {% for entry in recent_activity %}
+    <div class="act-row">
+        <div class="act-dot"></div>
+        <div>
+            <div class="act-action">{{ entry.action | replace('_',' ') | title }}{% if entry.entity_type %} <span style="font-weight:400;color:var(--text-muted);">· {{ entry.entity_type }}</span>{% endif %}</div>
+            <div class="act-meta">{% if entry.user %}{{ entry.user.display_name }} · {% endif %}{{ entry.timestamp.strftime('%d %b %H:%M') }}{% if entry.description %} · {{ entry.description[:55] }}{% if entry.description|length > 55 %}…{% endif %}{% endif %}</div>
+        </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="aw-empty"><div class="aw-empty-icon">📭</div>{{ _("No recent activity.") }}</div>
+    {% endif %}
+</div>
+
+</div><!-- /aw-cols -->
+</div><!-- /aw-root -->
+
+<div class="aw-saving" id="aw-saving">
+    <div class="aw-saving-pill">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--strada-accent,#5B4FD3)" stroke-width="2.5" stroke-linecap="round">
+            <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
+            <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/>
+            <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+            <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/>
+        </svg>
+        {{ _("Saving…") }}
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Could not assign DC.": _("Could not assign DC."), "Network error.": _("Network error.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+const PROJECT_ID = {{ project.id }};
+
+function toggleAl(uid) {
+    const dcs  = document.getElementById('al-' + uid);
+    const chev = document.getElementById('chev-' + uid);
+    if (!dcs) return;
+    const open = dcs.classList.toggle('open');
+    if (chev) chev.classList.toggle('open', open);
+}
+
+async function reassign(dcId, userId, sel) {
+    if (!userId) return;
+    const saving = document.getElementById('aw-saving');
+    if (saving) saving.classList.add('show');
+    sel.disabled = true;
+    const body = { analyst_user_id: (userId === 'null' || userId === '') ? null : parseInt(userId) };
+    try {
+        const resp = await apiFetch(
+            `/api/v1/projects/${PROJECT_ID}/dc-dashboard/${encodeURIComponent(dcId)}/assign`,
+            { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }
+        );
+        if (resp.ok) {
+            const row = sel.closest('.al-dc, .ua-row');
+            if (row) { row.style.transition='opacity .22s'; row.style.opacity='0'; }
+            setTimeout(() => window.location.reload(), 280);
+        } else {
+            const err = await resp.json().catch(()=>({}));
+            alert('Error: ' + (err.detail || _t('Could not assign DC.')));
+            sel.disabled = false;
+            if (saving) saving.classList.remove('show');
+        }
+    } catch(e) {
+        console.error(e);
+        alert(_t('Network error.'));
+        sel.disabled = false;
+        if (saving) saving.classList.remove('show');
+    }
+}
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "workspace" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

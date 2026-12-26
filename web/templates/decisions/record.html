@@ -1,0 +1,480 @@
+{% extends "base.html" %}
+{% block title %}Decision Record — {{ case.title[:50] }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/decisions">{{ _("Decisions") }}</a> /
+    <a href="/projects/{{ project.id }}/decisions/{{ case.id }}">{{ case.title[:40] }}</a> /
+    <strong>{{ _("Record") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h1 class="page-title">{{ _("Decision Record") }}</h1>
+        <p class="page-subtitle">{{ _("Ph5 DOM-DL — Consolidated audit trail: causal tree · options · HITL chain · projection · drift · learning") }}</p>
+    </div>
+    <div class="page-header-actions">
+        <a href="/projects/{{ project.id }}/decisions/{{ case.id }}" class="btn btn-ghost">
+            {{ _("← Case #%(id)s", id=case.id) }}
+        </a>
+        {% if is_writer %}
+        <button class="btn btn-ghost btn-sm" data-on-click='[["call","exportRecord",["json"],0]]'
+                title="{{ _('Download decision record as JSON') }}">{{ _("⬇ JSON") }}</button>
+        {% endif %}
+    </div>
+</div>
+
+{% if not record %}
+<div class="empty-state">
+    <p class="empty-title">{{ _("Record not available") }}</p>
+    <p class="empty-body">{{ _("The decision record could not be generated for this case.") }}</p>
+</div>
+{% else %}
+
+{# ── Summary KPIs ────────────────────────────────────────────────────────── #}
+{% set s = record.summary %}
+<div class="kpi-row" style="margin-bottom:1.5rem;">
+    <div class="kpi-card">
+        <div class="kpi-val">{{ s.options_evaluated }}</div>
+        <div class="kpi-lbl">{{ _("Options evaluated") }}</div>
+    </div>
+    <div class="kpi-card {% if s.validation_steps >= 2 %}kpi-success{% endif %}">
+        <div class="kpi-val">{{ s.validation_steps }}</div>
+        <div class="kpi-lbl">{{ _("HITL validation steps") }}</div>
+    </div>
+    <div class="kpi-card {% if s.drift_events_total > 0 %}kpi-warning{% endif %}">
+        <div class="kpi-val">{{ s.drift_events_total }}</div>
+        <div class="kpi-lbl">{{ _("Drift events") }}</div>
+    </div>
+    <div class="kpi-card {% if s.discovery_learnings > 0 %}kpi-success{% endif %}">
+        <div class="kpi-val">{{ s.discovery_learnings }}</div>
+        <div class="kpi-lbl">{{ _("Discovery learnings") }}</div>
+    </div>
+</div>
+
+{# ── Tab bar ─────────────────────────────────────────────────────────────── #}
+<div class="tab-bar" style="margin-bottom:1.25rem;">
+    <button class="tab-btn active" data-on-click='[["call","switchTab",["overview",{"$":"el"}],0]]'>{{ _("📋 Overview") }}</button>
+    <button class="tab-btn" data-on-click='[["call","switchTab",["causal",{"$":"el"}],0]]'>{{ _("🌳 Causal Tree") }}</button>
+    <button class="tab-btn" data-on-click='[["call","switchTab",["options",{"$":"el"}],0]]'>{{ _("⚖ Options") }}</button>
+    <button class="tab-btn" data-on-click='[["call","switchTab",["hitl",{"$":"el"}],0]]'>
+        ✋ HITL Chain
+        {% if s.validation_steps %}<span class="badge" style="margin-left:6px;">{{ s.validation_steps }}</span>{% endif %}
+    </button>
+    <button class="tab-btn" data-on-click='[["call","switchTab",["drift",{"$":"el"}],0]]'>
+        📡 Drift
+        {% if s.drift_events_total %}<span class="badge badge-warning" style="margin-left:6px;">{{ s.drift_events_total }}</span>{% endif %}
+    </button>
+    <button class="tab-btn" data-on-click='[["call","switchTab",["learning",{"$":"el"}],0]]'>{{ _("🔄 Learning") }}</button>
+    {% if ai_policy %}
+    <button class="tab-btn" data-on-click='[["call","switchTab",["ai_policy",{"$":"el"}],0]]'>{{ _("🤖 AI Policy") }}</button>
+    {% endif %}
+</div>
+
+{# ══ OVERVIEW ════════════════════════════════════════════════════════════════ #}
+<div id="tab-overview">
+<div class="card" style="padding:1.25rem;margin-bottom:1rem;">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0 0 0.75rem;">{{ _("Case metadata") }}</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0.5rem;">
+        {% for label, val in [
+            ('Status', record.case.status),
+            ('Trigger', record.case.trigger_type),
+            ('Severity', record.case.severity),
+            ('DC Anchor', record.case.dc_anchor_id or '—'),
+            ('No-option', 'YES' if record.case.no_option_detected else 'No'),
+            ('Created', record.case.created_at | format_date),
+        ] %}
+        <div style="font-size:0.78rem;">
+            <span style="color:var(--text-muted);display:block;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;">{{ label }}</span>
+            <strong>{{ val }}</strong>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+{% if record.brief %}
+<div class="card" style="padding:1.25rem;margin-bottom:1rem;">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0 0 0.75rem;">{{ _("Decision Brief") }}</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+        {% if record.brief.authority_level %}
+        <div>
+            <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">{{ _("Authority Level") }}</div>
+            <span class="badge auth-{{ record.brief.authority_level }}"
+                  style="font-size:0.75rem;font-weight:700;">{{ record.brief.authority_level|replace('_',' ')|title }}</span>
+        </div>
+        {% endif %}
+        {% if record.brief.recommendation_status %}
+        <div>
+            <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">{{ _("Recommendation") }}</div>
+            <strong style="font-size:0.82rem;">{{ record.brief.recommendation_status|replace('_',' ')|title }}</strong>
+        </div>
+        {% endif %}
+    </div>
+    {% if record.brief.context %}
+    <div style="margin-top:0.75rem;font-size:0.82rem;color:var(--text);">
+        <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.3rem;">{{ _("Context") }}</div>
+        {{ record.brief.context[:500] }}{% if record.brief.context|length > 500 %}…{% endif %}
+    </div>
+    {% endif %}
+    {% if record.brief.source_artefacts %}
+    <div style="margin-top:0.75rem;">
+        <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.3rem;">{{ _("Source artefacts consumed (P2 Artefact Utility)") }}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.3rem;">
+        {% for a in record.brief.source_artefacts %}
+            <span style="font-size:0.75rem;padding:0.1rem 0.4rem;background:var(--surface-2);border-radius:4px;color:var(--text-muted);">
+                {{ a.type }}: {{ a.label or a.id }}
+            </span>
+        {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if record.selected_option %}
+<div class="card" style="padding:1.25rem;background:rgba(52,211,153,0.06);border-color:rgba(52,211,153,0.3);">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0 0 0.5rem;color:var(--success);">{{ _("✓ Selected Option") }}</h3>
+    <div style="font-size:0.88rem;font-weight:600;">{{ record.selected_option.title }}</div>
+    <div style="display:flex;gap:0.75rem;margin-top:0.4rem;flex-wrap:wrap;font-size:0.75rem;color:var(--text-muted);">
+        <span>{{ _("Pareto rank:") }} <strong>{{ record.selected_option.pareto_rank or '—' }}</strong></span>
+        <span>{{ _("Δ perfection:") }} <strong>{{ '%.3f'|format(record.selected_option.delta_of_perfection) if record.selected_option.delta_of_perfection is not none else '—' }}</strong></span>
+        <span>{{ _("Reversibility:") }} <strong>{{ '%.2f'|format(record.selected_option.reversibility_score) if record.selected_option.reversibility_score is not none else '—' }}</strong></span>
+        <span>{{ _("Feasibility:") }} <strong>{{ '%.3f'|format(record.selected_option.feasibility_score) if record.selected_option.feasibility_score is not none else '—' }}</strong></span>
+    </div>
+    {% if record.selected_option.lever_actions %}
+    <div style="margin-top:0.5rem;display:flex;gap:0.3rem;flex-wrap:wrap;">
+    {% for la in record.selected_option.lever_actions %}
+        <span style="font-size:0.75rem;padding:0.1rem 0.4rem;background:rgba(91,79,211,0.1);border-radius:4px;color:var(--strada-accent);">
+            {{ la.lever }}: {{ la.action[:60] }}
+        </span>
+    {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% elif record.case.no_option_detected %}
+<div class="card" style="padding:1.25rem;background:rgba(239,68,68,0.06);border-color:rgba(239,68,68,0.3);">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0;color:var(--danger);">{{ _("⚠ No-Option Case") }}</h3>
+    <p style="font-size:0.82rem;color:var(--text-muted);margin:0.4rem 0 0;">{{ _("No viable option met all EUF sufficiency thresholds. ExCom decision required: accept inaction risk, relax a constraint, or acquire resources.") }}</p>
+</div>
+{% endif %}
+</div>{# end tab-overview #}
+
+{# ══ CAUSAL TREE ════════════════════════════════════════════════════════════ #}
+<div id="tab-causal" style="display:none;">
+{% if record.causal_tree %}
+<div class="card" style="padding:1.25rem;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+        <h3 style="font-size:0.9rem;font-weight:700;margin:0;">{{ _("Causal Tree v%(version)s", version=record.causal_tree.version) }}</h3>
+        <a href="/projects/{{ project.id }}/decisions/{{ case.id }}/causal-tree"
+           class="btn btn-ghost btn-sm">{{ _("Open full view →") }}</a>
+    </div>
+    {% if record.causal_tree.root_cause %}
+    <div style="padding:0.75rem;background:rgba(239,68,68,0.06);border-left:3px solid var(--danger);border-radius:4px;font-size:0.82rem;margin-bottom:0.75rem;">
+        <strong>{{ _("Root cause:") }}</strong> {{ record.causal_tree.root_cause }}
+    </div>
+    {% endif %}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+        <div>
+            <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.4rem;">{{ _("Nodes (%(nodes)s)", nodes=record.causal_tree.nodes|length) }}</div>
+            {% for n in record.causal_tree.nodes %}
+            <div style="font-size:0.78rem;padding:0.25rem 0;border-bottom:1px solid var(--border);">
+                {% if n.is_root_cause %}<span style="color:var(--danger);font-weight:700;">⚑ </span>{% endif %}
+                {{ n.label[:80] }}
+                <span style="color:var(--text-faint);font-size:0.75rem;"> · {{ n.node_type }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        <div>
+            <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.4rem;">{{ _("Edges (%(edges)s)", edges=record.causal_tree.edges|length) }}</div>
+            {% for e in record.causal_tree.edges %}
+            <div style="font-size:0.78rem;padding:0.25rem 0;border-bottom:1px solid var(--border);color:var(--text-muted);">
+                {{ e.source }} → {{ e.target }}
+                {% if e.label %}<em>{{ e.label }}</em>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="empty-state"><p class="empty-title">{{ _("No causal tree recorded") }}</p></div>
+{% endif %}
+</div>
+
+{# ══ OPTIONS ════════════════════════════════════════════════════════════════ #}
+<div id="tab-options" style="display:none;">
+{% if record.options %}
+{% for o in record.options %}
+<div class="card" style="padding:1rem 1.25rem;margin-bottom:0.75rem;{% if o.status in ['selected','implemented'] %}border-color:rgba(52,211,153,0.4);{% elif o.status == 'rejected' %}opacity:0.6;{% endif %}">
+    <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem;flex-wrap:wrap;">
+        <span style="font-size:0.88rem;font-weight:700;">{{ o.title or 'Option #'+o.id|string }}</span>
+        <span class="badge" style="font-size:0.75rem;">{{ o.variant or o.status }}</span>
+        {% if o.pareto_rank %}<span style="font-size:0.75rem;color:var(--text-muted);">{{ _("Pareto #%(pareto_rank)s", pareto_rank=o.pareto_rank) }}</span>{% endif %}
+        {% if o.status in ['selected','implemented'] %}<span style="color:var(--success);font-size:0.75rem;font-weight:700;">{{ _("✓ Selected") }}</span>{% endif %}
+    </div>
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;font-size:0.75rem;color:var(--text-muted);">
+        <span>{{ _("Eligibility:") }} <strong style="color:{% if o.eligibility == 'eligible' %}var(--success){% elif o.eligibility == 'eliminated' %}var(--danger){% else %}var(--text-muted){% endif %};">{{ o.eligibility or '—' }}</strong></span>
+        {% if o.usability_score is not none %}<span>{{ _("Usability:") }} <strong>{{ '%.3f'|format(o.usability_score) }}</strong></span>{% endif %}
+        {% if o.feasibility_score is not none %}<span>{{ _("Feasibility:") }} <strong>{{ '%.3f'|format(o.feasibility_score) }}</strong></span>{% endif %}
+        {% if o.delta_of_perfection is not none %}<span>ΔP: <strong>{{ '%.3f'|format(o.delta_of_perfection) }}</strong></span>{% endif %}
+        {% if o.reversibility_score is not none %}<span>{{ _("Reversibility:") }} <strong>{{ '%.2f'|format(o.reversibility_score) }}</strong></span>{% endif %}
+    </div>
+    {% if o.fragility_flags %}
+    <div style="margin-top:0.4rem;display:flex;gap:0.3rem;flex-wrap:wrap;">
+    {% for f in o.fragility_flags %}
+        <span style="font-size:0.75rem;padding:0.1rem 0.35rem;background:rgba(239,68,68,0.1);color:var(--danger);border-radius:4px;">⚠ {{ f }}</span>
+    {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endfor %}
+{% else %}
+<div class="empty-state"><p class="empty-title">{{ _("No options recorded") }}</p></div>
+{% endif %}
+</div>
+
+{# ══ HITL CHAIN ══════════════════════════════════════════════════════════════ #}
+<div id="tab-hitl" style="display:none;">
+{% if record.validation_chain %}
+<div class="card" style="padding:1.25rem;">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0 0 0.75rem;">{{ _("HITL Validation Chain — %(validation_chain)s step(s)", validation_chain=record.validation_chain|length) }}</h3>
+    {% for r in record.validation_chain %}
+    <div style="display:flex;gap:0.75rem;align-items:flex-start;padding:0.75rem 0;{% if not loop.last %}border-bottom:1px solid var(--border);{% endif %}">
+        <div style="width:2rem;height:2rem;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;flex-shrink:0;
+                    background:{% if r.action == 'approve' or r.action == 'accept_no_option' %}rgba(52,211,153,0.15){% elif r.action == 'reject' %}rgba(239,68,68,0.15){% elif r.action == 'escalate' %}rgba(245,158,66,0.15){% else %}rgba(148,163,184,0.1){% endif %};
+                    color:{% if r.action == 'approve' or r.action == 'accept_no_option' %}var(--success){% elif r.action == 'reject' %}var(--danger){% elif r.action == 'escalate' %}var(--warning){% else %}var(--text-muted){% endif %};">
+            {{ loop.index }}
+        </div>
+        <div style="flex:1;">
+            <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:0.2rem;">
+                <span class="badge auth-{{ r.authority_level }}" style="font-size:0.75rem;">{{ r.authority_level|replace('_',' ')|title if r.authority_level else '—' }}</span>
+                <span style="font-size:0.78rem;font-weight:600;">{{ r.action|replace('_',' ')|title }}</span>
+                {% if r.validator_name %}<span style="font-size:0.75rem;color:var(--text-muted);">by {{ r.validator_name }}</span>{% endif %}
+                {% if r.snapshot_at %}<span style="font-size:0.75rem;color:var(--text-faint);">{{ r.snapshot_at | format_date }}</span>{% endif %}
+            </div>
+            {% if r.reason %}<div style="font-size:0.78rem;color:var(--text-muted);font-style:italic;">{{ r.reason[:200] }}</div>{% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state"><p class="empty-title">{{ _("No validation records") }}</p></div>
+{% endif %}
+</div>
+
+{# ══ DRIFT ═══════════════════════════════════════════════════════════════════ #}
+<div id="tab-drift" style="display:none;">
+{% if record.consequence_projection %}
+{% set proj = record.consequence_projection %}
+<div class="card" style="padding:1.25rem;margin-bottom:1rem;">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0 0 0.75rem;">{{ _("Consequence Projection") }}</h3>
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;font-size:0.78rem;color:var(--text-muted);">
+        <span>{{ _("Horizon:") }} <strong>{{ proj.horizon_date | format_date }}</strong></span>
+        <span>{{ _("Status:") }} <strong style="color:{% if proj.is_active %}var(--warning){% else %}var(--success){% endif %};">{{ 'Active' if proj.is_active else 'Closed' }}</strong></span>
+        {% if proj.feature_unlocks %}<span>{{ _("Feature unlocks:") }} <strong>{{ proj.feature_unlocks|length }}</strong></span>{% endif %}
+    </div>
+</div>
+
+{% if proj.drift_events %}
+<div class="card" style="padding:1.25rem;">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0 0 0.75rem;">{{ _("Drift Events (%(drift_events)s)", drift_events=proj.drift_events|length) }}</h3>
+    {% for d in proj.drift_events %}
+    <div style="padding:0.75rem;margin-bottom:0.5rem;border-radius:6px;
+                background:{% if d.drift_type == 'execution' %}rgba(251,191,36,0.08){% elif d.drift_type == 'contextual' %}rgba(245,158,66,0.08){% else %}rgba(167,139,250,0.08){% endif %};
+                border-left:3px solid {% if d.drift_type == 'execution' %}#fbbf24{% elif d.drift_type == 'contextual' %}#f59e42{% else %}#a78bfa{% endif %};">
+        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:0.3rem;">
+            <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;
+                         color:{% if d.drift_type == 'execution' %}#fbbf24{% elif d.drift_type == 'contextual' %}#f59e42{% else %}#a78bfa{% endif %};">
+                {{ _('Type %(number)s', number={'execution':'1','contextual':'2','discovery':'3'}.get(d.drift_type,'?')) }} · {{ d.drift_type|title }}
+            </span>
+            <span class="badge" style="font-size:0.75rem;">{{ d.severity }}</span>
+            <span style="font-size:0.75rem;color:var(--text-muted);">{{ d.status }}</span>
+            {% if d.detected_at %}<span style="font-size:0.75rem;color:var(--text-faint);">{{ d.detected_at | format_date }}</span>{% endif %}
+        </div>
+        <div style="font-size:0.8rem;">{{ d.description[:200] }}</div>
+        {% if d.root_cause %}<div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.2rem;">{{ _("Root cause: %(root_cause)s", root_cause=d.root_cause[:150]) }}</div>{% endif %}
+        {% if d.drift_type == 'discovery' and d.status == 'accepted' %}
+        <div style="margin-top:0.4rem;">
+            {% if is_writer %}
+            <button data-on-click='[["call","recordLearning",[{{ (d.id)|tojson }}],0]]'
+                    class="btn btn-ghost btn-sm" style="font-size:0.75rem;color:#a78bfa;">
+                {{ _("🔄 Record as portfolio learning") }}
+            </button>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div style="padding:1rem;font-size:0.82rem;color:var(--text-muted);text-align:center;">{{ _("No drift events detected.") }}</div>
+{% endif %}
+{% else %}
+<div class="empty-state"><p class="empty-title">{{ _("No consequence projection recorded") }}</p></div>
+{% endif %}
+</div>
+
+{# ══ LEARNING ════════════════════════════════════════════════════════════════ #}
+<div id="tab-learning" style="display:none;">
+<div class="card" style="padding:1.25rem;margin-bottom:1rem;">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0 0 0.75rem;">{{ _("Ph5 Inter-cycle Learning") }}</h3>
+    {% if record.discovery_learning %}
+    {% for entry in record.discovery_learning %}
+    <div style="padding:0.75rem;margin-bottom:0.5rem;border-radius:6px;background:rgba(167,139,250,0.06);border-left:3px solid #a78bfa;">
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.3rem;">
+            {{ _("Discovery drift #%(drift_id)s — recorded %(recorded_at)s", drift_id=entry.drift_id, recorded_at=entry.recorded_at | format_date) }}
+        </div>
+        <div style="font-size:0.82rem;font-weight:600;">
+            {{ entry.entity_label or entry.entity or '—' }}
+            {% if entry.dimension %}<span style="font-size:0.75rem;color:var(--text-muted);"> · {{ entry.dimension }}</span>{% endif %}
+        </div>
+        {% if entry.description %}<div style="font-size:0.78rem;color:var(--text);margin-top:0.2rem;">{{ entry.description[:200] }}</div>{% endif %}
+        {% if entry.corrective_action %}<div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.2rem;font-style:italic;">{{ _("Action: %(corrective_action)s", corrective_action=entry.corrective_action[:150]) }}</div>{% endif %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <p style="font-size:0.82rem;color:var(--text-muted);margin:0;">{{ _("No discovery learning entries recorded for this case.") }}</p>
+    {% endif %}
+</div>
+
+{# Threshold recalibration advisory #}
+{% if recalibration and recalibration.ok %}
+<div class="card" style="padding:1.25rem;background:rgba(91,79,211,0.04);border-color:rgba(91,79,211,0.2);">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0 0 0.5rem;color:var(--strada-accent);">{{ _("EUF Threshold Recalibration Advisory") }}</h3>
+    <p style="font-size:0.78rem;color:var(--text-muted);margin:0 0 0.75rem;">
+        {{ _("Based on %(options_analyzed)s closed option(s). Advisory only — analyst must validate before applying.", options_analyzed=recalibration.options_analyzed) }}
+    </p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.75rem;">
+        <div style="font-size:0.78rem;">
+            <div style="color:var(--text-muted);font-size:0.75rem;text-transform:uppercase;">{{ _("Feasibility threshold") }}</div>
+            <strong>{{ _("Current: %(current_feasibility_threshold)s", current_feasibility_threshold=recalibration.current_feasibility_threshold) }}</strong>
+            {% if recalibration.suggested_feasibility_threshold != recalibration.current_feasibility_threshold %}
+            → <strong style="color:var(--strada-accent);">{{ recalibration.suggested_feasibility_threshold }}</strong>
+            {% endif %}
+        </div>
+        <div style="font-size:0.78rem;">
+            <div style="color:var(--text-muted);font-size:0.75rem;text-transform:uppercase;">{{ _("Usability threshold") }}</div>
+            <strong>{{ _("Current: %(current_usability_threshold)s", current_usability_threshold=recalibration.current_usability_threshold) }}</strong>
+            {% if recalibration.suggested_usability_threshold != recalibration.current_usability_threshold %}
+            → <strong style="color:var(--strada-accent);">{{ recalibration.suggested_usability_threshold }}</strong>
+            {% endif %}
+        </div>
+    </div>
+    {% for rec in recalibration.recommendations %}
+    <div style="font-size:0.75rem;color:var(--text);padding:0.4rem 0.6rem;background:var(--surface-2);border-radius:4px;margin-bottom:0.3rem;">
+        {{ rec }}
+    </div>
+    {% endfor %}
+    <a href="/projects/{{ project.id }}/decisions/admin/euf-settings-ui"
+       class="btn btn-ghost btn-sm" style="margin-top:0.5rem;">{{ _("Apply in EUF Settings →") }}</a>
+</div>
+{% endif %}
+</div>
+
+{# ══ AI POLICY ═══════════════════════════════════════════════════════════════ #}
+{% if ai_policy %}
+<div id="tab-ai_policy" style="display:none;">
+<div class="card" style="padding:1.25rem;margin-bottom:1rem;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;flex-wrap:wrap;gap:0.5rem;">
+        <h3 style="font-size:0.9rem;font-weight:700;margin:0;">{{ _("AI Policy Profile v%(version)s", version=ai_policy.version) }}</h3>
+        <span style="font-size:0.75rem;color:var(--text-muted);">
+            {{ _("Authorized by %(authorized_by_name)s (%(authorization_role)s) · %(created_at)s", authorized_by_name=ai_policy.authorized_by_name or '—', authorization_role=ai_policy.authorization_role, created_at=ai_policy.created_at | format_date) }}
+        </span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:0.75rem;margin-bottom:1rem;">
+        {% for label, val, color in [
+            ('AI Posture', ai_policy.ai_posture, 'var(--strada-accent)'),
+            ('Global Multiplier', ai_policy.global_multiplier, 'var(--text)'),
+            ('Deployability Threshold', ai_policy.deployability_threshold, 'var(--text)'),
+        ] %}
+        <div style="font-size:0.78rem;">
+            <div style="color:var(--text-muted);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;">{{ label }}</div>
+            <strong style="color:{{ color }};">{{ val }}</strong>
+        </div>
+        {% endfor %}
+    </div>
+    {% if ai_policy.regulatory_scope %}
+    <div style="margin-bottom:0.75rem;">
+        <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.3rem;">{{ _("Regulatory Scope") }}</div>
+        <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
+        {% for f in ai_policy.regulatory_scope %}
+            <span style="font-size:0.75rem;padding:0.1rem 0.4rem;background:rgba(91,79,211,0.1);border-radius:4px;color:var(--strada-accent);">{{ f }}</span>
+        {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+    {% if ai_policy.constraints_narrative %}
+    <div style="font-size:0.78rem;color:var(--text-muted);font-style:italic;padding:0.5rem 0.75rem;background:var(--surface-2);border-radius:4px;">
+        {{ ai_policy.constraints_narrative[:300] }}
+    </div>
+    {% endif %}
+</div>
+
+{% if ai_history|length > 1 %}
+<div class="card" style="padding:1.25rem;">
+    <h3 style="font-size:0.9rem;font-weight:700;margin:0 0 0.75rem;">{{ _("Version History") }}</h3>
+    {% for p in ai_history %}
+    <div style="display:flex;gap:0.75rem;align-items:center;padding:0.4rem 0;border-bottom:{% if not loop.last %}1px solid var(--border){% else %}none{% endif %};font-size:0.78rem;">
+        <span style="color:var(--text-muted);">v{{ p.version }}</span>
+        <span style="font-weight:600;">{{ p.ai_posture }}</span>
+        <span style="color:var(--text-muted);">×{{ p.global_multiplier }}</span>
+        <span style="color:var(--text-faint);flex:1;">{{ p.revision_reason[:80] if p.revision_reason else '—' }}</span>
+        <span style="color:var(--text-faint);">{{ p.created_at | format_date }}</span>
+        {% if p.is_active %}<span class="badge badge-success" style="font-size:0.75rem;">{{ _("active") }}</span>{% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+</div>
+{% endif %}
+
+{% endif %}{# end if record #}
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Record this discovery drift as portfolio learning?": _("Record this discovery drift as portfolio learning?"), "Learning recorded \u2014 case description updated": _("Learning recorded \u2014 case description updated")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+function switchTab(tab, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    ['overview','causal','options','hitl','drift','learning','ai_policy'].forEach(t => {
+        const el = document.getElementById('tab-' + t);
+        if (el) el.style.display = t === tab ? '' : 'none';
+    });
+}
+
+async function recordLearning(driftId) {
+    if (!confirm(_t('Record this discovery drift as portfolio learning?'))) return;
+    const r = await apiFetch(
+        `/api/v1/projects/{{ project.id }}/decisions/{{ case.id }}/drift/${driftId}/record-learning`,
+        { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' }
+    );
+    const d = await r.json();
+    if (d.ok) {
+        showToast(_t('Learning recorded — case description updated'), 'success');
+        setTimeout(() => location.reload(), 800);
+    } else {
+        showToast('Error: ' + (d.message || d.error || 'Unknown'), 'error');
+    }
+}
+
+function exportRecord(fmt) {
+    if (fmt === 'json') {
+        const data = {{ record | tojson }};
+        const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'decision-record-{{ case.id }}.json';
+        a.click();
+    }
+}
+</script>
+
+<style>
+.auth-level_1 { background:rgba(37,99,235,0.1); color:#2563eb; border:1px solid #93c5fd; padding:0.1rem 0.4rem; border-radius:4px; }
+.auth-level_2 { background:rgba(217,119,6,0.1); color:#d97706; border:1px solid #fcd34d; padding:0.1rem 0.4rem; border-radius:4px; }
+.auth-level_3 { background:rgba(220,38,38,0.1); color:#dc2626; border:1px solid #fca5a5; padding:0.1rem 0.4rem; border-radius:4px; }
+</style>
+{% endblock %}

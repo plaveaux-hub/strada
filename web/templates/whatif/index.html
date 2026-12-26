@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ _("What-If") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / <strong>{{ _("What-If") }}</strong></div>
+{% endblock %}
+{% block content %}
+{% set tab = 'scenarios' %}{% set page_title = none %}
+{% include "whatif/_head.html" %}
+
+<div class="wi-grid" style="margin-bottom:1rem;">
+    <div class="wi-kpi"><b>{{ n_nodes }}</b><span class="wi-muted">{{ _("capabilities in play") }}</span></div>
+    <div class="wi-kpi"><b>{{ n_natives }}</b><span class="wi-muted">{{ _("native capabilities") }}{% if n_unanchored %} · {{ n_unanchored }} {{ _("not anchored") }}{% endif %}</span></div>
+    <div class="wi-kpi"><b>{{ n_prereqs }}</b><span class="wi-muted">{{ _("prerequisites in force") }}</span></div>
+    <div class="wi-kpi"><b>{{ scenarios | length }}</b><span class="wi-muted">{{ _("scenarios") }}</span></div>
+</div>
+
+{% if can_write %}
+<section class="wi-card" aria-labelledby="wi-new">
+    <h2 id="wi-new">{{ _("New scenario") }}</h2>
+    <form method="POST" action="/projects/{{ project.id }}/whatif" class="wi-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <label>{{ _("Name") }}<input type="text" name="name" required maxlength="200" style="min-width:220px;"></label>
+        <label>{{ _("Checkpoints") }}<input type="text" name="checkpoints" required placeholder="2027, 2028-H2, 2030" style="min-width:200px;"
+               title="{{ _('Several dates, separated by commas: YYYY, YYYY-QN, YYYY-HN, YYYY-MM or YYYY-MM-DD') }}"></label>
+        <label style="flex:1;">{{ _("Purpose") }}<input type="text" name="purpose" placeholder="{{ _('What question does it answer?') }}"></label>
+        <button type="submit" class="btn btn-primary">{{ _("Create") }}</button>
+    </form>
+</section>
+{% endif %}
+
+<section class="wi-card" aria-labelledby="wi-list">
+    <h2 id="wi-list">{{ _("Scenarios") }}</h2>
+    {% if scenarios %}
+    <form method="GET" action="/projects/{{ project.id }}/whatif/compare">
+    <table class="data-table" style="font-size:0.82rem;">
+        <thead><tr><th style="width:2rem;"></th><th>{{ _("Scenario") }}</th><th>{{ _("Checkpoints") }}</th><th>{{ _("Changes") }}</th><th>{{ _("Status") }}</th><th>{{ _("Last computed") }}</th></tr></thead>
+        <tbody>
+        {% for sc in scenarios %}
+        <tr {% if sc.status == 'archived' %}style="opacity:0.55;"{% endif %}>
+            <td><input type="checkbox" name="ids" value="{{ sc.id }}" aria-label="{{ _('Compare') }} {{ sc.name }}"></td>
+            <td><a href="/projects/{{ project.id }}/whatif/{{ sc.id }}"><strong>{{ sc.name }}</strong></a>{% if sc.purpose %}<br><span class="wi-muted">{{ sc.purpose[:120] }}</span>{% endif %}</td>
+            <td>{{ checkpoints_of(sc) | join(', ') }}</td>
+            <td>{{ mutations_of(sc) | length }}</td>
+            <td><span class="wi-badge">{{ sc.status }}</span>{% if sc.promoted_case_id %} → <a href="/projects/{{ project.id }}/decisions/{{ sc.promoted_case_id }}">#{{ sc.promoted_case_id }}</a>{% endif %}</td>
+            <td class="wi-muted">{{ sc.last_computed_at.strftime('%Y-%m-%d %H:%M') if sc.last_computed_at else '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <button type="submit" class="btn btn-secondary btn-small" style="margin-top:0.6rem;">{{ _("Compare the ticked scenarios (2 to 4)") }}</button>
+    </form>
+    {% else %}
+    <p class="wi-muted">{{ _("No scenario yet.") }}</p>
+    {% endif %}
+</section>
+{% endblock %}

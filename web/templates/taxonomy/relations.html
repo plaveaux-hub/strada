@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ _("DC-DC relations graph") }} — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/taxonomy">{{ _("DOM Taxonomy") }}</a> / <strong>{{ _("DC-DC relations graph") }}</strong></div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ _("DOM Taxonomy") }}</h1>
+    <p class="page-subtitle">{{ _("Reference relations between Data Capabilities, as stated in the DOM ontology. Every project starts from them and adapts them in its DC-DC Matrix.") }}</p>
+</div>
+
+{% include "taxonomy/_tabs.html" %}
+
+{% set rg_cfg = {"scope": "reference", "data_url": "/api/taxonomy/relations", "storage_key": "strada-dcrel-layout-v1"} %}
+{% include "taxonomy/_relations_graph.html" %}
+{% endblock %}

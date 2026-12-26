@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Restore Project — STRADA{% endblock %}
+{% block content %}
+<div class="breadcrumb">
+    <a href="/">{{ _("Home") }}</a> /
+    <a href="/admin/settings">{{ _("Settings") }}</a> /
+    <strong>{{ _("Restore Project") }}</strong>
+</div>
+
+<div class="page-header">
+    <h1>{{ _("Restore Project from Backup") }}</h1>
+    <p class="text-muted">{{ _("Upload a") }} <code>strada_backup_*.zip</code> {{ _("file to restore a project and all its data.") }}</p>
+</div>
+
+<div class="form-card" style="max-width:640px;">
+
+    <div class="alert-banner alert-info" style="margin-bottom:1.5rem;">
+        <strong>{{ _("What is restored:") }}</strong> project data, matrices, signals, passages, documents, glossary,
+        decisions, TIF projections, uploaded source files, and vocabulary YAML.
+        Users referenced by the project are created if they do not exist
+        (with temporary password <code>ChangeMe123!</code>).
+    </div>
+
+    <div style="margin-bottom:1.25rem;">
+        <label class="form-label">{{ _("Restore mode") }}</label>
+        <div style="display:flex;gap:1.5rem;margin-top:0.4rem;">
+            <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer;">
+                <input type="radio" name="restore_mode" value="new" checked>
+                <span><strong>{{ _("New project") }}</strong> — fails if a project with the same name already exists</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer;">
+                <input type="radio" name="restore_mode" value="overwrite">
+                <span><strong>{{ _("Overwrite") }}</strong> — replaces all data of the existing project</span>
+            </label>
+        </div>
+    </div>
+
+    <div style="margin-bottom:1.5rem;">
+        <label class="form-label">{{ _("Backup ZIP file") }}</label>
+        <input type="file" id="backup-file-input" accept=".zip"
+               style="display:block;margin-top:0.4rem;width:100%;">
+    </div>
+
+    <button id="restore-btn" class="btn btn-primary" data-on-click='[["call","startRestore",[],0]]' disabled>
+        {{ _("Upload &amp; Restore") }}
+    </button>
+
+    <div id="restore-progress" style="display:none;margin-top:1.25rem;">
+        <div class="run-progress-bar" style="margin-bottom:0.5rem;">
+            <div id="restore-progress-fill" class="run-progress-fill" style="width:0%;transition:width 0.4s;"></div>
+        </div>
+        <span id="restore-status" class="cell-muted" style="font-size:0.82rem;">{{ _("Uploading…") }}</span>
+    </div>
+
+    <div id="restore-result" style="display:none;margin-top:1.5rem;"></div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Uploading backup\u2026": _("Uploading backup\u2026"), "Processing\u2026": _("Processing\u2026"), "Restore failed.": _("Restore failed."), "Unknown error": _("Unknown error"), "Done.": _("Done."), "Network error.": _("Network error.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+document.getElementById('backup-file-input').addEventListener('change', function() {
+    document.getElementById('restore-btn').disabled = !this.files.length;
+});
+
+async function startRestore() {
+    const fileInput = document.getElementById('backup-file-input');
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const mode = document.querySelector('[name="restore_mode"]:checked').value;
+    const btn  = document.getElementById('restore-btn');
+    const prog = document.getElementById('restore-progress');
+    const fill = document.getElementById('restore-progress-fill');
+    const stat = document.getElementById('restore-status');
+    const result = document.getElementById('restore-result');
+
+    btn.disabled = true;
+    prog.style.display = 'block';
+    result.style.display = 'none';
+    fill.style.width = '15%';
+    stat.textContent = _t('Uploading backup…');
+
+    const fd = new FormData();
+    fd.append('backup_file', file);
+    fd.append('mode', mode);
+    fd.append('_csrf_token', {{ csrf_token | tojson }});
+
+    try {
+        fill.style.width = '40%';
+        stat.textContent = _t('Processing…');
+
+        const r = await apiFetch('/admin/restore/upload', { method: 'POST', body: fd });
+        const data = await r.json();
+
+        fill.style.width = '100%';
+
+        if (!r.ok || !data.ok) {
+            stat.textContent = _t('Restore failed.');
+            fill.style.background = 'var(--danger)';
+            result.style.display = 'block';
+            result.innerHTML = '<div class="alert-banner alert-danger">' +
+                '<strong>{{ _("Error:") }} ' + escHtml(data.error || _t('Unknown error')) + '</div>';
+            btn.disabled = false;
+            return;
+        }
+
+        stat.textContent = _t('Done.');
+        fill.style.background = 'var(--success, #34d399)';
+
+        // Build summary
+        const tableCount = Object.keys(data.tables_restored || {}).length;
+        const rowCount   = Object.values(data.tables_restored || {}).reduce((a, b) => a + b, 0);
+        const warnings   = (data.warnings || []);
+
+        let html = '<div class="alert-banner alert-success">' +
+            '<strong>{{ _("Project restored successfully") }}</strong><br>' +
+            'Project: <strong>' + escHtml(data.project_name) + '</strong> &nbsp;·&nbsp; ' +
+            tableCount + ' tables &nbsp;·&nbsp; ' +
+            rowCount + ' rows &nbsp;·&nbsp; ' +
+            data.files_restored + ' files</div>';
+
+        if (warnings.length) {
+            html += '<div class="alert-banner alert-warning" style="margin-top:0.75rem;">' +
+                '<strong>{{ _("Warnings:") }}</strong><ul style="margin:0.4rem 0 0 1rem;">' +
+                warnings.map(w => '<li>' + escHtml(w) + '</li>').join('') +
+                '</ul></div>';
+        }
+
+        html += '<a href="/projects" class="btn btn-primary" style="margin-top:1rem;">{{ _("Go to Projects") }}<';
+        result.style.display = 'block';
+        result.innerHTML = html;
+
+    } catch (e) {
+        stat.textContent = _t('Network error.');
+        fill.style.background = 'var(--danger)';
+        result.style.display = 'block';
+        result.innerHTML = '<div class="alert-banner alert-danger">Network error: ' + escHtml(e.message) + '</div>';
+        btn.disabled = false;
+    }
+}
+</script>
+{% endblock %}

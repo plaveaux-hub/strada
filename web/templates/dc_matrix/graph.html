@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ _("DC-DC relations graph") }} — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/dc-matrix">{{ _("DC-DC Matrix") }}</a> /
+    <strong>{{ _("DC-DC relations graph") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ _("DC-DC relations graph") }}</h1>
+    <p class="page-subtitle">{{ _("The relations in force in this project, between the Data Capabilities it selected: the DOM reference relations, as this project adapted them. An L2 selected without its L3 stands for them.") }}</p>
+    <div class="flex gap-sm" style="margin-top:.5rem;flex-wrap:wrap;">
+        <a class="btn btn-secondary btn-sm" href="/projects/{{ project.id }}/dc-matrix">{{ _("Edit the relations in the DC-DC Matrix") }}</a>
+        <a class="btn btn-secondary btn-sm" href="/taxonomy/relations">{{ _("See the DOM reference graph") }}</a>
+    </div>
+</div>
+{% set rg_cfg = {"scope": "project", "data_url": "/projects/" ~ project.id ~ "/dc-matrix/graph/data", "storage_key": "strada-dcrel-layout-p" ~ project.id} %}
+{% include "taxonomy/_relations_graph.html" %}
+{% endblock %}

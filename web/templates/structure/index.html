@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% from "structure/_macros.html" import styles %}
+{% block title %}{{ _("Partial structure") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<strong>{{ _("Partial structure") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{% set here = '/projects/' ~ project.id ~ '/structure' %}
+{% set impacts = {'critical': _('Critical'), 'highly_significant': _('Highly significant'), 'significant': _('Significant'), 'some_value': _('Some value'), 'no_value': _('No value')} %}
+{% set lv = {'leading': _('Leading'), 'on_par': _('On Par'), 'basic': _('Basic')} %}
+<div class="page-header"><div><h1>{{ _("Partial structure") }}</h1>
+<p class="ps-muted" style="margin:0.2rem 0 0;">
+    {{ _("When the business processes are not modelled yet, a data capability is attached to a critical capability through a dummy process, or to a business target through a dummy capability. The chain stays complete, so every analysis keeps working; what passes through a dummy is flagged as a coarse attachment until it is refined.") }}
+</p></div></div>
+{% if error %}<div class="ps-banner ps-err" role="alert">{{ error }}</div>{% endif %}
+{% if notice %}<div class="ps-banner ps-ok" role="status">{{ notice }}</div>{% endif %}
+
+{% if can_write %}
+<section class="ps-card" aria-labelledby="ps-attach">
+    <h2 id="ps-attach">{{ _("Attach a data capability without a business process") }}</h2>
+    <form method="POST" action="{{ here }}/attach" class="ps-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ here }}">
+        <label>{{ _("Data capability") }}<select name="dc_id" required style="max-width:300px;"><option value=""></option>
+            {% for d in dc_options %}<option value="{{ d.id }}">{{ d.id }} — {{ d.name }}</option>{% endfor %}</select></label>
+        <label>{{ _("Attach to") }}<select name="parent_id" required style="max-width:300px;"><option value=""></option>
+            {% for p in parents %}<option value="{{ p.id }}" {{ 'selected' if preselect == p.id | string }}>{{ 'BT' if p.level == 'business_target' else 'CC' }} — {{ p.name }}</option>{% endfor %}</select></label>
+        <label>{{ _("Impact") }}<select name="impact"><option value=""></option>{% for v in IMPACT_VALUES %}<option value="{{ v }}">{{ impacts[v] }}</option>{% endfor %}</select></label>
+        <label>{{ _("Target level") }}<select name="target_level"><option value=""></option>{% for v in COMMITMENT_LEVELS %}<option value="{{ v }}">{{ lv[v] }}</option>{% endfor %}</select></label>
+        <label>{{ _("Dummy process to use") }}<select name="dummy_bp_id"><option value="">{{ _("first existing, or a new one") }}</option>
+            {% for d in ov.dummies if d.node.level == 'business_process' %}<option value="{{ d.node.id }}">{{ d.node.name }}</option>{% endfor %}</select></label>
+        <label>{{ _("or name a new dummy process") }}<input type="text" name="bp_name" placeholder="{{ _('e.g. Billing process, to be described') }}"></label>
+        <label>{{ _("Dummy capability (for a business target)") }}<select name="dummy_cc_id"><option value="">{{ _("first existing, or a new one") }}</option>
+            {% for d in ov.dummies if d.node.level == 'critical_capability' %}<option value="{{ d.node.id }}">{{ d.node.name }}</option>{% endfor %}</select></label>
+        <label>{{ _("or name a new dummy capability") }}<input type="text" name="cc_name"></label>
+        <button type="submit" class="btn btn-primary">{{ _("Attach") }}</button>
+    </form>
+    {% if not dc_options %}<p class="ps-muted">{{ _("No data capability is activated in this project yet: activate them on the BP → DC matrix.") }}</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="ps-card" aria-labelledby="ps-debt">
+    <h2 id="ps-debt">{{ _("Modelling debt") }}</h2>
+    {% if ov.debt %}
+    <table class="data-table" style="font-size:0.8rem;">
+        <thead><tr><th>{{ _("Element") }}</th><th>{{ _("Data capabilities attached through a dummy") }}</th></tr></thead>
+        <tbody>{% for d in ov.debt %}
+        <tr><td><span class="ps-badge">{{ 'BT' if d.node.level == 'business_target' else 'CC' }}</span>
+                <a href="/projects/{{ project.id }}/nodes/{{ d.node.level }}/{{ d.node.id }}">{{ d.node.name }}</a></td>
+            <td>{{ d.dcs | length }} — <span class="ps-muted">{% for x in d.dcs %}{{ ov.dc_names.get(x, x) }}{% if not loop.last %}, {% endif %}{% endfor %}</span></td></tr>
+        {% endfor %}</tbody>
+    </table>
+    {% else %}<p class="ps-muted">{{ _("No data capability is attached through a dummy.") }}</p>{% endif %}
+</section>
+
+<section class="ps-card" aria-labelledby="ps-dummies">
+    <h2 id="ps-dummies">{{ _("Dummies") }} ({{ ov.dummies | length }})</h2>
+    {% for d in ov.dummies %}{% set n = d.node %}
+    <div class="ps-link" id="dummy-{{ n.id }}">
+        <span class="ps-badge ps-dummy">{{ 'CC' if n.level == 'critical_capability' else 'BP' }} · {{ _("dummy") }}</span>
+        <a href="/projects/{{ project.id }}/nodes/{{ n.level }}/{{ n.id }}"><strong>{{ n.name }}</strong></a>
+        <span class="ps-muted">{{ _("under") }} {% for p in d.parents %}{{ p.name }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}
+            · {{ d.dcs | length }} {{ _("data capability(ies)") }}</span>
+        {% if d.real_siblings %}<div class="ps-muted" style="color:#0E9F6E;">{{ _("Real processes now exist under the same capability: split this dummy over them.") }}</div>{% endif %}
+        {% if can_write %}
+        <div class="ps-form" style="margin-top:0.3rem;">
+            <form method="POST" action="{{ here }}/dummies/{{ n.id }}/promote" class="ps-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ here }}">
+                <label>{{ _("Real name (optional)") }}<input type="text" name="name" value=""></label>
+                <button type="submit" class="btn btn-tiny btn-secondary" title="{{ _('This dummy now describes a real element') }}">{{ _("Promote to a real element") }}</button>
+            </form>
+            {% if not d.dcs and not d.children %}
+            <form method="POST" action="{{ here }}/dummies/{{ n.id }}/dissolve">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ here }}">
+                <button type="submit" class="btn btn-tiny btn-danger">{{ _("Dissolve (empty)") }}</button>
+            </form>
+            {% endif %}
+        </div>
+        {% if d.dc_links and d.real_siblings %}
+        <details style="margin-top:0.3rem;"><summary class="ps-muted" style="cursor:pointer;">{{ _("Split over real processes") }}</summary>
+        <form method="POST" action="{{ here }}/dummies/{{ n.id }}/split" style="margin-top:0.3rem;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ here }}">
+            <table class="data-table" style="font-size:0.78rem;">
+                <thead><tr><th>{{ _("Data capability") }}</th><th>{{ _("To") }}</th><th>{{ _("How") }}</th></tr></thead>
+                <tbody>{% for e in d.dc_links %}
+                <tr><td>{{ ov.dc_names.get(e.target_id, e.target_id) }}</td>
+                    <td><select name="to_{{ e.id }}"><option value="">{{ _("keep on the dummy") }}</option>
+                        {% for s in d.real_siblings %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+                    <td><select name="mode_{{ e.id }}"><option value="move">{{ _("move") }}</option><option value="copy">{{ _("copy (keep this one too)") }}</option></select></td></tr>
+                {% endfor %}</tbody>
+            </table>
+            <label class="ps-muted" style="display:flex; flex-direction:column; margin-top:0.3rem;">{{ _("Why") }} *<input type="text" name="why" required></label>
+            <button type="submit" class="btn btn-primary btn-small" style="margin-top:0.3rem;">{{ _("Move the chosen links") }}</button>
+        </form></details>
+        {% endif %}
+        {% endif %}
+    </div>
+    {% else %}<p class="ps-muted">{{ _("No dummy in this project.") }}</p>{% endfor %}
+</section>
+
+{% if ov.redundant %}
+<section class="ps-card" aria-labelledby="ps-red">
+    <h2 id="ps-red">{{ _("Redundant attachments") }}</h2>
+    <p class="ps-muted" style="margin-top:0;">{{ _("These data capabilities are attached both through a dummy and through a real process of the same capability: the dummy link is probably no longer needed.") }}</p>
+    {% for r in ov.redundant %}<div class="ps-link">{{ ov.dc_names.get(r.dc, r.dc) }} <span class="ps-muted">· {{ r.cc.name }}</span></div>{% endfor %}
+</section>
+{% endif %}
+
+<section class="ps-card" aria-labelledby="ps-moved">
+    <h2 id="ps-moved">{{ _("Moved links to review") }} ({{ ov.moved | length }})</h2>
+    {% for e in ov.moved %}
+    <div class="ps-link">
+        {{ ov.names.get(e.source_id, e.source_id) }} → {{ ov.names.get(e.target_id) or ov.dc_names.get(e.target_id, e.target_id) }}
+        <span class="ps-muted">· {{ e.matrix_type }}{% if e.impact %} · {{ impacts.get(e.impact, e.impact) }}{% endif %}{% if e.target_level %} · {{ lv.get(e.target_level, e.target_level) }}{% endif %}</span>
+        {% if can_write %}<form method="POST" action="{{ here }}/edges/{{ e.id }}/confirm" style="display:inline;">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="back" value="{{ here }}">
+            <button type="submit" class="btn btn-tiny btn-secondary">{{ _("Confirm scores") }}</button></form>{% endif %}
+    </div>
+    {% else %}<p class="ps-muted">{{ _("No moved link waiting for review. Scores can also be changed on the matrices.") }}</p>{% endfor %}
+</section>
+
+<section class="ps-card" aria-labelledby="ps-log">
+    <h2 id="ps-log">{{ _("Recent moves") }}</h2>
+    {% for m in moves %}
+    <div class="ps-link"><span class="ps-muted">{{ m.moved_at.strftime('%Y-%m-%d %H:%M') }} · {{ m.mode }} · {{ m.matrix_type }}</span>
+        {{ ov.names.get(m.from_id, m.from_id) }} → {{ ov.names.get(m.to_id, m.to_id) }}
+        <span class="ps-muted">({{ _("other end") }}: {{ ov.names.get(m.other_id) or ov.dc_names.get(m.other_id, m.other_id) }})</span> — <em>{{ m.why }}</em></div>
+    {% else %}<p class="ps-muted">{{ _("No move yet.") }}</p>{% endfor %}
+</section>
+{% endblock %}

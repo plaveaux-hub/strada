@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Arrivals") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/documents">{{ _("Documents") }}</a> / <strong>{{ _("Arrivals") }}</strong></div>
+{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ _("Arrivals") }}</h1>
+    <p style="color:var(--text-muted); font-size:0.85rem; max-width:860px;">
+        {{ _("When the evidence reached STRADA, through which channel, and what the analysis made of it. Three times are kept apart: when a source was written, when STRADA received it, and when its signals were created and validated.") }}
+    </p>
+</div>
+
+<div class="card" style="padding:1rem; max-width:none;">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:0.5rem;">
+        <h2 style="font-size:0.95rem; margin:0;">{{ _("Documents received and signals per week") }}</h2>
+        <form method="GET" style="font-size:0.8rem;">
+            <label>{{ _("Since") }} <input type="date" name="since" value="{{ since or '' }}"></label>
+            <button type="submit" class="btn btn-tiny btn-ghost">{{ _("Apply") }}</button>
+        </form>
+    </div>
+    {% if tl.weeks %}
+    <div style="position:relative; height:260px; margin-top:0.6rem;"><canvas id="arrivals-chart" aria-label="{{ _('Documents received per week, by channel') }}" role="img"></canvas></div>
+    <div style="position:relative; height:180px; margin-top:0.8rem;"><canvas id="signals-chart" aria-label="{{ _('Signals created and validated per week') }}" role="img"></canvas></div>
+    {% else %}
+    <p style="color:var(--text-muted); font-size:0.85rem;">{{ _("No arrival recorded yet in this period.") }}</p>
+    {% endif %}
+    {% if tl.backfilled %}
+    <p style="color:var(--text-muted); font-size:0.78rem; margin-bottom:0;">
+        {{ _("%(n)s documents received before the arrival journal existed are not on the curve: their arrival date is not known.", n=tl.backfilled) }}
+    </p>
+    {% endif %}
+</div>
+
+{% if silent %}
+<!-- V75-1 step 5: channels quiet for longer than they usually are -->
+<div class="card" style="padding:1rem; max-width:none; margin-top:1rem; border-color:var(--warning,#f59e0b);">
+    <h2 style="font-size:0.95rem; margin:0 0 0.5rem;">{{ _("Silent channels") }}</h2>
+    <p style="color:var(--text-muted); font-size:0.78rem; margin:0 0 0.5rem;">{{ _("No arrival for longer than the channel usually stays quiet (learned from its own history). A connector may be down, a mailbox rule changed, or the source simply stopped writing.") }}</p>
+    <table class="data-table" style="width:100%; font-size:0.82rem;">
+        <thead><tr><th>{{ _("Channel") }}</th><th>{{ _("Last arrival") }}</th><th>{{ _("Days silent") }}</th><th>{{ _("Usual longest gap (days)") }}</th></tr></thead>
+        <tbody>{% for c in silent %}<tr><td>{{ c.channel }}</td><td>{{ c.last }}</td><td>{{ c.days_silent }}</td><td>{{ c.usual_gap }}</td></tr>{% endfor %}</tbody>
+    </table>
+</div>
+{% endif %}
+
+<div class="card" style="padding:1rem; max-width:none; margin-top:1rem;">
+    <h2 style="font-size:0.95rem; margin:0 0 0.5rem;">{{ _("Latencies (days)") }}</h2>
+    <table class="data-table" style="width:100%; font-size:0.82rem;">
+        <thead><tr><th>{{ _("From → to") }}</th><th>{{ _("Channel") }}</th><th>{{ _("Median") }}</th><th>{{ _("90th percentile") }}</th><th>{{ _("Count") }}</th></tr></thead>
+        <tbody>
+        {% for ch, st in lat.written_to_received.items() %}{% if st %}
+        <tr><td>{{ _("Written → received") }}</td><td>{{ ch }}</td><td>{{ st.median }}</td><td>{{ st.p90 }}</td><td>{{ st.n }}</td></tr>
+        {% endif %}{% endfor %}
+        {% if lat.created_to_validated %}
+        <tr><td>{{ _("Signal created → reviewed") }}</td><td>—</td><td>{{ lat.created_to_validated.median }}</td><td>{{ lat.created_to_validated.p90 }}</td><td>{{ lat.created_to_validated.n }}</td></tr>
+        {% endif %}
+        {% if not lat.written_to_received and not lat.created_to_validated %}
+        <tr><td colspan="5" style="color:var(--text-muted);">{{ _("Not enough dated arrivals yet.") }}</td></tr>
+        {% endif %}
+        </tbody>
+    </table>
+    <p style="color:var(--text-muted); font-size:0.75rem; margin-bottom:0;">{{ _("Written → received counts only sources that give a day (an e-mail's Date header, a dated document).") }}</p>
+</div>
+
+{% if tl.weeks %}
+<script nonce="{{ csp_nonce() }}" src="/static/vendor/chartjs/chart.umd.js"></script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    const TL = {{ tl | tojson }};
+    const T = {{ {"created": _("Signals created"), "validated": _("Signals validated"), "documents": _("Documents"), "signals": _("Signals")} | tojson }};
+    const PALETTE = ['#5B4FD3', '#2A9D8F', '#E9A23B', '#D1495B', '#3D7DD8', '#8A5A44', '#6C757D', '#9B5DE5'];
+    const css = getComputedStyle(document.documentElement);
+    const ink = (css.getPropertyValue('--text-muted') || '#888').trim();
+    const bars = Object.keys(TL.channels).map((ch, i) => ({
+        label: ch, data: TL.channels[ch], backgroundColor: PALETTE[i % PALETTE.length], borderRadius: 2,
+        maxBarThickness: 18,
+    }));
+    const axes = (title) => ({
+        x: {stacked: true, ticks: {color: ink, maxRotation: 0, autoSkip: true}, grid: {display: false}},
+        y: {stacked: true, beginAtZero: true, title: {display: true, text: title, color: ink},
+            ticks: {color: ink, precision: 0}},
+    });
+    const common = {responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+                    plugins: {legend: {position: 'bottom', labels: {color: ink, boxWidth: 12}}}};
+    new Chart(document.getElementById('arrivals-chart').getContext('2d'), {
+        type: 'bar', data: {labels: TL.weeks, datasets: bars}, options: Object.assign({scales: axes(T.documents)}, common),
+    });
+    const lines = [
+        {label: T.created, data: TL.created, borderColor: '#5B4FD3', backgroundColor: '#5B4FD3'},
+        {label: T.validated, data: TL.validated, borderColor: '#2A9D8F', backgroundColor: '#2A9D8F', borderDash: [4, 3]},
+    ].map(d => Object.assign({borderWidth: 2, pointRadius: 0, tension: 0.2}, d));
+    const sAxes = axes(T.signals);
+    sAxes.y.stacked = false; sAxes.x.stacked = false;
+    new Chart(document.getElementById('signals-chart').getContext('2d'), {
+        type: 'line', data: {labels: TL.weeks, datasets: lines}, options: Object.assign({scales: sAxes}, common),
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

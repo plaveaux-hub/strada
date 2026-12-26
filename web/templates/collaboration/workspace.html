@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb"><strong>{{ _("Admin Dashboard") }}</strong></div>
+{% endblock %}
+
+{% block content %}
+<style>
+.adm-layout    { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,320px); gap:1.5rem; align-items:start; }
+@media (max-width:900px) { .adm-layout { grid-template-columns:1fr; } }
+.adm-card      { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); overflow:hidden; margin-bottom:1rem; }
+.adm-head      { padding:0.75rem 1rem; background:var(--surface-2); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:0.5rem; }
+.adm-title     { font-size:0.85rem; font-weight:600; color:var(--text); white-space:nowrap; }
+.dc-row        { display:flex; align-items:center; gap:0.75rem; padding:0.65rem 1rem; border-bottom:1px solid var(--border); cursor:pointer; transition:background 0.1s; }
+.dc-row:last-child { border-bottom:none; }
+.dc-row:hover  { background:var(--surface-2); }
+.sup-row       { display:grid; grid-template-columns:1fr 110px 44px 56px; align-items:center; gap:0.5rem; padding:0.6rem 1rem; border-bottom:1px solid var(--border); }
+.sup-row:last-child { border-bottom:none; }
+.sup-name      { font-weight:600; font-size:0.83rem; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sup-sub       { font-size:0.75rem; color:var(--text-muted); }
+.prog-bar      { height:6px; background:var(--surface-3); border-radius:3px; overflow:hidden; }
+.notif-item    { padding:0.65rem 1rem; border-bottom:1px solid var(--border); }
+.notif-item:last-child { border-bottom:none; }
+.proj-row      { display:flex; align-items:center; gap:0.5rem; padding:0.5rem 1rem; border-bottom:1px solid var(--border); min-width:0; }
+.proj-row:last-child { border-bottom:none; }
+.proj-name     { flex:1; min-width:0; font-size:0.83rem; font-weight:600; color:var(--text); text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.role-chip     { font-size:0.75rem; padding:0.1rem 0.4rem; border-radius:4px; font-weight:600; flex-shrink:0; }
+.chip-admin    { background:rgba(239,68,68,.15); color:#f87171; }
+.chip-analyst  { background:rgba(110,168,254,.12); color:var(--primary-light); }
+.chip-readonly { background:var(--surface-2); color:var(--text-muted); }
+.stat-pill     { display:inline-flex; align-items:center; padding:0.2rem 0.6rem; border-radius:20px; font-size:0.75rem; font-weight:600; background:var(--surface-2); border:1px solid var(--border); color:var(--text-muted); }
+</style>
+
+<div class="page-header" style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;">
+    <div>
+        <h1 style="font-size:1.4rem;font-weight:700;margin:0;">{{ _("🛠 Admin Dashboard") }}</h1>
+        <p style="color:var(--text-muted);font-size:0.85rem;margin:0.3rem 0 0;">
+            {{ current_user.display_name }} · {{ projects|length }} project{{ 's' if projects|length > 1 else '' }}
+        </p>
+    </div>
+    <div style="margin-left:auto;display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+        <span class="stat-pill">{{ my_dcs|length }} DC assigned{{ 's' if my_dcs|length > 1 else '' }}</span>
+        {% if notifications %}
+        <span class="stat-pill" style="background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.3);color:#f87171;">
+            {{ _("🔔 %(notifications)s unread", notifications=notifications|length) }}
+        </span>
+        {% endif %}
+        <a href="/projects/" class="btn btn-secondary btn-sm">{{ _("My projects") }}</a>
+        <a href="/projects/new" class="btn btn-primary btn-sm">{{ _("+ New project") }}</a>
+        <a href="/admin/users" class="btn btn-secondary btn-sm">{{ _("+ User") }}</a>
+    </div>
+</div>
+
+<div class="adm-layout">
+
+    <!-- Colonne principale -->
+    <div>
+        {% if my_dcs %}
+        <!-- DC assigneds -->
+        <div class="adm-card">
+            <div class="adm-head">
+                <span class="adm-title">{{ _("📋 My Data Capabilities") }}</span>
+                <span style="font-size:0.75rem;color:var(--text-muted);">{{ _("All projects") }}</span>
+            </div>
+            {% set DO_C = {'not_started':'var(--text-muted)','impact_assessed':'var(--c-bt)','analysis_completed':'var(--c-cc)','evidences_demonstrated':'var(--c-bp)','plan_established':'var(--c-dc)','plan_transmitted':'var(--success,#22c55e)'} %}
+            {% if my_dcs %}
+                {% for dc in my_dcs %}
+                {% set c = DO_C.get(dc.do_cycle_state, 'var(--text-muted)') %}
+                <div class="dc-row" data-on-click='[["nav",{{ ("/projects/" ~ ((dc.project_id)|string) ~ "/dc-dashboard/" ~ ((dc.dc_anchor_id)|string))|tojson }}]]'>
+                    <div style="width:4px;height:34px;border-radius:2px;background:{{ c }};flex-shrink:0;"></div>
+                    <div style="flex:1;min-width:0;">
+                        <div style="font-weight:600;font-size:0.83rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ dc.dc_label }}">{{ dc.dc_label }}</div>
+                        <div style="font-size:0.75rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ dc.project_name }} · {{ dc.dc_anchor_id }}</div>
+                    </div>
+                    <div style="flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:0.2rem;">
+                        <span style="font-size:0.75rem;font-weight:600;padding:0.1rem 0.4rem;border-radius:4px;background:{{ c }}1a;color:{{ c }};">{{ dc.do_cycle_state|replace('_',' ')|title }}</span>
+                        <div style="display:flex;align-items:center;gap:0.3rem;">
+                            <div style="width:56px;height:4px;background:var(--surface-3);border-radius:2px;overflow:hidden;"><div style="height:100%;width:{{ dc.do_cycle_pct }}%;background:{{ c }};"></div></div>
+                            <span style="font-size:0.75rem;color:var(--text-muted);">{{ dc.do_cycle_pct }}%</span>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div style="padding:2.5rem;text-align:center;color:var(--text-muted);">
+                    <div style="font-size:2rem;margin-bottom:0.5rem;">📭</div>
+                    <div style="font-size:0.85rem;">{{ _("No Data Capability is assigned to you.") }}</div>
+                </div>
+            {% endif %}
+        </div>
+
+        {% endif %}
+        <!-- Supervision -->
+        {% if admin_stats %}
+        <div class="adm-card">
+            <div class="adm-head">
+                <span class="adm-title">{{ _("📊 Supervision assignments") }}</span>
+                <span style="font-size:0.75rem;color:var(--text-muted);">{{ _("Admin projects") }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 110px 44px 56px;gap:0.5rem;padding:0.35rem 1rem;background:var(--surface-2);border-bottom:1px solid var(--border);">
+                <span style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">{{ _("Project") }}</span>
+                <span style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">{{ _("Coverage") }}</span>
+                <span style="font-size:0.75rem;color:var(--text-muted);font-weight:600;text-align:right;">%</span>
+                <span></span>
+            </div>
+            {% for s in admin_stats %}
+            {% set bc = 'var(--success,#22c55e)' if s.coverage_pct == 100 else 'var(--primary-light)' if s.coverage_pct > 50 else 'var(--warning,#f59e0b)' %}
+            <div class="sup-row">
+                <div style="min-width:0;">
+                    <div class="sup-name" title="{{ s.project.name }}">{{ s.project.name }}</div>
+                    <div class="sup-sub">{{ s.assigned_dc }}/{{ s.total_dc }} DC</div>
+                </div>
+                <div class="prog-bar"><div style="height:100%;width:{{ s.coverage_pct }}%;background:{{ bc }};border-radius:3px;transition:width 0.3s;"></div></div>
+                <div style="font-size:0.78rem;font-weight:700;text-align:right;color:{{ bc }};">{{ s.coverage_pct }}%</div>
+                <div style="text-align:right;">
+                    <a href="/projects/{{ s.project.id }}/admin-workspace" class="btn btn-secondary btn-sm" style="font-size:0.75rem;padding:0.2rem 0.45rem;">{{ _("Manage") }}</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Colonne droite -->
+    <div style="min-width:0;">
+
+        <!-- Notifications -->
+        <div class="adm-card">
+            <div class="adm-head">
+                <span class="adm-title">{{ _("🔔 Notifications") }}</span>
+                {% if notifications %}
+                <button data-on-click='[["call","markAllRead",[],0]]' class="btn btn-secondary btn-sm" style="font-size:0.75rem;padding:0.2rem 0.45rem;white-space:nowrap;">{{ _("Tout lu") }}</button>
+                {% endif %}
+            </div>
+            {% set NI = {'dc_assigned':'📌','dc_modified':'✏️','signal_created':'📡','member_added':'👥','reference_proposal':'⚑'} %}
+            <div id="notif-list">
+            {% if notifications %}
+                {% for n in notifications %}
+                <div class="notif-item" style="cursor:pointer;transition:background .15s;"
+                     data-on-mouseover='[["style",null,"background","var(--surface-2)"]]'
+                     data-on-mouseout='[["style",null,"background",""]]'
+                     data-on-click='[["call","wsNotifClick",[{{ (n.id)|tojson }},{{ (((n.type)|string))|tojson }},{{ (((n.object_type or '')|string))|tojson }},{{ (((n.object_id or '')|string))|tojson }}],0]]'>
+                    <div style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);">{{ NI.get(n.type,'•') }} {{ n.type|replace('_',' ') }}</div>
+                    <div style="color:var(--text);margin-top:0.1rem;font-size:0.82rem;word-break:break-word;">{{ n.message or '—' }}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.15rem;">
+                        {% if n.sender %}by {{ n.sender.display_name }} · {% endif %}{{ n.created_at.strftime('%d/%m %H:%M') }}
+                        {% if n.type == 'dc_assigned' and n.object_id %} · <span style="color:var(--primary-light);">{{ _("View DC →") }}</span>{% endif %}
+                        {% if n.type == 'annotation_mention' %} · <span style="color:var(--strada-accent,#5B4FD3);">{{ _("Open →") }}</span>{% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div style="padding:1.5rem;text-align:center;color:var(--text-muted);font-size:0.82rem;">{{ _("No unread notifications.") }}</div>
+            {% endif %}
+            </div>
+        </div>
+
+        <!-- My projects -->
+        <div class="adm-card">
+            <div class="adm-head"><span class="adm-title">{{ _("🗂 My Projects") }}</span></div>
+            {% for p in projects %}
+            {% set role = role_map.get(p.id, '') %}
+            <div class="proj-row">
+                <a href="/projects/{{ p.id }}" class="proj-name" title="{{ p.name }}">{{ p.name }}</a>
+                <span class="role-chip {% if role=='admin' %}chip-admin{% elif role=='analyst' %}chip-analyst{% else %}chip-readonly{% endif %}">{{ role or '—' }}</span>
+                <div style="display:flex;gap:0.25rem;flex-shrink:0;">
+                    <a href="/projects/{{ p.id }}/my-workspace" class="btn btn-secondary btn-sm" style="font-size:0.75rem;padding:0.2rem 0.4rem;" title="{{ _('My Workspace') }}">👤</a>
+                    {% if role == 'admin' %}<a href="/projects/{{ p.id }}/admin-workspace" class="btn btn-secondary btn-sm" style="font-size:0.75rem;padding:0.2rem 0.4rem;" title="{{ _('Admin Workspace') }}">🛠</a>{% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+async function markAllRead() {
+    const resp = await apiFetch('/workspace/mark-read', { method: 'POST' });
+    if (resp.ok) {
+        document.getElementById('notif-list').innerHTML =
+            '<div style="padding:1.5rem;text-align:center;color:var(--text-muted);font-size:0.82rem;">No unread notifications.</div>';
+        const badge = document.querySelector('.nav-notif-btn');
+        if (badge) badge.remove();
+    }
+}
+
+async function wsNotifClick(notifId, type, objectType, objectId) {
+    const r = await apiFetch(`/notifications/${notifId}/open`, {method: 'POST'});
+    if (type === 'annotation_mention' && objectType && objectId) { openAnnotationDrawer(objectType, objectId); return; }
+    const d = r.ok ? await r.json() : {};
+    if (d.url) window.location.href = d.url;
+}
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = 0 %}
+{% set ann_object_type      = "workspace" %}
+{% set ann_object_id        = current_user.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

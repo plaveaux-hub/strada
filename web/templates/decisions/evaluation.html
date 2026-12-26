@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "decisions/_workbench.html" import styles, tabs, lever, variant, basis, level_name, criterion, question with context %}
+{% from "diagnosis/_macros.html" import banners with context %}
+{% block title %}{{ _("Options and evaluation") }} — {{ case.title }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/decisions">{{ _("Decisions") }}</a> / <a href="/projects/{{ project.id }}/decisions/{{ case.id }}">{{ case.title }}</a> / <strong>{{ _("Options and evaluation") }}</strong></div>
+{% endblock %}
+{% set editable = can_write and open_ %}
+{% macro crit(name) %}
+{% set e = ev.get(name) or {'value': none, 'basis': 'not_assessed', 'evidence': ''} %}
+<div class="wb-crit" id="c-{{ name }}">
+  <div><strong>{{ criterion(name) }}</strong><div class="rd-muted">{{ question(name) }}</div></div>
+  <div>{{ basis(e.basis) }} {% if e.value is not none %}<strong>{{ level_name(e.value) }}</strong>{% endif %}
+    {% if e.evidence %}<div class="rd-muted">{{ e.evidence }}</div>{% endif %}{% if e.by %}<div class="rd-muted">{{ e.by }}</div>{% endif %}</div>
+  {% if editable %}
+  {% set mine = said.get(name) or {} %}
+  <div class="rd-form">
+    <label style="flex:1 1 8rem;">{{ _("Your assessment") }}<select name="v_{{ name }}">
+      <option value="">{{ _("Leave it to the facts") }}</option>
+      {% if name in ELIGIBILITY %}
+      <option value="1" {% if mine.value == 1 %}selected{% endif %}>{{ _("Yes") }}</option>
+      <option value="0.5" {% if mine.value == 0.5 %}selected{% endif %}>{{ _("Yes, on a condition") }}</option>
+      <option value="0" {% if mine.value == 0 %}selected{% endif %}>{{ _("No") }}</option>
+      {% else %}
+      {% for v in SCALE | reverse %}<option value="{{ v }}" {% if mine.value == v %}selected{% endif %}>{{ level_name(v) }}</option>{% endfor %}
+      {% endif %}</select></label>
+    <label style="flex:2 1 12rem;">{{ _("Why") }}<input type="text" name="n_{{ name }}" maxlength="500" value="{{ mine.note or '' }}"></label>
+  </div>
+  {% endif %}
+</div>
+{% endmacro %}
+{% macro needs(kind, title) %}
+<h3 style="font-size:0.84rem;margin:0.8rem 0 0.3rem;">{{ title }}</h3>
+{% for r in pre.get(kind) or [] %}
+<div class="rd-form" style="margin-bottom:0.25rem;">
+  <input type="hidden" name="{{ kind }}_label" value="{{ r.label }}"><span style="flex:1 1 12rem;font-size:0.82rem;">{{ r.label }}</span>
+  <select name="{{ kind }}_ready" aria-label="{{ r.label }}" {% if not editable %}disabled{% endif %}>
+    <option value="unknown" {% if r.ready is none %}selected{% endif %}>{{ _("Not checked") }}</option>
+    <option value="yes" {% if r.ready is sameas true %}selected{% endif %}>{{ _("Ready") }}</option>
+    <option value="no" {% if r.ready is sameas false %}selected{% endif %}>{{ _("Missing") }}</option>
+    <option value="remove">{{ _("Not needed") }}</option></select>
+</div>
+{% endfor %}
+{% if editable %}<label class="rd-muted">{{ _("Add, one per line") }}<textarea class="wb-area" name="{{ kind }}_new" rows="2"></textarea></label>{% endif %}
+{% endmacro %}
+{% block content %}
+{{ styles() }}
+<div class="page-header"><div><h1>{{ case.title }}</h1>
+<p class="rd-muted" style="margin:0.2rem 0 0;">{{ _("What each option is worth, criterion by criterion, and where the answer comes from. STRADA computes what the facts allow; a person answers the rest. A criterion without an answer has no score and is never replaced by an average.") }}</p></div></div>
+{% set journey_here = 'evaluation' %}{% include "decisions/_next_step.html" %}
+{{ tabs(project, case, 'evaluation') }}
+{{ banners(error, notice) }}
+{% if case.no_option_detected %}<div class="rd-banner rd-err" role="status">{{ _("No option is sufficient. Three ways out: acquire what is missing, relax a constraint, or accept inaction. The decision goes to level 3 until the CDO decides otherwise.") }}</div>{% endif %}
+{% if not options %}<section class="rd-card"><p>{{ _("No option yet. Generate options on the case page, or write one below.") }}</p></section>{% endif %}
+<div class="wb-opts">
+{% for x in options %}
+  <a href="?option={{ x.id }}" {% if o and x.id == o.id %}class="on" aria-current="true"{% endif %}>
+    <strong>{{ x.title }}</strong><br>
+    <span class="rd-muted">{{ variant(x.variant) }}{% if x.pareto_rank %} · {{ _("rank %(n)s", n=x.pareto_rank) }}{% endif %}{% if effort[x.id] is not none %} · {{ _("%(n)s person-days", n='%g' | format(effort[x.id])) }}{% endif %}</span><br>
+    {% if x.status == 'selected' %}<span class="wb-basis wb-assessed">{{ _("Proposed") }}</span>{% endif %}
+    {% if x.status in ('ineligible', 'unusable', 'infeasible') %}<span class="wb-basis wb-not_assessed">{{ _("Eliminated") }}</span>
+    {% elif sufficient[x.id] %}<span class="wb-basis wb-derived">{{ _("Sufficient") }}</span>
+    {% else %}<span class="wb-basis wb-not_assessed">{{ _("Not sufficient yet") }}</span>{% endif %}
+    {% if unassessed[x.id] %}<span class="rd-muted">{{ ngettext('%(num)s criterion to assess', '%(num)s criteria to assess', unassessed[x.id] | length) }}</span>{% endif %}
+  </a>
+{% endfor %}
+</div>
+{% if o %}
+<section class="rd-card">
+  <h2>{{ o.title }}</h2>
+  {% if o.description %}<p class="rd-muted">{{ o.description }}</p>{% endif %}
+  <div class="wb-scroll"><table class="wb-table"><thead><tr><th>{{ _("Lever") }}</th><th>{{ _("Action") }}</th><th>{{ _("Effort (person-days)") }}</th><th>{{ _("Direct cost") }}</th><th>{{ _("Reversible") }}</th></tr></thead><tbody>
+  {% for a in o.lever_actions %}<tr><td>{{ lever(a.lever_name) }}</td><td>{{ a.action_label }}</td><td>{{ '%g' | format(a.effort_days) if a.effort_days is not none else '—' }}</td><td>{{ '%g' | format(a.cost) if a.cost is not none else '—' }}</td><td>{{ '—' if a.reversible is none else (_("Yes") if a.reversible else _("No")) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="rd-muted">{{ _("Usability") }}: <strong>{{ '%.2f' | format(o.usability.total_score) if o.usability and o.usability.total_score is not none else '—' }}</strong> · {{ _("Feasibility") }}: <strong>{{ '%.2f' | format(o.feasibility.total_score) if o.feasibility and o.feasibility.total_score is not none else '—' }}</strong> · {{ _("Reversibility") }}: <strong>{{ '%.2f' | format(o.reversibility_score) if o.reversibility_score is not none else '—' }}</strong>{% if o.contingency_score is not none %} · {{ _("Contingency") }}: <strong>{{ '%.0f%%' | format(o.contingency_score * 100) }}</strong>{% endif %}{% if o.delta_of_perfection is not none %} · ΔP: <strong>+{{ '%.0f%%' | format(o.delta_of_perfection * 100) }}</strong>{% endif %}</p>
+  {% if ev.ai %}<p class="rd-muted">{{ _("AI in the execution") }}: {{ _("%(a)s of the effort can be done with AI, %(b)s is authorised by the policy; the absorbable effort is multiplied by %(m)s.", a='%.0f%%' | format(ev.ai.able * 100), b='%.0f%%' | format(ev.ai.authorised * 100), m='%.2f' | format(ev.ai.multiplier)) }}{% for c in ev.ai.conditions %}<br>{{ c }}{% endfor %}</p>{% endif %}
+  {% for c in conflicts %}<p style="color:var(--warning);margin:0.2rem 0;">⚠ {{ c }}</p>{% endfor %}
+</section>
+<form method="post" action="/projects/{{ project.id }}/decisions/{{ case.id }}/evaluation" class="dg-form">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="option_id" value="{{ o.id }}">
+  <section class="rd-card"><h2>{{ _("Eligibility: may we do it?") }}</h2>{% for c in ELIGIBILITY %}{{ crit(c) }}{% endfor %}
+    {% if editable and options | length > 1 %}<label class="rd-muted"><input type="checkbox" name="share" value="1"> {{ _("Give the same answers to the options nobody answered for") }}</label>{% endif %}</section>
+  <section class="rd-card"><h2>{{ _("Usability: is it worth doing?") }}</h2>{% for c in USABILITY %}{{ crit(c) }}{% endfor %}
+    <h3 style="font-size:0.84rem;margin:0.8rem 0 0.3rem;">{{ _("Features it unlocks") }}</h3>
+    {% if editable %}<label class="rd-muted">{{ _("One per line: what the business can do once the option is delivered") }}<textarea class="wb-area" name="features" rows="3">{{ (features or []) | join('\n') }}</textarea></label>
+    <label class="rd-muted"><input type="checkbox" name="no_feature" value="1" {% if features is not none and not features %}checked{% endif %}> {{ _("It unlocks none, and that was checked") }}</label>
+    {% else %}<p>{{ features | join(', ') if features else '—' }}</p>{% endif %}
+  </section>
+  <section class="rd-card"><h2>{{ _("Feasibility: can we do it?") }}</h2>{% for c in FEASIBILITY %}{{ crit(c) }}{% endfor %}
+    {{ needs('skills', _('Skills it needs')) }}{{ needs('data', _('Data it needs')) }}
+    {% if means.capacity_days is none or means.budget is none %}<p class="rd-muted">{{ _("The capacity or the budget available for decisions is not set:") }} <a href="/projects/{{ project.id }}/decisions/action-library">{{ _("Action library") }}</a></p>{% endif %}
+  </section>
+  {% if irreversible %}
+  <section class="rd-card" id="irreversible"><h2>{{ _("Hard to reverse: why accept it") }}</h2>
+    <p class="rd-muted">{{ _("An option that cannot be undone is signed at level 3, with a written justification.") }}</p>
+    {% if editable %}<textarea class="wb-area" name="reversibility_justification" rows="3" aria-label="{{ _('Hard to reverse: why accept it') }}">{{ o.reversibility_justification or '' }}</textarea>{% else %}<p>{{ o.reversibility_justification or '—' }}</p>{% endif %}
+  </section>
+  {% endif %}
+  {% if editable %}<p><button class="btn btn-primary btn-sm" type="submit" name="do" value="assess">{{ _("Save and evaluate again") }}</button></p>{% endif %}
+</form>
+{% if editable %}
+<section class="rd-card"><h2>{{ _("Your choice") }}</h2>
+  <p class="rd-muted">{{ _("Proposing an option does not decide anything: the other options stay open until the signature.") }}</p>
+  <div class="dg-inline">
+  {% if o.status in ('feasible', 'selected') %}<form method="post" action="/projects/{{ project.id }}/decisions/{{ case.id }}/evaluation"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="option_id" value="{{ o.id }}"><button class="btn btn-primary btn-sm" type="submit" name="do" value="propose">{{ _("Propose this option") }}</button></form>{% endif %}
+  {% if o.status != 'selected' %}<form method="post" class="rd-form" action="/projects/{{ project.id }}/decisions/{{ case.id }}/evaluation"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><input type="hidden" name="option_id" value="{{ o.id }}"><label>{{ _("Why") }}<input type="text" name="why" maxlength="300" required></label><button class="btn btn-ghost btn-sm" type="submit" name="do" value="discard">{{ _("Set it aside") }}</button></form>{% endif %}
+  </div></section>
+{% endif %}
+{% endif %}
+{% if editable %}
+<section class="rd-card"><h2>{{ _("Another option") }}</h2>
+<form method="post" action="/projects/{{ project.id }}/decisions/{{ case.id }}/evaluation" style="margin-bottom:0.8rem;"><input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <button class="btn btn-secondary btn-sm" type="submit" name="do" value="generate">{{ _("Let STRADA propose more options") }}</button> <span class="rd-muted">{{ _("Built from the action library; what was already proposed does not come back.") }}</span></form>
+<details class="dg-more" {% if not options %}open{% endif %}><summary><strong>{{ _("Write an option yourself") }}</strong></summary>
+<form method="post" action="/projects/{{ project.id }}/decisions/{{ case.id }}/evaluation" class="dg-form">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <div class="rd-form"><label style="flex:2 1 18rem;">{{ _("Name") }}<input type="text" name="title" maxlength="300" required></label>
+  <label>{{ _("Ambition") }}<select name="variant">{% for v in ('short', 'medium', 'ambitious') %}<option value="{{ v }}" {% if v == 'medium' %}selected{% endif %}>{{ variant(v) }}</option>{% endfor %}</select></label></div>
+  <label class="rd-muted">{{ _("Description") }}<textarea class="wb-area" name="description" rows="2"></textarea></label>
+  <label class="rd-muted">{{ _("Hypotheses, one per line") }}<textarea class="wb-area" name="hypotheses" rows="2"></textarea></label>
+  <div class="dg-grid" style="margin-top:0.6rem;">
+  {% for g in groups %}<fieldset style="border:1px solid var(--border);border-radius:8px;"><legend>{{ lever(g.lever) }}</legend>
+    {% for t in g.actions if t.is_active %}<label style="display:block;font-size:0.78rem;"><input type="checkbox" name="template_ids" value="{{ t.id }}"> {{ t.label }} <span class="rd-muted">({{ '%g' | format(t.effort_days or 0) }})</span></label>{% endfor %}</fieldset>{% endfor %}
+  </div>
+  <h3 style="font-size:0.84rem;margin:0.8rem 0 0.3rem;">{{ _("Actions that are not in the library") }}</h3>
+  {% for i in range(3) %}<div class="rd-form" style="margin-bottom:0.3rem;">
+    <label>{{ _("Lever") }}<select name="free_lever">{% for lv in ACTION_LEVERS %}<option value="{{ lv }}">{{ lever(lv) }}</option>{% endfor %}</select></label>
+    <label style="flex:2 1 14rem;">{{ _("Action") }}<input type="text" name="free_label" maxlength="200"></label>
+    <label>{{ _("Effort (person-days)") }}<input type="number" name="free_effort" min="0" step="0.5" style="width:7rem;"></label>
+    <label>{{ _("Direct cost") }}<input type="number" name="free_cost" min="0" step="any" style="width:8rem;"></label>
+    <label>{{ _("Reversible") }}<select name="free_reversible"><option value="1">{{ _("Yes") }}</option><option value="0">{{ _("No") }}</option></select></label></div>{% endfor %}
+  <button class="btn btn-secondary btn-sm" type="submit" name="do" value="write">{{ _("Add this option") }}</button>
+</form></details></section>
+{% endif %}
+{% endblock %}

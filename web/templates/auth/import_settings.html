@@ -1,0 +1,492 @@
+{% extends "base.html" %}
+{% block title %}Import / Restore — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/admin/settings">{{ _("Settings") }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <span>{{ _("Import &amp; Restore") }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+/* ── Layout ── */
+.imp-root  { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
+.imp-card  { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md,10px); overflow: hidden; }
+.imp-head  {
+    padding: .75rem 1.25rem; background: var(--surface-2); border-bottom: 1px solid var(--border);
+    font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--text2);
+    display: flex; align-items: center; gap: .5rem;
+}
+.imp-head-num {
+    width: 20px; height: 20px; border-radius: 50%; background: var(--strada-accent,#5B4FD3);
+    color: #fff; font-size: 0.75rem; font-weight: 800;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.imp-body  { padding: 1.25rem; }
+
+/* ── Drop zone ── */
+.imp-drop {
+    border: 2px dashed var(--border); border-radius: 10px;
+    padding: 2rem; text-align: center; cursor: pointer;
+    transition: border-color .2s, background .2s;
+    color: var(--text2); font-size: .85rem;
+}
+.imp-drop:hover, .imp-drop.drag {
+    border-color: var(--strada-accent,#5B4FD3);
+    background: rgba(91,79,211,.04);
+}
+.imp-drop-icon { font-size: 2.2rem; margin-bottom: .5rem; opacity: .5; }
+.imp-drop input[type=file] { display: none; }
+
+/* ── Section picker ── */
+.sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); gap: .75rem; margin-bottom: 1rem; }
+.sec-card {
+    border: 2px solid var(--border); border-radius: 10px; padding: .9rem 1rem;
+    cursor: pointer; transition: all .15s; display: flex; flex-direction: column; gap: .3rem;
+    user-select: none;
+}
+.sec-card:hover { border-color: rgba(91,79,211,.4); background: rgba(91,79,211,.03); }
+.sec-card.selected { border-color: var(--strada-accent,#5B4FD3); background: rgba(91,79,211,.07); }
+.sec-card input[type=checkbox] { display: none; }
+.sec-card-icon { font-size: 1.4rem; }
+.sec-card-name { font-size: .83rem; font-weight: 700; color: var(--text1); }
+.sec-card-desc { font-size: 0.75rem; color: var(--text3); line-height: 1.4; }
+.sec-card-count { font-size: 0.75rem; color: var(--strada-accent,#5B4FD3); font-weight: 600; margin-top: .2rem; }
+
+/* ── Mode selector ── */
+.mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.mode-card {
+    border: 2px solid var(--border); border-radius: 10px; padding: .9rem 1rem;
+    cursor: pointer; transition: all .15s; user-select: none;
+}
+.mode-card:hover { border-color: rgba(91,79,211,.4); }
+.mode-card.selected { border-color: var(--strada-accent,#5B4FD3); background: rgba(91,79,211,.06); }
+.mode-card input { display: none; }
+.mode-card-name { font-size: .82rem; font-weight: 700; color: var(--text1); margin-bottom: .25rem; display: flex; align-items: center; gap: .5rem; }
+.mode-card-desc { font-size: 0.75rem; color: var(--text2); line-height: 1.5; }
+.mode-warning { font-size: 0.75rem; color: #E8920F; margin-top: .4rem; display: flex; align-items: flex-start; gap: .3rem; }
+
+/* ── Settings selector ── */
+.sel-grid  { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; margin-top: .75rem; }
+.sel-item  {
+    display: flex; align-items: center; gap: .55rem;
+    padding: .45rem .7rem; border: 1px solid var(--border);
+    border-radius: 7px; cursor: pointer; transition: background .1s, border-color .1s;
+    font-size: .78rem;
+}
+.sel-item:hover { background: var(--surface-2); }
+.sel-item.selected { border-color: var(--strada-accent,#5B4FD3); background: rgba(91,79,211,.06); }
+.sel-item input { flex-shrink: 0; accent-color: var(--strada-accent,#5B4FD3); }
+.sel-key   { font-weight: 600; color: var(--text1); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sel-val   { font-size: 0.75rem; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+.sel-redact { font-size: 0.75rem; color: var(--danger,#ef4444); font-style: italic; }
+.sel-toolbar { display: flex; gap: .75rem; margin-bottom: .5rem; }
+.sel-link  { font-size: 0.75rem; color: var(--strada-accent,#5B4FD3); cursor: pointer; text-decoration: underline; }
+
+/* ── Result ── */
+.imp-result {
+    display: none; padding: 1rem 1.25rem; border-radius: 10px; margin-top: 1rem;
+    font-size: .82rem; color: var(--text1);
+}
+.imp-result.success { background: rgba(34,197,94,.08);  border: 1px solid rgba(34,197,94,.3); display: block; }
+.imp-result.error   { background: rgba(239,68,68,.08);  border: 1px solid rgba(239,68,68,.3); display: block; }
+.imp-result-title   { font-weight: 700; margin-bottom: .5rem; }
+
+/* ── Helpers ── */
+.imp-section-hidden { display: none; }
+.imp-actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+
+/* ── User list preview ── */
+.user-preview-list { display: flex; flex-direction: column; gap: .35rem; margin-top: .75rem; max-height: 220px; overflow-y: auto; }
+.user-preview-item {
+    display: flex; align-items: center; gap: .6rem; padding: .4rem .75rem;
+    border: 1px solid var(--border); border-radius: 7px; font-size: .78rem;
+    background: var(--surface);
+}
+.user-preview-item input { accent-color: var(--strada-accent,#5B4FD3); }
+.user-preview-role { font-size: 0.75rem; padding: .1rem .4rem; border-radius: 4px; font-weight: 700; }
+.user-preview-role.admin    { background: rgba(196,123,12,.1); color: #C47B0C; }
+.user-preview-role.analyst  { background: rgba(91,79,211,.1);  color: var(--strada-accent,#5B4FD3); }
+.user-preview-role.viewer   { background: rgba(148,152,174,.1);color: var(--text3); }
+</style>
+
+<div class="imp-root">
+
+    <!-- Header -->
+    <div style="display:flex; align-items:center; gap:1rem;">
+        <div style="width:48px;height:48px;border-radius:12px;
+                    background:linear-gradient(135deg,var(--strada-accent,#5B4FD3),#818cf8);
+                    display:flex;align-items:center;justify-content:center;font-size:1.4rem;
+                    box-shadow:0 4px 16px rgba(91,79,211,.3);">
+            📥
+        </div>
+        <div>
+            <h1 style="font-size:1.3rem;font-weight:800;margin:0;letter-spacing:-.02em;">{{ _("Import &amp; Restore") }}</h1>
+            <p style="font-size:.8rem;color:var(--text3);margin:.2rem 0 0;">
+                {{ _("Upload a STRADA config backup and selectively restore settings, users, or memberships.") }}
+            </p>
+        </div>
+    </div>
+
+    <!-- Step 1: Upload -->
+    <div class="imp-card" id="step-upload">
+        <div class="imp-head"><span class="imp-head-num">1</span> {{ _("Upload backup file") }}</div>
+        <div class="imp-body">
+            <div class="imp-drop" id="drop-zone" data-on-click='[["el","file-input","click"]]'>
+                <div class="imp-drop-icon">📦</div>
+                <div>{{ _("Drop a") }} <strong>{{ _("strada_config_backup_*.json") }}</strong> {{ _("file here, or click to browse") }}</div>
+                <div style="margin-top:.4rem;font-size:0.75rem;color:var(--text3);">{{ _("Only STRADA config backup files are accepted") }}</div>
+                <input type="file" id="file-input" accept=".json" data-on-change='[["call","loadBackupFile",[{"$":"el"}],0]]'>
+            </div>
+            <div id="file-meta" style="display:none;margin-top:.75rem;font-size:.78rem;color:var(--text2);"></div>
+        </div>
+    </div>
+
+    <!-- Step 2: Section selection -->
+    <div class="imp-card imp-section-hidden" id="step-sections">
+        <div class="imp-head"><span class="imp-head-num">2</span> {{ _("Choose what to restore") }}</div>
+        <div class="imp-body">
+            <div class="sec-grid">
+                <label class="sec-card selected" id="sec-settings-card" data-on-click='[["call","secToggle",["settings",{"$":"el"}],0]]'>
+                    <input type="checkbox" id="sec-settings" checked>
+                    <div class="sec-card-icon">⚙️</div>
+                    <div class="sec-card-name">{{ _("App Settings") }}</div>
+                    <div class="sec-card-desc">{{ _("API keys, thresholds, module config") }}</div>
+                    <div class="sec-card-count" id="sec-settings-count"></div>
+                </label>
+                <label class="sec-card" id="sec-users-card" data-on-click='[["call","secToggle",["users",{"$":"el"}],0]]'>
+                    <input type="checkbox" id="sec-users">
+                    <div class="sec-card-icon">👥</div>
+                    <div class="sec-card-name">{{ _("Users") }}</div>
+                    <div class="sec-card-desc">{{ _("User accounts (no passwords restored)") }}</div>
+                    <div class="sec-card-count" id="sec-users-count"></div>
+                </label>
+                <label class="sec-card" id="sec-members-card" data-on-click='[["call","secToggle",["members",{"$":"el"}],0]]'>
+                    <input type="checkbox" id="sec-members">
+                    <div class="sec-card-icon">🔑</div>
+                    <div class="sec-card-name">{{ _("Project Members") }}</div>
+                    <div class="sec-card-desc">{{ _("Per-project access &amp; roles") }}</div>
+                    <div class="sec-card-count" id="sec-members-count"></div>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 3: Restore mode -->
+    <div class="imp-card imp-section-hidden" id="step-mode">
+        <div class="imp-head"><span class="imp-head-num">3</span> {{ _("Restore mode") }}</div>
+        <div class="imp-body">
+            <div class="mode-grid">
+                <label class="mode-card selected" id="mode-overwrite-card" data-on-click='[["call","modeSelect",["overwrite",{"$":"el"}],0]]'>
+                    <input type="radio" name="restore_mode" value="overwrite" checked>
+                    <div class="mode-card-name">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 7l4 4 8-8"/></svg>
+                        {{ _("Overwrite") }}
+                    </div>
+                    <div class="mode-card-desc">{{ _("Existing records are updated with backup values. New records from the backup are added.") }}</div>
+                    <div class="mode-warning">
+                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1v6M6 9.5v.5"/><circle cx="6" cy="6" r="5.5"/></svg>
+                        {{ _("Existing settings will be overwritten.") }}
+                    </div>
+                </label>
+                <label class="mode-card" id="mode-append-card" data-on-click='[["call","modeSelect",["append",{"$":"el"}],0]]'>
+                    <input type="radio" name="restore_mode" value="append">
+                    <div class="mode-card-name">
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 1v12M1 7h12"/></svg>
+                        {{ _("Append only") }}
+                    </div>
+                    <div class="mode-card-desc">{{ _("Only missing records are added. Existing records are never modified.") }}</div>
+                    <div class="mode-warning" style="color:var(--text3);">
+                        {{ _("Safest option — no data is overwritten.") }}
+                    </div>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 4: Detail selection -->
+    <div class="imp-card imp-section-hidden" id="step-detail">
+        <div class="imp-head"><span class="imp-head-num">4</span> {{ _("Review &amp; select items") }}</div>
+        <div class="imp-body">
+
+            <!-- Settings subsection -->
+            <div id="detail-settings" style="display:none;">
+                <div style="font-size:.8rem;font-weight:700;color:var(--text2);margin-bottom:.5rem;text-transform:uppercase;letter-spacing:.05em;">{{ _("App Settings") }}</div>
+                <div class="sel-toolbar">
+                    <span class="sel-link" data-on-click='[["call","selAll",["settings",true],0]]'>{{ _("Select all") }}</span>
+                    <span class="sel-link" data-on-click='[["call","selAll",["settings",false],0]]'>{{ _("Deselect all") }}</span>
+                </div>
+                <div class="sel-grid" id="settings-items"></div>
+            </div>
+
+            <!-- Users subsection -->
+            <div id="detail-users" style="display:none;margin-top:1rem;">
+                <div style="font-size:.8rem;font-weight:700;color:var(--text2);margin-bottom:.5rem;text-transform:uppercase;letter-spacing:.05em;">{{ _("Users") }}</div>
+                <p style="font-size:.75rem;color:var(--text3);margin:0 0 .5rem;">
+                    {{ _("Passwords are") }} <strong>{{ _("never") }}</strong> {{ _("restored from backups. Users will retain their current passwords (or default ones will be set for new users, requiring a password reset).") }}
+                </p>
+                <div class="sel-toolbar">
+                    <span class="sel-link" data-on-click='[["call","selAll",["users",true],0]]'>{{ _("Select all") }}</span>
+                    <span class="sel-link" data-on-click='[["call","selAll",["users",false],0]]'>{{ _("Deselect all") }}</span>
+                </div>
+                <div class="user-preview-list" id="users-items"></div>
+            </div>
+
+            <!-- Members subsection -->
+            <div id="detail-members" style="display:none;margin-top:1rem;">
+                <div style="font-size:.8rem;font-weight:700;color:var(--text2);margin-bottom:.5rem;text-transform:uppercase;letter-spacing:.05em;">{{ _("Project Memberships") }}</div>
+                <div class="sel-toolbar">
+                    <span class="sel-link" data-on-click='[["call","selAll",["members",true],0]]'>{{ _("Select all") }}</span>
+                    <span class="sel-link" data-on-click='[["call","selAll",["members",false],0]]'>{{ _("Deselect all") }}</span>
+                </div>
+                <div class="sel-grid" id="members-items"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 5: Apply -->
+    <div class="imp-card imp-section-hidden" id="step-apply">
+        <div class="imp-head"><span class="imp-head-num">5</span> {{ _("Apply restore") }}</div>
+        <div class="imp-body">
+            <div class="imp-actions">
+                <button class="btn btn-primary" id="apply-btn" data-on-click='[["call","applyRestore",[],0]]'>{{ _("Apply Selected Items") }}</button>
+                <span style="font-size:.78rem;color:var(--text3);" id="apply-summary"></span>
+            </div>
+            <div id="imp-result" class="imp-result"></div>
+        </div>
+    </div>
+
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"\u2713 Restore completed": _("\u2713 Restore completed"), "Error": _("Error")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Not a STRADA backup": _("Not a STRADA backup"), "Applying\u2026": _("Applying\u2026"), "Unknown error": _("Unknown error"), "Apply Selected Items": _("Apply Selected Items")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+let _backup = null;
+let _mode   = 'overwrite';
+
+// ── Drag & drop ────────────────────────────────────────────────────────────
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag');
+    if (e.dataTransfer.files[0]) loadBackupFile({ files: e.dataTransfer.files });
+});
+
+// ── Load backup file ───────────────────────────────────────────────────────
+function loadBackupFile(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+        try {
+            _backup = JSON.parse(e.target.result);
+            if (_backup.export_type !== 'strada_config_backup') throw new Error(_t('Not a STRADA backup'));
+            onBackupLoaded(file.name);
+        } catch(err) {
+            alert('Invalid backup file: ' + err.message);
+        }
+    };
+    reader.readAsText(file);
+}
+
+function onBackupLoaded(filename) {
+    const settingsCount = Object.keys(_backup.settings || {}).length;
+    const usersCount    = (_backup.users || []).length;
+    const membersCount  = (_backup.project_members || []).length;
+
+    document.getElementById('file-meta').style.display = '';
+    document.getElementById('file-meta').innerHTML =
+        `<strong>${escHtml(filename)}</strong> — exported ${escHtml(_backup.exported_at||'')} by <strong>${escHtml(_backup.exported_by||'?')}</strong> — v${escHtml(_backup.version||'?')}`;
+
+    document.getElementById('sec-settings-count').textContent = settingsCount + ' settings';
+    document.getElementById('sec-users-count').textContent    = usersCount    + ' users';
+    document.getElementById('sec-members-count').textContent  = membersCount  + ' memberships';
+
+    ['step-sections','step-mode','step-detail','step-apply'].forEach(id =>
+        document.getElementById(id).classList.remove('imp-section-hidden'));
+
+    refreshDetailPanels();
+    updateApplySummary();
+}
+
+// ── Section toggle ─────────────────────────────────────────────────────────
+function secToggle(sec, card) {
+    const cb = document.getElementById('sec-' + sec);
+    // Card click bubbles from label — toggle the hidden checkbox
+    setTimeout(() => {
+        card.classList.toggle('selected', cb.checked);
+        refreshDetailPanels();
+        updateApplySummary();
+    }, 0);
+}
+function refreshDetailPanels() {
+    refreshSettings();
+    refreshUsers();
+    refreshMembers();
+}
+
+// ── Mode select ────────────────────────────────────────────────────────────
+function modeSelect(mode, card) {
+    _mode = mode;
+    document.getElementById('mode-overwrite-card').classList.toggle('selected', mode === 'overwrite');
+    document.getElementById('mode-append-card').classList.toggle('selected', mode === 'append');
+    updateApplySummary();
+}
+
+// ── Settings items ─────────────────────────────────────────────────────────
+function refreshSettings() {
+    const show = document.getElementById('sec-settings').checked && _backup;
+    document.getElementById('detail-settings').style.display = show ? '' : 'none';
+    if (!show || !_backup) return;
+
+    const container = document.getElementById('settings-items');
+    container.innerHTML = '';
+    Object.entries(_backup.settings || {}).forEach(([key, val]) => {
+        const isRedacted = val === '*** REDACTED ***';
+        const item = document.createElement('label');
+        item.className = 'sel-item' + (isRedacted ? '' : ' selected');
+        item.dataset.group = 'settings';
+        item.innerHTML = `
+            <input type="checkbox" name="sel_${escAttr(key)}" ${isRedacted ? 'disabled' : 'checked'}
+                   data-on-change='[["cls_checked",".sel-item","selected"],["call","updateApplySummary",[],0]]'>
+            <span class="sel-key" title="${escAttr(key)}">${escHtml(key)}</span>
+            ${isRedacted
+                ? '<span class="sel-redact">redacted</span>'
+                : `<span class="sel-val" title="${escAttr(String(val))}">${escHtml(String(val).slice(0,30))}${String(val).length>30?'…':''}</span>`}
+        `;
+        container.appendChild(item);
+    });
+}
+
+// ── Users items ────────────────────────────────────────────────────────────
+function refreshUsers() {
+    const show = document.getElementById('sec-users').checked && _backup;
+    document.getElementById('detail-users').style.display = show ? '' : 'none';
+    if (!show || !_backup) return;
+
+    const container = document.getElementById('users-items');
+    container.innerHTML = '';
+    (_backup.users || []).forEach(u => {
+        const item = document.createElement('label');
+        item.className = 'user-preview-item';
+        item.dataset.group = 'users';
+        item.innerHTML = `
+            <input type="checkbox" name="usr_${escAttr(String(u.id))}" checked
+                   data-on-change='[["style_checked",".user-preview-item","opacity","1",".4"],["call","updateApplySummary",[],0]]'>
+            <strong style="font-size:.8rem;">${escHtml(u.username)}</strong>
+            <span style="color:var(--text2);font-size:.75rem;">${escHtml(u.display_name)}</span>
+            <span class="user-preview-role ${escAttr(u.role)}">${escHtml(u.role)}</span>
+            <span style="margin-left:auto;font-size:0.75rem;color:var(--text3);">${u.active ? 'active' : '<em>inactive</em>'}</span>
+        `;
+        container.appendChild(item);
+    });
+}
+
+// ── Members items ──────────────────────────────────────────────────────────
+function refreshMembers() {
+    const show = document.getElementById('sec-members').checked && _backup;
+    document.getElementById('detail-members').style.display = show ? '' : 'none';
+    if (!show || !_backup) return;
+
+    const container = document.getElementById('members-items');
+    container.innerHTML = '';
+    (_backup.project_members || []).forEach((m, i) => {
+        const label = `${escHtml(m.username)} → ${escHtml(m.project_name)} (${escHtml(m.role)})`;
+        const item = document.createElement('label');
+        item.className = 'sel-item selected';
+        item.dataset.group = 'members';
+        item.innerHTML = `
+            <input type="checkbox" name="mem_${i}" checked
+                   data-on-change='[["cls_checked",".sel-item","selected"],["call","updateApplySummary",[],0]]'>
+            <span class="sel-key" title="${escAttr(label)}">${escHtml(label)}</span>
+        `;
+        container.appendChild(item);
+    });
+}
+
+// ── Select all/none ────────────────────────────────────────────────────────
+function selAll(group, state) {
+    document.querySelectorAll(`[data-group="${group}"] input[type=checkbox]`).forEach(cb => {
+        if (!cb.disabled) { cb.checked = state; cb.closest('[data-group]').classList.toggle('selected', state); }
+    });
+    updateApplySummary();
+}
+
+// ── Apply summary ──────────────────────────────────────────────────────────
+function updateApplySummary() {
+    const settingsSel  = document.querySelectorAll('#settings-items .sel-item.selected').length;
+    const usersSel     = document.querySelectorAll('#users-items .user-preview-item input:checked').length;
+    const membersSel   = document.querySelectorAll('#members-items .sel-item.selected').length;
+    const total        = settingsSel + usersSel + membersSel;
+    document.getElementById('apply-summary').textContent =
+        total + ' item(s) selected — mode: ' + _mode;
+    document.getElementById('apply-btn').disabled = total === 0;
+}
+
+// ── Apply restore ──────────────────────────────────────────────────────────
+async function applyRestore() {
+    if (!_backup) return;
+    const btn = document.getElementById('apply-btn');
+    btn.disabled = true; btn.textContent = _t('Applying…');
+
+    // Collect selected settings keys
+    const selectedSettings = Array.from(document.querySelectorAll('#settings-items input:checked'))
+        .map(cb => cb.name.replace('sel_',''));
+
+    // Collect selected user IDs (from checkbox names usr_<id>)
+    const selectedUserIds = Array.from(document.querySelectorAll('#users-items input:checked'))
+        .map(cb => parseInt(cb.name.replace('usr_','')));
+
+    // Collect selected member indices
+    const selectedMemberIdxs = Array.from(document.querySelectorAll('#members-items input:checked'))
+        .map(cb => parseInt(cb.name.replace('mem_','')));
+
+    const payload = {
+        mode: _mode,
+        settings: selectedSettings,
+        users: selectedUserIds,
+        member_indices: selectedMemberIdxs,
+        backup: _backup,
+    };
+
+    try {
+        const resp = await apiFetch('/admin/settings/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+
+        const resultEl = document.getElementById('imp-result');
+        if (resp.ok) {
+            const lines = [];
+            if (data.settings_imported)  lines.push(`Settings: ${data.settings_imported} imported`);
+            if (data.settings_skipped)   lines.push(`Settings: ${data.settings_skipped} skipped (redacted or missing)`);
+            if (data.users_created)      lines.push(`Users: ${data.users_created} created`);
+            if (data.users_updated)      lines.push(`Users: ${data.users_updated} updated`);
+            if (data.users_skipped)      lines.push(`Users: ${data.users_skipped} skipped (append mode)`);
+            if (data.members_created)    lines.push(`Memberships: ${data.members_created} created`);
+            if (data.members_skipped)    lines.push(`Memberships: ${data.members_skipped} skipped`);
+            resultEl.className = 'imp-result success';
+            resultEl.innerHTML = `<div class="imp-result-title">${_t('✓ Restore completed')}</div>${lines.map(l=>'<div>'+escHtml(l)+'</div>').join('')}`;
+        } else {
+            resultEl.className = 'imp-result error';
+            resultEl.innerHTML = `<div class="imp-result-title">${_t('Error')}</div>${escHtml(data.error||_t('Unknown error'))}`;
+        }
+    } catch(e) {
+        document.getElementById('imp-result').className = 'imp-result error';
+        document.getElementById('imp-result').innerHTML = '<div class="imp-result-title">Error</div>Network or server error.';
+    } finally {
+        btn.disabled = false; btn.textContent = _t('Apply Selected Items');
+    }
+}
+
+function escHtml(s)  { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escAttr(s)  { return String(s||'').replace(/"/g,'&quot;'); }
+</script>
+{% endblock %}

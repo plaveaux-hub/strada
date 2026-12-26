@@ -1,0 +1,859 @@
+{% extends "base.html" %}
+{% block title %}Corpus Run — {{ project.name }}{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> /
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+    <a href="/projects/{{ project.id }}/documents">{{ _("Document Store") }}</a> /
+    <strong>{{ _("Corpus Run") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="/projects/{{ project.id }}/documents" class="btn btn-secondary">{{ _("← Back") }}</a>
+    <div>
+        <h1>{{ _("Corpus Run") }}</h1>
+        <p class="page-subtitle">{{ _("Multi-document sequential analysis with cross-document signal context") }}</p>
+    </div>
+</div>
+
+{% if all_docs | length == 0 %}
+<div class="empty-state" style="margin-top:2rem;">
+    <p>{{ _("No documents uploaded yet.") }}</p>
+    <a href="/projects/{{ project.id }}/documents" class="btn btn-primary" style="margin-top:1rem;">{{ _("← Upload documents") }}</a>
+</div>
+
+{% else %}
+
+{% if launch_error %}
+<div class="alert alert-danger" role="alert" style="margin:0.75rem 0;">
+    <strong>{{ _("The corpus run was not launched.") }}</strong> {{ launch_error }}
+</div>
+{% endif %}
+
+{# ── prev_doc_ids is computed in corpus_routes.py (int list, CollectionRun-aware) ── #}
+{# Do NOT reconstruct it here from last_run.document_ids — that field can be null    #}
+{# or partial. The route already handles the fallback correctly.                      #}
+
+<div style="display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:1.5rem; align-items:start;">
+
+<!-- ── LEFT: Form ── -->
+<div>
+<form method="POST" action="/projects/{{ project.id }}/documents/corpus/launch" id="corpus-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+    <!-- Collection Run (v0.30) -->
+    <div class="form-card" style="margin-bottom:1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;margin-bottom:0.6rem;">
+            <h3 style="margin:0;color:var(--text);font-size:0.95rem;">{{ _("Collection Run — Analytical Period") }}</h3>
+            <a href="/projects/{{ project.id }}/documents/collections/plan" class="btn btn-ghost btn-small"
+               title="{{ _('Group the documents into collections by when they were written') }}">🗓 {{ _("Plan collections") }}</a>
+        </div>
+        <p style="font-size:0.75rem;color:var(--text-muted);margin:0 0 0.5rem;">
+            {{ _("A collection is what was written during its period; each document is read in one collection only.") }}
+        </p>
+        {% if collection_runs %}
+        <div style="display:flex;flex-direction:column;gap:0.5rem;">
+            <div style="display:flex;gap:0.5rem;align-items:center;">
+                <select name="collection_run_id" class="map-select" style="flex:1;" id="cr-select" data-on-change='[["call","onCrChange",[{"$":"el"}],0]]'>
+                    <option value="">{{ _("— Auto (use active run) —") }}</option>
+                    {% for cr in collection_runs %}
+                    <option value="{{ cr.id }}"
+                        {% if preselect_collection and cr.id == preselect_collection %}selected{% endif %}
+                        data-type="{{ cr.run_type }}"
+                        data-label="{{ cr.period_label }}"
+                        data-status="{{ cr.status }}">
+                        {{ cr.period_label }}
+                        {% if cr.is_baseline %}[{{ _('Baseline') }}]{% endif %}
+                        {% if cr.period_start or cr.period_end %}· {{ period_label(cr.period_start, cr.period_end) }}{% endif %}
+                        {% if cr.status == 'closed' %}✓ {{ _('closed') }}{% elif cr.status == 'active' %}● {{ _('active') }}{% elif cr.status == 'draft' %}○ {{ _('planned') }}{% endif %}
+                    </option>
+                    {% endfor %}
+                    <option value="__new__">{{ _("+ New period…") }}</option>
+                </select>
+                {% if active_run %}
+                <span style="font-size:0.75rem;color:#34d399;white-space:nowrap;">
+                    ● {{ active_run.period_label }}
+                </span>
+                {% endif %}
+            </div>
+            <div id="cr-new-fields" style="display:none;gap:0.5rem;flex-direction:column;">
+                <input type="text" name="period_label" placeholder="{{ _('Period label (e.g. Q1 2021)') }}"
+                       class="map-select" style="width:100%;">
+                <div style="display:flex;gap:0.5rem;">
+                    <select name="run_type" class="map-select" style="flex:1;">
+                        <option value="incremental">{{ _("Incremental (compare to baseline)") }}</option>
+                        <option value="baseline">{{ _("New Baseline") }}</option>
+                    </select>
+                    <input type="text" name="period_start" placeholder="{{ _('Start (2021)') }}" class="map-select" style="width:90px;">
+                    <input type="text" name="period_end" placeholder="{{ _('End') }}" class="map-select" style="width:90px;">
+                </div>
+            </div>
+        </div>
+        {% if baseline_run %}
+        <div style="margin-top:0.5rem;font-size:0.75rem;color:var(--text-muted);">
+            {{ _("Baseline:") }} <strong style="color:var(--text);">{{ baseline_run.period_label }}</strong>
+            {{ _("— incremental runs will compare against it.") }}
+        </div>
+        {% endif %}
+        {% else %}
+        <div style="display:flex;flex-direction:column;gap:0.5rem;">
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:0.25rem;">
+                {{ _("No collection runs yet — this will create the baseline.") }}
+            </div>
+            <input type="text" name="period_label" placeholder="{{ _('Baseline label (e.g. Baseline 2020)') }}"
+                   class="map-select" style="width:100%;" value="Baseline">
+            <input type="hidden" name="run_type" value="baseline">
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Label -->
+    <div class="form-card" style="margin-bottom:1rem;">
+        <h3 style="margin-bottom:0.6rem; color:var(--text); font-size:0.95rem;">{{ _("Run Label") }}</h3>
+        <input type="text" name="label" class="map-select" style="width:100%;"
+               placeholder="{{ _('e.g. \'Q1 Strategy Corpus\'') }}">
+    </div>
+
+    <!-- Document selection + order -->
+    <div class="form-card" style="margin-bottom:1rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.8rem;">
+            <h3 style="color:var(--text); font-size:0.95rem; margin:0;">{{ _("Documents") }}</h3>
+            <div style="display:flex; gap:0.5rem; align-items:center;">
+                <span id="sel-count" style="font-size:0.8rem; color:var(--text-muted);">{{ _("0 selected") }}</span>
+                <button type="button" class="btn btn-ghost btn-small" data-on-click='[["call","selectAll",[],0]]'>{{ _("All") }}</button>
+                <button type="button" class="btn btn-ghost btn-small" data-on-click='[["call","selectNone",[],0]]'>{{ _("None") }}</button>
+                <button type="button" class="btn btn-ghost btn-small" data-on-click='[["call","selectNew",[],0]]' id="btn-select-new"
+                        {% if not last_run %}style="display:none"{% endif %}
+                        title="{{ _('Select only new/modified documents') }}">{{ _("New only") }}</button>
+                <span class="cell-muted" style="font-size:0.75rem; margin-left:0.25rem;">{{ _("Drag to reorder") }}</span>
+            </div>
+        </div>
+
+        <!-- Selection by filter (1 Dec 2026): thousands of documents, e-mails included -->
+        <div id="doc-filter" class="form-card" style="background:var(--surface-2);padding:0.7rem 0.8rem;margin-bottom:0.7rem;font-size:0.8rem;">
+            <div style="font-weight:600;margin-bottom:0.45rem;">{{ _("Select by filter") }}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1rem;align-items:flex-end;">
+                <label style="display:flex;flex-direction:column;gap:0.15rem;">{{ _("Written from") }}
+                    <input type="text" id="flt-from" class="map-select" placeholder="2020 / 2020-03" style="width:110px;"></label>
+                <label style="display:flex;flex-direction:column;gap:0.15rem;">{{ _("to") }}
+                    <input type="text" id="flt-to" class="map-select" placeholder="2020-12" style="width:110px;"></label>
+                <label style="display:flex;flex-direction:column;gap:0.15rem;">{{ _("Organisational unit") }}
+                    <select id="flt-ou" class="map-select" style="min-width:200px;"><option value="">{{ _("Any") }}</option></select></label>
+                <label style="display:flex;flex-direction:column;gap:0.15rem;">{{ _("Unit link") }}
+                    <select id="flt-ou-how" class="map-select">
+                        <option value="">{{ _("Any link") }}</option>
+                        <option value="producer">{{ _("Produced by the unit") }}</option>
+                        <option value="sender">{{ _("Sent by a member of the unit") }}</option>
+                        <option value="mention">{{ _("Unit mentioned in the text") }}</option>
+                    </select></label>
+                <label style="display:flex;align-items:center;gap:0.3rem;"><input type="checkbox" id="flt-ou-sub" checked> {{ _("with sub-units") }}</label>
+                <label style="display:flex;flex-direction:column;gap:0.15rem;">{{ _("Kind") }}
+                    <select id="flt-kind" class="map-select">
+                        <option value="">{{ _("All") }}</option><option value="mail">{{ _("E-mails") }}</option><option value="doc">{{ _("Other documents") }}</option>
+                    </select></label>
+                <label style="display:flex;flex-direction:column;gap:0.15rem;">{{ _("Title, subject or sender contains") }}
+                    <input type="search" id="flt-text" class="map-select" style="width:200px;"></label>
+                <label style="display:flex;align-items:center;gap:0.3rem;"><input type="checkbox" id="flt-free"> {{ _("in no collection yet") }}</label>
+            </div>
+            <div id="flt-years" style="display:flex;flex-wrap:wrap;gap:0.3rem;margin-top:0.5rem;"></div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin-top:0.55rem;">
+                <span id="flt-count" style="font-weight:600;"></span>
+                <button type="button" class="btn btn-primary btn-small" data-on-click='[["call","filterSelect",["only"],0]]'>{{ _("Select only these") }}</button>
+                <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","filterSelect",["add"],0]]'>{{ _("Add to the selection") }}</button>
+                <button type="button" class="btn btn-ghost btn-small" data-on-click='[["call","filterSelect",["remove"],0]]'>{{ _("Remove from the selection") }}</button>
+                <label style="display:flex;align-items:center;gap:0.3rem;margin-left:auto;"><input type="checkbox" id="flt-show"> {{ _("Show only matching documents") }}</label>
+                <button type="button" class="btn btn-ghost btn-small" data-on-click='[["call","filterReset",[],0]]'>{{ _("Clear the filters") }}</button>
+            </div>
+        </div>
+
+        <div id="doc-list" style="display:flex; flex-direction:column; gap:0.4rem; max-height:70vh; overflow-y:auto; padding-right:0.3rem;">
+        {% for doc in all_docs %}
+        {% set is_parsed = doc.status == 'parsed' %}
+        {% set is_new = doc.id | int not in prev_doc_ids %}
+        {% set row = doc_rows.get(doc.id, {}) %}
+        <div class="corpus-doc-item"
+             data-doc-id="{{ doc.id }}"
+             data-collection-id="{{ row.collection_id or '' }}"
+             data-parsed="{{ 'true' if is_parsed else 'false' }}"
+             data-new="{{ 'true' if is_new else 'false' }}"
+             draggable="{{ 'true' if is_parsed else 'false' }}"
+             style="display:flex; align-items:center; gap:0.75rem; padding:0.6rem 0.75rem;
+                    background:var(--surface-2); border:1px solid var(--border); border-radius:6px;
+                    {% if not is_parsed %}opacity:0.5;{% endif %}
+                    {% if is_parsed %}cursor:grab;{% else %}cursor:not-allowed;{% endif %}
+                    user-select:none;">
+
+            <!-- Checkbox -->
+            <input type="checkbox" class="doc-checkbox"
+                   data-doc-id="{{ doc.id }}"
+                   {% if is_parsed %}{% else %}disabled{% endif %}
+                   style="width:16px;height:16px;flex-shrink:0;accent-color:var(--primary-light);"
+                   data-on-change='[["call","onCheckChange",[],0]]'>
+
+            <!-- Position badge (shown only when selected) -->
+            <span class="corpus-pos-badge" style="min-width:22px;height:22px;border-radius:50%;
+                  background:var(--primary-light);color:#000;font-weight:700;font-size:0.75rem;
+                  display:none;align-items:center;justify-content:center;flex-shrink:0;">
+                1
+            </span>
+            <span class="drag-handle" style="color:var(--text-muted);font-size:1.1rem;flex-shrink:0;
+                  display:none;">⠿</span>
+
+            <!-- Title + meta -->
+            <div style="flex:1;min-width:0;">
+                <div style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    {{ doc.title or doc.filename }}
+                    {% if is_new and last_run %}
+                        <span style="margin-left:0.4rem;padding:1px 6px;border-radius:10px;
+                               font-size:0.75rem;font-weight:700;
+                               background:color-mix(in srgb,var(--success) 15%,transparent);
+                               color:var(--success);border:1px solid var(--success);">{{ _("NEW") }}</span>
+                    {% endif %}
+                </div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">
+                    .{{ doc.file_type }} · {{ (doc.file_size / 1024) | round(0) | int }}KB ·
+                    {{ ngettext('%(num)s passage', '%(num)s passages', doc.passage_count or 0) }}
+                    {% if doc.document_maturity %} · <em>{{ doc.document_maturity }}</em>{% endif %}
+                    · {% if row.written %}<span title="{{ _('Written') }}">✍ {{ row.written }}</span>{% else %}<span style="color:var(--danger);" title="{{ _('Date it in the library before reading it') }}">⚠ {{ _("undated") }}</span>{% endif %}
+                    {% if row.covers %} · <span title="{{ _('Period the document covers') }}">🕒 {{ row.covers }}</span>{% endif %}
+                    {% if row.collection_label %} · <span class="cr-badge" style="padding:0 6px;border-radius:10px;border:1px solid var(--border);">{{ row.collection_label }}</span>{% endif %}
+                    {% if not is_parsed %}
+                    · <span style="color:var(--warning);">{{ _("⚠ %(status)s — run triage first", status=doc.status) }}</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+        </div>
+
+        <div id="no-sel-warn" style="display:none;margin-top:0.6rem;padding:0.5rem 0.75rem;
+             background:color-mix(in srgb,var(--warning) 12%,transparent);
+             border:1px solid var(--warning);border-radius:6px;font-size:0.82rem;color:var(--warning);">
+            {{ _("⚠ Select at least 2 documents to run a corpus analysis.") }}
+        </div>
+    </div>
+
+    <!-- Hidden ordered inputs (rebuilt by JS) -->
+    <div id="hidden-inputs"></div>
+
+    <!-- Options -->
+    <div class="form-card" style="margin-bottom:1.5rem;">
+        <h3 style="margin-bottom:0.8rem;color:var(--text);font-size:0.95rem;">{{ _("Options") }}</h3>
+        <div style="display:flex;flex-direction:column;gap:0.75rem;">
+            <label style="display:flex;align-items:center;gap:0.75rem;cursor:pointer;">
+                <input type="checkbox" name="auto_merge" value="on" checked id="auto-merge-cb"
+                       style="width:16px;height:16px;accent-color:var(--primary-light);">
+                <div>
+                    <div style="font-weight:500;">{{ _("Auto-merge duplicate signals") }}</div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);">
+                        {{ _("Merge signals referring to the same fact across documents") }}
+                    </div>
+                </div>
+            </label>
+
+            <div id="threshold-row" style="padding-left:2rem;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.25rem;">
+                    <label style="font-size:0.85rem;color:var(--text-muted);">{{ _("Merge confidence threshold") }}</label>
+                    <span id="threshold-val" style="font-weight:600;color:var(--primary-light);">0.80</span>
+                </div>
+                <input type="range" name="confidence_threshold" id="threshold-slider"
+                       min="0.5" max="1.0" step="0.05" value="0.8"
+                       style="width:100%;accent-color:var(--primary-light);">
+                <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
+                    <span>{{ _("0.5 — permissive") }}</span><span>{{ _("1.0 — strict") }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Document type filter ──────────────────────────────────────── -->
+    {% if proj_types %}
+    <div class="form-card" style="margin-bottom:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.75rem;">
+            <h3 style="margin:0;font-size:0.95rem;">{{ _("Filter by Document Type") }}</h3>
+            <span style="font-size:0.78rem;color:var(--text-muted);">{{ _("Leave all unchecked to include every type") }}</span>
+        </div>
+        <div id="type-filter-grid" style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.6rem;">
+            {% for pt in proj_types %}{% if pt.is_active %}
+            {% set cnt = type_counts.get(pt.slug, 0) %}
+            <label style="display:flex;align-items:center;gap:0.4rem;padding:0.35rem 0.65rem;border-radius:6px;border:1px solid var(--border);cursor:pointer;background:var(--surface-1);font-size:0.82rem;{% if cnt == 0 %}opacity:0.45;pointer-events:none;{% endif %}"
+                   title="{{ pt.description or pt.label }}">
+                <input type="checkbox" name="doc_type_filter" value="{{ pt.slug }}"
+                       class="type-filter-cb" style="accent-color:var(--primary-light);"
+                       {% if cnt == 0 %}disabled{% endif %}>
+                <span>{{ pt.label }}</span>
+                <span style="color:var(--text-muted);font-size:0.75rem;">({{ cnt }})</span>
+            </label>
+            {% endif %}{% endfor %}
+            {% for slug in extra_slugs %}
+            {% set cnt = type_counts.get(slug, 0) %}
+            <label style="display:flex;align-items:center;gap:0.4rem;padding:0.35rem 0.65rem;border-radius:6px;border:1px solid var(--border);cursor:pointer;background:var(--surface-1);font-size:0.82rem;">
+                <input type="checkbox" name="doc_type_filter" value="{{ slug }}"
+                       class="type-filter-cb" style="accent-color:var(--primary-light);">
+                <span>{{ slug | replace('_', ' ') | title }}</span>
+                <span style="color:var(--text-muted);font-size:0.75rem;">({{ cnt }})</span>
+            </label>
+            {% endfor %}
+        </div>
+        <div id="type-filter-summary" style="font-size:0.8rem;color:var(--text-muted);min-height:1.2em;"></div>
+        <div style="display:flex;gap:0.5rem;margin-top:0.5rem;">
+            <button type="button" class="btn btn-ghost btn-small" data-on-click='[["call","setAllTypeFilters",[true],0]]'>{{ _("Select all") }}</button>
+            <button type="button" class="btn btn-ghost btn-small" data-on-click='[["call","setAllTypeFilters",[false],0]]'>{{ _("Clear") }}</button>
+            <a href="/projects/{{ project.id }}/documents/types"
+               class="btn btn-ghost btn-small" style="margin-left:auto;font-size:0.78rem;">
+                {{ _("⚙ Configure types →") }}
+            </a>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ── UX-CORPUS-01: Analysis mode selector ──────────────────────── -->
+    <div class="form-card" style="margin-bottom:1.5rem;">
+        <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.6rem;">
+            <h3 style="margin:0;font-size:0.95rem;">{{ _("Analysis Mode") }}</h3>
+            <span style="font-size:0.75rem;color:var(--text-muted);background:var(--surface-2);
+                         border:1px solid var(--border);border-radius:4px;padding:0.1rem 0.45rem;">
+                {{ _("auto-selected · editable") }}
+            </span>
+        </div>
+        <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+            <label style="flex:1;min-width:200px;display:flex;gap:0.75rem;align-items:flex-start;
+                          padding:0.75rem;border-radius:8px;border:1.5px solid var(--border);
+                          cursor:pointer;background:var(--surface-2);" id="mode-label-baselining">
+                <input type="radio" name="analysis_mode" value="baselining"
+                       id="mode-baselining" style="accent-color:var(--strada-accent,#4f8cff);margin-top:2px;"
+                       data-on-change='[["call","updateModeBanner",[],0]]'>
+                <div>
+                    <div style="font-weight:600;font-size:0.88rem;">{{ _("Baselining") }}</div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;line-height:1.4;">
+                        {{ _("First-pass characterisation of the Data Capabilities.
+                        Focus on establishing, from reference documents, whether each commitment is met.") }}
+                    </div>
+                </div>
+            </label>
+            <label style="flex:1;min-width:200px;display:flex;gap:0.75rem;align-items:flex-start;
+                          padding:0.75rem;border-radius:8px;border:1.5px solid var(--border);
+                          cursor:pointer;background:var(--surface-2);" id="mode-label-signal_detection">
+                <input type="radio" name="analysis_mode" value="signal_detection"
+                       id="mode-signal_detection" style="accent-color:var(--strada-accent,#4f8cff);margin-top:2px;"
+                       data-on-change='[["call","updateModeBanner",[],0]]'>
+                <div>
+                    <div style="font-weight:600;font-size:0.88rem;">{{ _("Signal Detection") }}</div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;line-height:1.4;">
+                        {{ _("Incremental scan for structural changes and perturbations.
+                        Focus on detecting new signals since the last collection run.") }}
+                    </div>
+                </div>
+            </label>
+        </div>
+        <div id="mode-banner" style="margin-top:0.6rem;padding:0.5rem 0.75rem;border-radius:6px;
+             font-size:0.8rem;display:none;"></div>
+    </div>
+
+    <div id="corpus-checks" style="display:none;margin-bottom:0.75rem;font-size:0.8rem;"></div>
+
+    <button type="submit" class="btn btn-primary" id="launch-btn"
+            style="width:100%;padding:0.75rem;font-size:1rem;" disabled>
+        {{ _("Launch Corpus Run") }}
+    </button>
+
+    <!-- Data Citizenship Matrix prerequisite notice -->
+    <div style="margin-top:1rem; padding:0.85rem 1rem; background:rgba(167,139,250,0.08);
+                border:1px solid rgba(167,139,250,0.3); border-radius:8px; font-size:0.82rem;">
+        <div style="font-weight:600; color:#a78bfa; margin-bottom:0.4rem;">
+            {{ _("👥 People signals — prerequisite") }}
+        </div>
+        <p style="color:var(--text-muted); margin:0 0 0.5rem 0; line-height:1.5;">
+            {{ _("For meaningful") }} <strong>{{ _("People") }}</strong> {{ _("signals, a") }} <strong>{{ _("Data Citizenship Matrix") }}</strong>
+            {{ _("must be established first: the extended Data Office org structure and a
+            data-focused RACI across all stakeholders.") }}
+        </p>
+        <p style="color:var(--text-muted); margin:0; line-height:1.5;">
+            {{ _("Without this referential, the AI cannot assess") }} <em>{{ _("who owns, operates or
+            consumes") }}</em> {{ _("each Data Capability — People signals will be generated but
+            their DC anchor and impact direction will be speculative.") }}
+        </p>
+        <div style="margin-top:0.6rem;">
+            <a href="/projects/{{ project.id }}/settings#citizenship"
+               class="btn btn-ghost btn-small"
+               style="font-size:0.78rem; border-color:rgba(167,139,250,0.4); color:#a78bfa;">
+                {{ _("⚙ Configure Data Citizenship Matrix") }}
+            </a>
+        </div>
+    </div>
+</form>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"All document types will be included in the analysis.": _("All document types will be included in the analysis."), "All types selected \u2014 equivalent to no filter.": _("All types selected \u2014 equivalent to no filter.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// Type filter summary and sync
+function updateTypeFilterSummary() {
+    const cbs = Array.from(document.querySelectorAll('.type-filter-cb:checked:not(:disabled)'));
+    const allActive = Array.from(document.querySelectorAll('.type-filter-cb:not(:disabled)'));
+    const summary = document.getElementById('type-filter-summary');
+    if (!summary) return;
+    if (cbs.length === 0) {
+        summary.textContent = _t('All document types will be included in the analysis.');
+    } else if (cbs.length === allActive.length) {
+        summary.textContent = _t('All types selected — equivalent to no filter.');
+    } else {
+        const labels = cbs.map(cb => cb.closest('label').querySelector('span').textContent.trim());
+        summary.textContent = 'Only: ' + labels.join(', ') + ' — other types will be skipped.';
+    }
+}
+function setAllTypeFilters(checked) {
+    document.querySelectorAll('.type-filter-cb:not(:disabled)').forEach(cb => cb.checked = checked);
+    updateTypeFilterSummary();
+}
+document.querySelectorAll('.type-filter-cb').forEach(cb =>
+    cb.addEventListener('change', updateTypeFilterSummary)
+);
+updateTypeFilterSummary();
+</script>
+
+</div>
+
+<!-- ── RIGHT: Guide + corpus preview ── -->
+<div>
+    <div class="form-card" style="font-size:0.85rem;line-height:1.6;">
+        <h3 style="color:var(--text);font-size:0.95rem;margin-bottom:0.75rem;">{{ _("How it works") }}</h3>
+        <div style="display:flex;flex-direction:column;gap:0.6rem;color:var(--text-muted);">
+            <div style="display:flex;gap:0.6rem;">
+                <span style="color:var(--primary-light);font-weight:700;flex-shrink:0;">1.</span>
+                <span>{{ _("Documents are analysed") }} <strong style="color:var(--text)">{{ _("sequentially") }}</strong> {{ _("in the order you define.") }}</span>
+            </div>
+            <div style="display:flex;gap:0.6rem;">
+                <span style="color:var(--primary-light);font-weight:700;flex-shrink:0;">2.</span>
+                <span>{{ _("Each document receives the") }} <strong style="color:var(--text)">{{ _("signals already extracted") }}</strong> {{ _("from prior documents as context.") }}</span>
+            </div>
+            <div style="display:flex;gap:0.6rem;">
+                <span style="color:var(--primary-light);font-weight:700;flex-shrink:0;">3.</span>
+                <span>{{ _("An") }} <strong style="color:var(--text)">{{ _("auto-merge pass") }}</strong> {{ _("deduplicates signals across documents after each step.") }}</span>
+            </div>
+            <div style="display:flex;gap:0.6rem;">
+                <span style="color:var(--primary-light);font-weight:700;flex-shrink:0;">4.</span>
+                <span>{{ _("The run continues") }} <strong style="color:var(--text)">{{ _("in the background") }}</strong> {{ _("— you will receive a toast notification when it completes.") }}</span>
+            </div>
+        </div>
+
+        {% if last_run %}
+        <hr style="border:none;border-top:1px solid var(--border);margin:1rem 0;">
+        <div style="font-size:0.8rem;color:var(--text-muted);">
+            <strong style="color:var(--text);">{{ _("Last run:") }}</strong> {{ _("#%(run_number)s (%(date)s) · %(signals_created)s signals ·", run_number=last_run.run_number, date=last_run.created_at.strftime('%Y-%m-%d'), signals_created=last_run.signals_created or 0) }}
+            <span class="audit-action-badge action-{{ 'created' if last_run.status == 'completed' else 'logout' }}"
+                  style="font-size:0.75rem;padding:1px 5px;">{{ last_run.status }}</span>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Live corpus preview -->
+    <div class="form-card" style="margin-top:0.75rem;" id="corpus-preview">
+        <div style="font-weight:500;margin-bottom:0.6rem;">{{ _("Selected corpus") }}</div>
+        <div id="preview-empty" style="color:var(--text-muted);font-size:0.82rem;">
+            {{ _("No documents selected yet.") }}
+        </div>
+        <div id="preview-list" style="display:flex;flex-direction:column;gap:0.3rem;max-height:50vh;overflow-y:auto;"></div>
+        <div id="preview-stats" style="margin-top:0.75rem;padding-top:0.6rem;border-top:1px solid var(--border);
+             display:none;font-size:0.82rem;">
+            <div style="display:flex;justify-content:space-between;color:var(--text-muted);">
+                <span>{{ _("Documents") }}</span><strong id="ps-docs" style="color:var(--text)">0</strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;color:var(--text-muted);">
+                <span>{{ _("Total passages") }}</span><strong id="ps-passages" style="color:var(--text)">0</strong>
+            </div>
+        </div>
+    </div>
+
+    {% if all_docs | selectattr('status', 'ne', 'parsed') | list | length > 0 %}
+    <div class="form-card" style="margin-top:0.75rem;font-size:0.82rem;color:var(--text-muted);">
+        <strong style="color:var(--warning);">{{ _("⚠ %(all_docs)s document(s) not parsed", all_docs=all_docs | selectattr('status', 'ne', 'parsed') | list | length) }}</strong><br>
+        {{ _("Run triage (⟳) on the Document Store page to include them.") }}
+    </div>
+    {% endif %}
+</div>
+
+</div><!-- /grid -->
+{% endif %}
+
+<style>
+.corpus-doc-item.drag-over {
+    border-color:var(--primary-light) !important;
+    background:color-mix(in srgb,var(--primary-light) 10%,var(--surface-2)) !important;
+}
+.corpus-doc-item.dragging { opacity:0.3; }
+.corpus-doc-item.selected {
+    border-color:color-mix(in srgb,var(--primary-light) 50%,var(--border)) !important;
+}
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+// ── Data from server — injected as JSON, no Jinja2 block tags in JS ──
+const ALL_DOCS = {{ all_docs_json | tojson }};
+const PREV_DOC_IDS = new Set({{ prev_doc_ids | tojson }});
+
+// ── State ──
+let selectedIds = new Set();  // ordered insertion = order in list
+
+const COLLECTIONS = {{ collections_json | tojson }};
+const PRESELECT = {{ preselect_collection | tojson }};
+const T_CR = {{ {
+    'other': _('in another collection'),
+    'undated': _('has no date: date it in the library first.'),
+    'after': _('was written after the end of the collection'),
+    'nopass': _('has no passage: it will produce no signal.'),
+    'blocked': _('Fix the points in red before launching.'),
+} | tojson }};
+const DOC_BY_ID = Object.fromEntries(ALL_DOCS.map(d => [d.id, d]));
+
+// The collection the run will read: chosen, or the active one ("Auto"), or a new one
+function currentCollection() {
+    const sel = document.getElementById('cr-select');
+    if (!sel) return null;                       // no collection yet: the run creates the baseline
+    if (sel.value === '__new__') return null;
+    const id = sel.value ? parseInt(sel.value) : PRESELECT;
+    return COLLECTIONS.find(c => c.id === id) || null;
+}
+
+// A document is read in one collection only: those of another collection cannot be picked.
+// The documents of the chosen collection are selected, in order of writing.
+function applyCollection() {
+    const cr = currentCollection();
+    const list = document.getElementById('doc-list');
+    if (!list) return;                         // no document in the library yet: nothing to pick
+    const items = [...list.querySelectorAll('.corpus-doc-item')];
+    items.sort((a, b) => {
+        const da = DOC_BY_ID[parseInt(a.dataset.docId)] || {}, db = DOC_BY_ID[parseInt(b.dataset.docId)] || {};
+        return ((da.written_to || '9999') < (db.written_to || '9999')) ? -1 : ((da.written_to || '9999') > (db.written_to || '9999') ? 1 : 0);
+    }).forEach(i => list.appendChild(i));
+    const hasOwnDocs = cr && items.some(i => parseInt(i.dataset.collectionId || 0) === cr.id);
+    items.forEach(item => {
+        const cb = item.querySelector('.doc-checkbox');
+        const owner = parseInt(item.dataset.collectionId || 0) || null;
+        const other = owner && (!cr || owner !== cr.id);
+        const parsed = item.dataset.parsed === 'true';
+        cb.disabled = !parsed || other;
+        item.style.opacity = cb.disabled ? '0.45' : '';
+        item.title = other ? T_CR.other : '';
+        cb.checked = !cb.disabled && (hasOwnDocs ? owner === cr.id : !owner);
+    });
+    onCheckChange();
+}
+
+function renderChecks(orderedIds) {
+    const box = document.getElementById('corpus-checks');
+    const cr = currentCollection();
+    const errors = [], warnings = [];
+    orderedIds.forEach(id => {
+        const d = DOC_BY_ID[id]; if (!d) return;
+        if (!d.written_to) errors.push(`'${d.title}' ${T_CR.undated}`);
+        if (cr && cr.period_end_day && d.written_to && d.written_to > cr.period_end_day)
+            warnings.push(`'${d.title}' ${T_CR.after} (${cr.period_end}).`);
+        if (!d.passages) warnings.push(`'${d.title}' ${T_CR.nopass}`);
+    });
+    const line = (text, css) => { const d = document.createElement('div'); d.style.cssText = css; d.textContent = text; return d; };
+    box.replaceChildren(
+        ...errors.map(e => line('⛔ ' + e, 'color:var(--danger);')),
+        ...warnings.map(w => line('⚠ ' + w, 'color:var(--warning);')),
+        ...(errors.length ? [line(T_CR.blocked, 'margin-top:0.3rem;font-weight:600;color:var(--danger);')] : []));
+    box.style.display = (errors.length || warnings.length) ? 'block' : 'none';
+    box.style.maxHeight = '12rem'; box.style.overflowY = 'auto';
+    return errors.length === 0;
+}
+
+applyCollection();
+
+// ── Checkbox events ──
+function onCheckChange() {
+    selectedIds.clear();
+    // Preserve DOM order
+    document.querySelectorAll('.corpus-doc-item').forEach(item => {
+        const cb = item.querySelector('.doc-checkbox');
+        if (cb && cb.checked) selectedIds.add(parseInt(item.dataset.docId));
+    });
+    renderAll();
+}
+
+// ── Selection by filter ──
+const ORG_UNITS = {{ org_units_json | tojson }};
+const T_FLT = {{ {
+    'match': _('match'), 'selectable': _('selectable'), 'none': _('No document matches.'),
+} | tojson }};
+const OU_CHILDREN = {};
+ORG_UNITS.forEach(u => { if (u.parent) (OU_CHILDREN[u.parent] = OU_CHILDREN[u.parent] || []).push(u.id); });
+function ouWithSubs(id) {
+    const out = new Set([String(id)]), stack = [id];
+    while (stack.length) { (OU_CHILDREN[stack.pop()] || []).forEach(c => { if (!out.has(String(c))) { out.add(String(c)); stack.push(c); } }); }
+    return out;
+}
+(function fillOuSelect() {
+    const sel = document.getElementById('flt-ou'); if (!sel) return;
+    const depth = id => { let d = 0, u = ORG_UNITS.find(x => x.id === id); while (u && u.parent && d < 8) { d++; u = ORG_UNITS.find(x => x.id === u.parent); } return d; };
+    const used = new Set(); ALL_DOCS.forEach(d => Object.keys(d.ous || {}).forEach(k => used.add(k)));
+    ORG_UNITS.forEach(u => {
+        const o = document.createElement('option'); o.value = u.id;
+        o.textContent = '\u00a0\u00a0'.repeat(depth(u.id)) + u.name + (used.has(String(u.id)) ? '' : ' ·');
+        sel.appendChild(o);
+    });
+})();
+function yearOf(d) { return (d.written_to || d.written || '').slice(0, 4); }
+(function fillYears() {
+    const box = document.getElementById('flt-years'); if (!box) return;
+    const counts = {}; ALL_DOCS.forEach(d => { const y = yearOf(d); if (y) counts[y] = (counts[y] || 0) + 1; });
+    Object.keys(counts).sort().forEach(y => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-ghost btn-small';
+        b.textContent = `${y} (${counts[y]})`;
+        b.onclick = () => { document.getElementById('flt-from').value = y; document.getElementById('flt-to').value = y; filterChanged(); };
+        box.appendChild(b);
+    });
+})();
+function filterSpec() {
+    const v = id => (document.getElementById(id)?.value || '').trim();
+    const ou = v('flt-ou');
+    return { from: v('flt-from'), to: v('flt-to'), ou: ou ? (document.getElementById('flt-ou-sub').checked ? ouWithSubs(parseInt(ou)) : new Set([ou])) : null,
+             how: v('flt-ou-how'), kind: v('flt-kind'), text: v('flt-text').toLowerCase(), free: document.getElementById('flt-free')?.checked };
+}
+function filterActive(f) { return !!(f.from || f.to || f.ou || f.kind || f.text || f.free); }
+function matches(d, f) {
+    const w = d.written_to || '', start = d.written_from || w;
+    if (f.from && !(w && w.slice(0, f.from.length) >= f.from)) return false;
+    if (f.to && !(start && start.slice(0, f.to.length) <= f.to)) return false;
+    if (f.kind && d.kind !== f.kind) return false;
+    if (f.free && d.collection_id) return false;
+    if (f.text && !((d.title || '').toLowerCase().includes(f.text) || (d.sender || '').toLowerCase().includes(f.text))) return false;
+    if (f.ou) {
+        const hit = Object.entries(d.ous || {}).some(([id, how]) => f.ou.has(id) && (!f.how || how.includes(f.how)));
+        if (!hit) return false;
+    }
+    return true;
+}
+function matchingItems() {
+    const f = filterSpec();
+    return [...document.querySelectorAll('.corpus-doc-item')].filter(i => matches(DOC_BY_ID[parseInt(i.dataset.docId)] || {}, f));
+}
+function filterChanged() {
+    const f = filterSpec(), items = [...document.querySelectorAll('.corpus-doc-item')];
+    const show = document.getElementById('flt-show').checked && filterActive(f);
+    let n = 0, ok = 0;
+    items.forEach(i => {
+        const m = matches(DOC_BY_ID[parseInt(i.dataset.docId)] || {}, f);
+        if (m) { n++; if (!i.querySelector('.doc-checkbox').disabled) ok++; }
+        i.style.display = (!show || m) ? '' : 'none';
+    });
+    document.getElementById('flt-count').textContent = filterActive(f) ? (n ? `${n} ${T_FLT.match} · ${ok} ${T_FLT.selectable}` : T_FLT.none) : '';
+}
+function filterSelect(mode) {
+    const hit = new Set(matchingItems().map(i => i.dataset.docId));
+    document.querySelectorAll('.corpus-doc-item').forEach(i => {
+        const cb = i.querySelector('.doc-checkbox'); if (cb.disabled) return;
+        const m = hit.has(i.dataset.docId);
+        if (mode === 'only') cb.checked = m;
+        else if (mode === 'add' && m) cb.checked = true;
+        else if (mode === 'remove' && m) cb.checked = false;
+    });
+    onCheckChange();
+}
+function filterReset() {
+    ['flt-from', 'flt-to', 'flt-ou', 'flt-ou-how', 'flt-kind', 'flt-text'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+    document.getElementById('flt-free').checked = false; document.getElementById('flt-show').checked = false;
+    filterChanged();
+}
+['flt-from', 'flt-to', 'flt-text'].forEach(id => document.getElementById(id)?.addEventListener('input', filterChanged));
+['flt-ou', 'flt-ou-how', 'flt-kind', 'flt-free', 'flt-show', 'flt-ou-sub'].forEach(id => document.getElementById(id)?.addEventListener('change', filterChanged));
+
+function selectAll() {
+    document.querySelectorAll('.doc-checkbox:not(:disabled)').forEach(cb => cb.checked = true);
+    onCheckChange();
+}
+function selectNone() {
+    document.querySelectorAll('.doc-checkbox').forEach(cb => cb.checked = false);
+    onCheckChange();
+}
+function selectNew() {
+    document.querySelectorAll('.doc-checkbox:not(:disabled)').forEach(cb => {
+        const item = cb.closest('.corpus-doc-item');
+        cb.checked = item.dataset.new === 'true';
+    });
+    onCheckChange();
+}
+
+// ── Render all UI ──
+function renderAll() {
+    const n = selectedIds.size;
+    document.getElementById('sel-count').textContent = `${n} selected`;
+
+    // Update position badges and drag handles
+    const orderedIds = getOrderedSelected();
+    const posOf = new Map(orderedIds.map((id, i) => [id, i + 1]));      // thousands of documents: no indexOf
+    document.querySelectorAll('.corpus-doc-item').forEach(item => {
+        const id = parseInt(item.dataset.docId);
+        const pos = posOf.get(id) || 0;
+        const badge = item.querySelector('.corpus-pos-badge');
+        const handle = item.querySelector('.drag-handle');
+        const cb = item.querySelector('.doc-checkbox');
+        const selected = cb && cb.checked;
+        item.classList.toggle('selected', selected);
+        if (selected && pos > 0) {
+            badge.textContent = pos;
+            badge.style.display = 'flex';
+            if (handle) handle.style.display = 'block';
+        } else {
+            badge.style.display = 'none';
+            if (handle) handle.style.display = 'none';
+        }
+    });
+
+    // Warn if < 2
+    document.getElementById('no-sel-warn').style.display = n > 0 && n < 2 ? 'block' : 'none';
+
+    // Enable launch only when >= 2 and nothing blocks (undated documents)
+    const ok = renderChecks(getOrderedSelected());
+    document.getElementById('launch-btn').disabled = n < 2 || !ok;
+
+    // Rebuild hidden inputs
+    const container = document.getElementById('hidden-inputs');
+    container.innerHTML = '';
+    orderedIds.forEach((id, idx) => {
+        const inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = `doc_order_${idx + 1}`;
+        inp.value = id;
+        container.appendChild(inp);
+    });
+
+    // Preview panel
+    renderPreview(orderedIds);
+}
+
+function getOrderedSelected() {
+    const result = [];
+    document.querySelectorAll('.corpus-doc-item').forEach(item => {
+        const cb = item.querySelector('.doc-checkbox');
+        if (cb && cb.checked) result.push(parseInt(item.dataset.docId));
+    });
+    return result;
+}
+
+function renderPreview(orderedIds) {
+    const list = document.getElementById('preview-list');
+    const empty = document.getElementById('preview-empty');
+    const stats = document.getElementById('preview-stats');
+    if (!orderedIds.length) {
+        list.innerHTML = ''; empty.style.display = 'block'; stats.style.display = 'none';
+        return;
+    }
+    empty.style.display = 'none';
+    stats.style.display = 'block';
+    let totalPassages = 0;
+    list.innerHTML = orderedIds.map((id, idx) => {
+        const doc = DOC_BY_ID[id];
+        if (!doc) return '';
+        totalPassages += doc.passages;
+        const newBadge = doc.isNew && PREV_DOC_IDS.size
+            ? `<span style="font-size:0.75rem;color:var(--success);font-weight:700;"> NEW</span>`
+            : '';
+        return `<div style="display:flex;align-items:center;gap:.4rem;font-size:.78rem;">
+            <span style="min-width:18px;height:18px;border-radius:50%;background:var(--primary-light);
+                  color:#000;font-weight:700;font-size:0.75rem;display:flex;align-items:center;
+                  justify-content:center;flex-shrink:0;">${idx+1}</span>
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;
+                  color:var(--text-muted);">${escHtml(doc.title)}${newBadge}</span>
+        </div>`;
+    }).join('');
+    document.getElementById('ps-docs').textContent = orderedIds.length;
+    document.getElementById('ps-passages').textContent = totalPassages;
+}
+
+// ── Drag & drop reorder ──
+const list = document.getElementById('doc-list');
+let dragSrc = null;
+
+(list ? list.querySelectorAll('.corpus-doc-item[draggable="true"]') : []).forEach(item => {   // no list when the library is empty
+    item.addEventListener('dragstart', e => {
+        dragSrc = item; item.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+    });
+    item.addEventListener('dragend', () => {
+        item.classList.remove('dragging');
+        list.querySelectorAll('.corpus-doc-item').forEach(i => i.classList.remove('drag-over'));
+        renderAll();
+    });
+    item.addEventListener('dragover', e => {
+        e.preventDefault();
+        if (item !== dragSrc) item.classList.add('drag-over');
+    });
+    item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+    item.addEventListener('drop', e => {
+        e.preventDefault();
+        if (dragSrc && dragSrc !== item) {
+            const items = [...list.querySelectorAll('.corpus-doc-item')];
+            const srcIdx = items.indexOf(dragSrc), tgtIdx = items.indexOf(item);
+            if (srcIdx < tgtIdx) list.insertBefore(dragSrc, item.nextSibling);
+            else list.insertBefore(dragSrc, item);
+        }
+        item.classList.remove('drag-over');
+    });
+});
+
+// ── Threshold slider ──
+const slider = document.getElementById('threshold-slider');
+const valSpan = document.getElementById('threshold-val');
+const mergeCb = document.getElementById('auto-merge-cb');
+const threshRow = document.getElementById('threshold-row');
+slider?.addEventListener('input', () => { valSpan.textContent = parseFloat(slider.value).toFixed(2); });
+mergeCb?.addEventListener('change', () => {
+    threshRow.style.opacity = mergeCb.checked ? '1' : '0.4';
+    threshRow.style.pointerEvents = mergeCb.checked ? 'auto' : 'none';
+});
+
+// ── Launch feedback ──
+// ── UX-CORPUS-01: Analysis mode auto-selection ──────────────────────────────
+(function() {
+    // Pre-select mode from collection run type passed in template context
+    const crRunType = "{{ active_run.run_type if active_run else '' }}";
+    const defaultMode = crRunType === "baseline" ? "baselining" : "signal_detection";
+    const radio = document.getElementById("mode-" + defaultMode);
+    if (radio) { radio.checked = true; updateModeBanner(); }
+})();
+
+function updateModeBanner() {
+    const selected = document.querySelector('input[name="analysis_mode"]:checked');
+    const banner = document.getElementById("mode-banner");
+    const labels = {
+        "baselining": { color: "var(--c-dc,#C47B0C)", text: "Baselining mode — signals will be tagged as baseline characterisation." },
+        "signal_detection": { color: "var(--strada-accent,#4f8cff)", text: "Signal Detection mode — focus on structural changes since the last run." },
+    };
+    if (!selected || !banner) return;
+    const info = labels[selected.value];
+    if (info) {
+        banner.style.display = "";
+        banner.style.background = "color-mix(in srgb, " + info.color + " 10%, transparent)";
+        banner.style.borderLeft = "2px solid " + info.color;
+        banner.style.color = "var(--text-muted)";
+        banner.textContent = info.text;
+    }
+    // Highlight active label
+    ["baselining", "signal_detection"].forEach(function(m) {
+        const lbl = document.getElementById("mode-label-" + m);
+        if (lbl) {
+            lbl.style.borderColor = m === selected.value ? "var(--strada-accent,#4f8cff)" : "var(--border)";
+            lbl.style.background = m === selected.value ? "color-mix(in srgb, var(--strada-accent,#4f8cff) 8%, var(--surface-2))" : "var(--surface-2)";
+        }
+    });
+}
+
+document.getElementById('corpus-form')?.addEventListener('submit', function(e) {
+    if (selectedIds.size < 2) { e.preventDefault(); return; }
+    const btn = document.getElementById('launch-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Launching…';
+});
+function onCrChange(sel) {
+    const newFields = document.getElementById('cr-new-fields');
+    newFields.style.display = sel.value === '__new__' ? 'flex' : 'none';
+    applyCollection();
+}
+</script>
+{% endblock %}

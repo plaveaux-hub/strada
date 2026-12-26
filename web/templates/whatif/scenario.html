@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block title %}{{ sc.name }} — {{ _("What-If") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/whatif">{{ _("What-If") }}</a> / <strong>{{ sc.name }}</strong></div>
+{% endblock %}
+{% block content %}
+{% set tab = 'scenarios' %}{% set page_title = sc.name %}
+{% include "whatif/_head.html" %}
+{% set lv = {'absent': _('Absent'), 'basic': _('Basic'), 'on_par': _('On Par'), 'leading': _('Leading')} %}
+{% set st = {'met': _('met'), 'partially_met': _('partially met'), 'not_met': _('not met'), 'unknown': _('unknown')} %}
+
+{# ── Scenario ── #}
+<section class="wi-card" aria-labelledby="wi-sc">
+    <h2 id="wi-sc">{{ _("Scenario") }}</h2>
+    {% if can_write %}
+    <form method="POST" action="/projects/{{ project.id }}/whatif/{{ sc.id }}/meta" class="wi-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <label>{{ _("Name") }}<input type="text" name="name" value="{{ sc.name }}" required maxlength="200" style="min-width:220px;"></label>
+        <label>{{ _("Checkpoints") }}<input type="text" name="checkpoints" value="{{ checkpoints | join(', ') }}" style="min-width:200px;"></label>
+        <label style="flex:1;">{{ _("Purpose") }}<input type="text" name="purpose" value="{{ sc.purpose or '' }}"></label>
+        <label>{{ _("Status") }}<select name="status">
+            {% for s in ('draft', 'shared', 'archived') %}<option value="{{ s }}" {{ 'selected' if sc.status == s }}>{{ s }}</option>{% endfor %}
+            {% if sc.status == 'promoted' %}<option value="" selected>{{ _("promoted") }}</option>{% endif %}
+        </select></label>
+        <button type="submit" class="btn btn-secondary">{{ _("Save") }}</button>
+    </form>
+    <form method="POST" action="/projects/{{ project.id }}/whatif/{{ sc.id }}/duplicate" style="margin-top:0.4rem;">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-ghost btn-small">⧉ {{ _("Duplicate") }}</button>
+    </form>
+    {% else %}
+    <p class="wi-muted">{{ sc.purpose or '' }} · {{ checkpoints | join(', ') }}</p>
+    {% endif %}
+    <p class="wi-muted" style="margin:0.4rem 0 0;">{{ _("Recomputed on today's picture") }} ({{ result.snapshot_today }}).
+        {% if sc.promoted_case_id %}{{ _("Promoted to") }} <a href="/projects/{{ project.id }}/decisions/{{ sc.promoted_case_id }}">{{ _("decision case") }} #{{ sc.promoted_case_id }}</a>.{% endif %}</p>
+</section>
+
+{# ── Result summary ── #}
+<section class="wi-card" aria-labelledby="wi-res">
+    <h2 id="wi-res">{{ _("Result") }}</h2>
+    <div class="wi-grid">
+        {% for c in result.checkpoints %}
+        {% set b = baseline.checkpoints[loop.index0] if baseline.checkpoints | length > loop.index0 else none %}
+        <div class="wi-kpi">
+            <span class="wi-muted">{{ c.label }}</span>
+            <b>{{ c.met }} / {{ c.total }}</b>
+            <span class="wi-muted">{{ _("targets met") }}{% if b and b.met != c.met %} ({{ '%+d' | format(c.met - b.met) }} {{ _("vs today's plan") }}){% endif %}</span>
+            {% if c.at_stake_total %}<br><span class="wi-muted">⚑ {{ c.at_stake_met }} / {{ c.at_stake_total }} {{ _("at stake") }}</span>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="wi-kpi">
+            <span class="wi-muted">{{ _("Sufficient") }}</span>
+            <b>{% if result.sufficient is none %}—{% elif result.sufficient %}✓{% if result.sufficient_under_risk %} <span style="font-size:0.75rem; color:#D97706;">{{ _("under accepted risk") }}</span>{% endif %}{% else %}✗{% endif %}</b>
+            <span class="wi-muted">{% if result.sufficient is none %}{{ _("no DC at stake: link BTs to DCs through the matrices") }}{% else %}{{ _("every DC a Business Target depends on reaches the readiness its critical capabilities expect (or, without expectation, its targets), at the last checkpoint") }}{% endif %}</span>
+        </div>
+        <div class="wi-kpi">
+            <span class="wi-muted">{{ _("Last target met") }}</span>
+            <b>{{ result.last_target_date or '—' }}</b>
+            <span class="wi-muted">{% if not result.all_targets_met %}{{ _("not every target is met by the last checkpoint") }}{% endif %}</span>
+        </div>
+        <div class="wi-kpi">
+            <span class="wi-muted">{{ _("Reversibility") }}</span>
+            <b>{{ (result.reversibility * 100) | round | int }} %</b>
+            <span class="wi-muted">{{ _("share of changes that are delays or assumptions") }}</span>
+        </div>
+    </div>
+    {% set bad = result.mutation_notes | selectattr('applied', 'equalto', false) | list %}
+    {% if bad %}
+    <div class="alert alert-warning" style="margin-top:0.6rem;">
+        {% for n in bad %}⚠ {{ _("Change") }} {{ n.index + 1 }} {{ _("could not be applied") }}: {{ n.error }}<br>{% endfor %}
+        <span class="wi-muted">{{ _("The picture may have changed since the change was made (a realization or an effect removed).") }}</span>
+    </div>
+    {% endif %}
+</section>
+
+{# ── Readiness (F-06) ── #}
+{% if result.readiness %}
+<section class="wi-card" aria-labelledby="wi-ready">
+    <h2 id="wi-ready">{{ _("Readiness expected by the critical capabilities") }}</h2>
+    <div style="overflow-x:auto;">
+    <table class="data-table" style="font-size:0.8rem;">
+        <thead><tr><th>{{ _("Capability") }}</th><th>{{ _("Expected") }}</th>{% for c in result.checkpoints %}<th>{{ c.label }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for rr in result.readiness %}
+        <tr><td>{% if rr.at_stake %}<span class="wi-stake" title="{{ _('At stake: a Business Target depends on it') }}">⚑</span> {% endif %}{{ rr.label }}</td>
+            <td>{{ lv.get(rr.required, rr.required) }}</td>
+            {% for c in result.checkpoints %}{% set a = rr.at[c.label] %}
+            <td><span class="wi-st {{ 'wi-met' if a.status == 'ready' else 'wi-partially_met' if a.status == 'accepted' else 'wi-not_met' }}"
+                      title="{{ _('ready at') }} {{ lv.get(a.level, a.level) }}">{{ lv.get(a.level, a.level) }}{% if a.status == 'accepted' %} · {{ _("risk accepted") }}{% endif %}</span></td>
+            {% endfor %}</tr>
+        {% endfor %}</tbody>
+    </table>
+    </div>
+    <p class="wi-muted" style="margin-top:0.4rem;">{{ _("Green: ready at the expected level. Amber: below it, under an accepted risk. Red: below it, risk not covered.") }}</p>
+</section>
+{% endif %}
+
+{# ── Targets ── #}
+<section class="wi-card" aria-labelledby="wi-targets">
+    <h2 id="wi-targets">{{ _("Targets") }}</h2>
+    {% if result.targets %}
+    <div style="overflow-x:auto;">
+    <table class="data-table" style="font-size:0.8rem;">
+        <thead><tr><th>{{ _("Capability") }}</th><th>{{ _("Dimension") }}</th><th>{{ _("Today") }}</th><th>{{ _("Target") }}</th>
+            {% for c in result.checkpoints %}<th>{{ c.label }}</th>{% endfor %}
+            <th>{{ _("Met on") }}</th><th style="min-width:240px;">{{ _("Trajectory") }}</th></tr></thead>
+        <tbody>
+        {% for t in result.targets | sort(attribute='label') %}
+        <tr>
+            <td>{% if t.at_stake %}<span class="wi-stake" title="{{ _('At stake: a Business Target depends on it') }}">⚑</span> {% endif %}{{ t.label }}{% if t.coarse %} <span class="wi-badge" style="border-style:dashed;color:#b45309;" title="{{ _('Attached through a dummy: the stake is a coarse attachment until the processes are modelled') }}">{{ _("coarse") }}{% if t.coarse == 'cc' %} ×2{% endif %}</span>{% endif %}
+                {% if t.kind == 'native' %}<span class="wi-badge">{{ _("native") }}</span>{% endif %}
+                {% if t.driven_by_natives %}<span class="wi-badge" title="{{ _('Its level is the weakest of its natives with full coverage') }}">{{ _("from its natives") }}</span>{% endif %}</td>
+            <td>{{ t.dimension }}</td>
+            <td>{{ lv[t.current] }}{% if t.current_unknown %} <span class="wi-muted" title="{{ _('No current level recorded: counted as Absent') }}">?</span>{% endif %}</td>
+            <td>{{ lv[t.target] }}</td>
+            {% for c in result.checkpoints %}{% set a = t.at[c.label] %}
+            <td><span class="wi-st wi-{{ a.status }}">{{ lv[a.level] }}</span></td>
+            {% endfor %}
+            <td>{{ t.first_met or '—' }}</td>
+            <td>
+                <div class="wi-traj">
+                    {% for m in timeline.marks %}<span class="m" style="left:{{ m.x }}%;" title="{{ m.label }}"></span>{% endfor %}
+                    {% for e in timeline.rows.get(t.node ~ '|' ~ t.dimension, []) %}
+                    <span class="e {{ 'assume' if e.assumption }} {{ 'beyond' if e.beyond }}" style="left:{{ e.x }}%;" title="{{ e.date }} → {{ lv[e.level] }}">{{ lv[e.level][:1] }}</span>
+                    {% endfor %}
+                </div>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="wi-muted">{{ _("No target set yet: give the DCs (or their natives) a target level on the DC dashboard.") }}</p>
+    {% endif %}
+</section>
+
+{# ── Held effects and critical path ── #}
+<section class="wi-card" aria-labelledby="wi-held">
+    <h2 id="wi-held">{{ _("Held by a prerequisite") }}</h2>
+    {% if result.held %}
+    <ul style="font-size:0.82rem; margin:0 0 0 1.1rem;">
+        {% for h in result.held %}
+        <li>{{ labels.get(h.re, h.re or _('assumption')) }} → {{ labels.get(h.node, h.node) }} / {{ h.dimension }} → {{ lv.get(h.to_level, h.to_level) }}
+            ({{ _("planned") }} {{ h.planned }},
+            {% if h.released %}{{ _("released") }} <strong>{{ h.released }}</strong>{% else %}<strong style="color:#DC2626;">{{ _("never released") }}</strong>{% endif %}) —
+            {% for b in h.blockers %}{{ _("needs") }} {{ labels.get(b.source, b.source) }} ≥ {{ lv.get(b.min_level, b.min_level) }} <span class="wi-badge">{{ b.layer }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="wi-muted">{{ _("No effect is held.") }}</p>
+    {% endif %}
+    <h2 style="margin-top:0.9rem;">{{ _("Critical path") }}</h2>
+    {% if result.critical_path %}
+    <ol style="font-size:0.82rem; margin:0 0 0 1.1rem;">
+        {% for c in result.critical_path %}
+        <li>{{ c.date }} — {{ c.label }} / {{ c.dimension }} → {{ lv[c.level] }}{% if c.re %} ({{ labels.get(c.re, c.re) }}){% elif c.assumption %} ({{ _("assumption") }}){% endif %}</li>
+        {% endfor %}
+    </ol>
+    {% else %}
+    <p class="wi-muted">{{ _("No target is reached through planned effects by the last checkpoint.") }}</p>
+    {% endif %}
+</section>
+
+{# ── Budget ── #}
+<section class="wi-card" aria-labelledby="wi-budget">
+    <h2 id="wi-budget">{{ _("Contributive budget") }}</h2>
+    {% if result.budget.totals %}
+    {% for cur, t in result.budget.totals.items() %}
+    {% set bt = baseline.budget.totals.get(cur) %}
+    <table class="data-table" style="font-size:0.8rem; margin-bottom:0.5rem;">
+        <thead><tr><th>{{ cur }}</th><th style="text-align:right;">{{ _("Allocated") }}</th><th style="text-align:right;">{{ _("Committed") }}</th><th style="text-align:right;">{{ _("Consumed") }}</th></tr></thead>
+        <tbody>
+        {% for kind, lbl in (('build', _('Build budget')), ('run', _('Running cost'))) %}
+        <tr><td>{{ lbl }}</td>
+            {% for k in ('allocated', 'committed', 'consumed') %}
+            {% set d = t[kind][k] - (bt[kind][k] if bt else 0) %}
+            <td style="text-align:right;">{{ '{:,.0f}'.format(t[kind][k]) }}{% if d %} <span class="wi-muted">({{ '{:+,.0f}'.format(d) }})</span>{% endif %}</td>
+            {% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endfor %}
+    <p class="wi-muted">{{ _("In brackets: the difference with today's plan.") }}</p>
+    {% else %}
+    <p class="wi-muted">{{ _("No budget on the realizations that change these DCs.") }}</p>
+    {% endif %}
+</section>
+
+{# ── Changes ── #}
+<section class="wi-card" id="changes" aria-labelledby="wi-changes">
+    <h2 id="wi-changes">{{ _("Changes") }} ({{ mutations | length }})</h2>
+    {% if mutations %}
+    <ol style="font-size:0.82rem; margin:0 0 0.6rem 1.1rem;">
+        {% for m in mutations %}
+        <li>{{ described[loop.index0] }} — <em class="wi-muted">{{ m.why }}</em>
+            {% if can_write %}
+            <form method="POST" action="/projects/{{ project.id }}/whatif/{{ sc.id }}/mutations/{{ loop.index0 }}/delete" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-tiny btn-ghost" title="{{ _('Remove this change') }}">✕</button>
+            </form>
+            {% endif %}</li>
+        {% endfor %}
+    </ol>
+    {% else %}
+    <p class="wi-muted">{{ _("No change yet: the result is today's plan.") }}</p>
+    {% endif %}
+
+    {% if can_write %}
+    <form method="POST" action="/projects/{{ project.id }}/whatif/{{ sc.id }}/mutations" class="wi-form" id="wi-mut-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <label>{{ _("Change") }}
+            <select name="type" id="wi-type">
+                <option value="set_level">{{ _("Assume a level is reached") }}</option>
+                <option value="set_target">{{ _("Change a target") }}</option>
+                <option value="shift_re">{{ _("Shift a realization") }}</option>
+                <option value="set_re">{{ _("Change a realization (budget, lifecycle, dates)") }}</option>
+                <option value="cancel_re">{{ _("Cancel a realization") }}</option>
+                <option value="add_re">{{ _("Add a hypothetical realization") }}</option>
+                <option value="add_effect">{{ _("Add an effect") }}</option>
+                <option value="set_effect">{{ _("Change an effect") }}</option>
+                <option value="remove_effect">{{ _("Remove an effect") }}</option>
+                <option value="set_share">{{ _("Change a budget share") }}</option>
+                <option value="add_prereq">{{ _("Add a prerequisite") }}</option>
+                <option value="remove_prereq">{{ _("Lift a prerequisite") }}</option>
+                <option value="accept_risk">{{ _("Accept the risk of a capability below its expected readiness") }}</option>
+            </select></label>
+        <label data-f="name">{{ _("Name") }}<input type="text" name="name"></label>
+        <label data-f="re">{{ _("Realization") }}<select name="re"><option value=""></option>{% for k, n in realizations %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+        <label data-f="effect">{{ _("Effect") }}<select name="effect" style="max-width:340px;"><option value=""></option>{% for k, n in effects %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+        <label data-f="source">{{ _("Source (must hold the level)") }}<select name="source"><option value=""></option>{% for k, n, kind in nodes %}<option value="{{ k }}">{{ n }}{% if kind == 'native' %} ({{ _('native') }}){% endif %}</option>{% endfor %}</select></label>
+        <label data-f="node">{{ _("Capability") }}<select name="node"><option value=""></option>{% for k, n, kind in nodes %}<option value="{{ k }}">{{ n }}{% if kind == 'native' %} ({{ _('native') }}){% endif %}</option>{% endfor %}</select></label>
+        <label data-f="dimension">{{ _("Dimension") }}<select name="dimension"><option value="all" data-only="prereq">{{ _("all") }}</option>{% for d in PPSD %}<option value="{{ d }}">{{ d }}</option>{% endfor %}</select></label>
+        <label data-f="level">{{ _("Level") }}<select name="level"><option value=""></option>{% for l in LEVELS %}<option value="{{ l }}">{{ lv[l] }}</option>{% endfor %}</select></label>
+        <label data-f="date">{{ _("Date") }}<input type="text" name="date" placeholder="2027-Q2" style="width:7rem;"></label>
+        <label data-f="months">{{ _("Months (+/−)") }}<input type="number" name="months" step="1" style="width:6rem;"></label>
+        <label data-f="lifecycle">{{ _("Lifecycle") }}<select name="lifecycle"><option value=""></option>{% for l in ('proposed', 'approved', 'in_delivery', 'on_hold', 'delivered') %}<option value="{{ l }}">{{ l | replace('_', ' ') }}</option>{% endfor %}</select></label>
+        <label data-f="start">{{ _("Start") }}<input type="text" name="start" placeholder="2027-Q1" style="width:7rem;"></label>
+        <label data-f="end">{{ _("End") }}<input type="text" name="end" placeholder="2027-Q4" style="width:7rem;"></label>
+        <label data-f="build_budget">{{ _("Build budget") }}<input type="number" name="build_budget" step="any" style="width:8rem;"></label>
+        <label data-f="running_cost">{{ _("Running cost (total)") }}<input type="number" name="running_cost" step="any" style="width:8rem;"></label>
+        <label data-f="running_cost_years">{{ _("over (years)") }}<select name="running_cost_years"><option value=""></option><option>3</option><option>5</option></select></label>
+        <label data-f="currency">{{ _("Currency") }}<input type="text" name="currency" value="EUR" maxlength="3" style="width:4rem;"></label>
+        <label data-f="share">{{ _("Share, in percent") }}<input type="number" name="share" min="0" max="100" step="any" style="width:6rem;" placeholder="{{ _('empty = equal split') }}"></label>
+        <label style="flex:1; min-width:220px;">{{ _("Why") }} *<input type="text" name="why" required placeholder="{{ _('The reason for this change') }}"></label>
+        <button type="submit" class="btn btn-primary">{{ _("Add the change") }}</button>
+    </form>
+    {% endif %}
+</section>
+
+{# ── Promote ── #}
+{% if can_write %}
+<section class="wi-card" aria-labelledby="wi-promote">
+    <h2 id="wi-promote">{{ _("Promote to a decision case") }}</h2>
+    {% if open_cases %}
+    <form method="POST" action="/projects/{{ project.id }}/whatif/{{ sc.id }}/promote" class="wi-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+        <label>{{ _("Decision case") }}<select name="case_id" required style="min-width:280px;">
+            {% for c in open_cases %}<option value="{{ c.id }}">#{{ c.id }} {{ c.title }} ({{ c.status }})</option>{% endfor %}
+        </select></label>
+        <button type="submit" class="btn btn-secondary">{{ _("Add as an option") }}</button>
+    </form>
+    <p class="wi-muted" style="margin-top:0.4rem;">{{ _("The option describes the changes and links to this scenario, which stays recomputable. It is evaluated and decided in the case, like any other option.") }}</p>
+    {% else %}
+    <p class="wi-muted">{{ _("No open decision case in this project.") }}</p>
+    {% endif %}
+</section>
+{% endif %}
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  // Fields shown for each kind of change (the server ignores the others)
+  const FIELDS = {
+    set_level: ['node', 'dimension', 'level', 'date'], set_target: ['node', 'dimension', 'level'],
+    shift_re: ['re', 'months'], set_re: ['re', 'lifecycle', 'build_budget', 'running_cost', 'start', 'end'],
+    cancel_re: ['re'],
+    add_re: ['name', 'start', 'end', 'lifecycle', 'build_budget', 'running_cost', 'running_cost_years', 'currency',
+             'node', 'dimension', 'level', 'date', 'share'],
+    add_effect: ['re', 'node', 'dimension', 'level', 'date'], set_effect: ['effect', 'level', 'date'],
+    remove_effect: ['effect'], set_share: ['re', 'node', 'share'],
+    add_prereq: ['source', 'node', 'dimension', 'level'], remove_prereq: ['source', 'node', 'dimension'],
+    accept_risk: ['node', 'date'],
+  };
+  const sel = document.getElementById('wi-type');
+  if (!sel) return;
+  function sync() {
+    const show = FIELDS[sel.value] || [];
+    document.querySelectorAll('#wi-mut-form [data-f]').forEach(l => {
+      l.style.display = show.includes(l.dataset.f) ? '' : 'none';
+    });
+    const prereq = sel.value.endsWith('_prereq');
+    document.querySelectorAll('#wi-mut-form option[data-only="prereq"]').forEach(o => { o.hidden = !prereq; });
+  }
+  sel.addEventListener('change', sync);
+  sync();
+})();
+</script>
+{% endblock %}

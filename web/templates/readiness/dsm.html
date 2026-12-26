@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "readiness/_macros.html" import styles, head %}
+{% block title %}{{ _("DC-DC relations") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/readiness">{{ _("Readiness") }}</a> / <strong>{{ _("DC-DC relations") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+{{ head(project, 'dsm') }}
+{% set lnames = {'precedence': _('Precedence'), 'flow': _('Flow'), 'governance': _('Governance'), 'influence': _('Influence'), 'substitution': _('Substitution')} %}
+{% set lcolour = {'precedence': '#DC2626', 'flow': '#3B82F6', 'governance': '#7C3AED', 'influence': '#0E9F6E', 'substitution': '#94A3B8'} %}
+{% set ldesc = {'precedence': _('depends on: the row relies on the column; must be acyclic'), 'flow': _('feeds: the column feeds the row; cycles allowed'), 'governance': _('conditions: the column frames the row'), 'influence': _('improves: weighted, never blocking'), 'substitution': _('an alternative, not a dependency')} %}
+<style>
+  .dsm-wrap { overflow:auto; max-height:75vh; border:1px solid var(--border); border-radius:8px; }
+  table.dsm { border-collapse:collapse; font-size:0.75rem; }
+  table.dsm th, table.dsm td { border:1px solid var(--border); }
+  table.dsm thead th { position:sticky; top:0; background:var(--surface); z-index:2; height:7.5rem; vertical-align:bottom; padding:0 0 0.2rem; }
+  table.dsm thead th div { writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; max-height:7rem; overflow:hidden; text-overflow:ellipsis; margin:0 auto; }
+  table.dsm tbody th { position:sticky; left:0; background:var(--surface); z-index:1; text-align:left; white-space:nowrap; padding:0.1rem 0.4rem;
+                       max-width:260px; overflow:hidden; text-overflow:ellipsis; font-weight:500; }
+  table.dsm td { width:1.35rem; min-width:1.35rem; height:1.35rem; text-align:center; padding:0; }
+  table.dsm td.diag { background:var(--surface-2); }
+  table.dsm td.blk { background:color-mix(in srgb, #D97706 12%, transparent); }
+  .dsm-dot { display:inline-block; width:0.8rem; height:0.8rem; border-radius:2px; color:#fff; font-size:0.75rem; line-height:0.8rem; font-weight:700; }
+  .dsm-legend { display:flex; gap:0.8rem; flex-wrap:wrap; font-size:0.75rem; color:var(--text-muted); margin:0.4rem 0 0.6rem; }
+</style>
+{% if error %}<div class="rd-banner rd-err" role="alert">{{ error }}</div>{% endif %}
+
+<section class="rd-card" aria-labelledby="dsm-h">
+  <h2 id="dsm-h">{{ _("Design Structure Matrix") }} <span class="rd-muted">({{ m.order | length }} {{ _("capabilities") }}, {{ n_rels }} {{ _("relations in force") }})</span></h2>
+  <p class="rd-muted" style="margin-top:0;">{{ _("Each row relies on the columns marked on it. Capabilities are ordered so that what a capability relies on comes first; a tinted block groups capabilities that depend on one another (a loop).") }}</p>
+  <form method="GET" class="dsm-legend" aria-label="{{ _('Layers shown') }}">
+    {% for l in LAYER_ORDER %}
+    <label style="display:inline-flex; gap:0.25rem; align-items:center;" title="{{ ldesc[l] }}">
+      <input type="checkbox" class="dsm-layer" value="{{ l }}" {{ 'checked' if l in chosen }}>
+      <span class="dsm-dot" style="background:{{ lcolour[l] }};"></span>{{ lnames[l] }} ({{ n_by_layer[l] }})</label>
+    {% endfor %}
+    <input type="hidden" name="layers" id="dsmLayers" value="{{ chosen | join(',') }}">
+    <button type="submit" class="btn btn-tiny btn-secondary">{{ _("Show") }}</button>
+  </form>
+  {% if cycles %}<div class="rd-banner rd-err">⚠ {{ _("The precedence layer has loops, a modelling error to resolve") }}:
+    {% for c in cycles %}{% for x in c %}{{ labels.get(x, x) }} → {% endfor %}{{ labels.get(c[0], c[0]) }}{% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
+  {% if m.order %}
+  <div class="dsm-wrap">
+  <table class="dsm" aria-label="{{ _('Design Structure Matrix') }}">
+    <thead><tr><th style="left:0; z-index:3;"></th>{% for c in m.order %}<th scope="col" title="{{ m.labels[c] }}"><div>{{ m.labels[c] }}</div></th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in m.order %}
+    <tr><th scope="row" title="{{ row }}"><a href="/projects/{{ project.id }}/readiness/dc/{{ row }}" style="color:var(--text); text-decoration:none;">{{ m.labels[row] }}</a></th>
+      {% for col in m.order %}{% set rs = m.cells.get((row, col)) %}
+      {% set same_block = row in m.block_of and m.block_of.get(row) == m.block_of.get(col) %}
+      <td class="{{ 'diag' if row == col else 'blk' if same_block else '' }}"
+          {% if rs %}title="{% for x in rs %}{{ lnames[x.layer] }} · {{ x.type }} · {{ _('weight') }} {{ x.weight }}{% if x.for_level %} · {{ _('ready at') }} {{ x.for_level }} {{ _('needs') }} ≥ {{ x.min_source_level }}{% endif %} · {{ x.origin }}{% if x.why %} — {{ x.why[:80] }}{% endif %}&#10;{% endfor %}"{% endif %}>
+        {% if rs %}{% set x = rs[0] %}<span class="dsm-dot" style="background:{{ lcolour[x.layer] }}; opacity:{{ 0.45 + 0.11 * x.weight }};">{% if x.for_level %}≥{% elif rs | length > 1 %}{{ rs | length }}{% endif %}</span>{% endif %}
+      </td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="rd-muted" style="margin-top:0.4rem;">{{ _("Darker = heavier weight. ≥ marks a readiness condition. The relations of the taxonomy are those validated on the DC-DC Matrix page; the project refines them below.") }}</p>
+  {% else %}
+  <p class="rd-muted">{{ _("No relation in force for these layers. Relations are proposed and validated on the DC-DC Matrix page, or added below for this project.") }}</p>
+  {% endif %}
+</section>
+
+{% if can_write %}
+<section class="rd-card" aria-labelledby="dsm-ref">
+  <h2 id="dsm-ref">{{ _("Refine a relation for this project") }}</h2>
+  <form method="POST" action="/projects/{{ project.id }}/readiness/relations" class="rd-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Capability") }}<select name="source" required style="max-width:240px;"><option value=""></option>{% for n in dom %}<option value="{{ n.id }}">{{ n.id }} — {{ n.label_en }}</option>{% endfor %}</select></label>
+    <label>{{ _("Relation") }}<select name="relation_type">{% for t in ('depends_on', 'feeds', 'conditions', 'improves', 'substitutes') %}<option value="{{ t }}">{{ t }} ({{ lnames[LAYERS[t]] }})</option>{% endfor %}</select></label>
+    <label>{{ _("Other capability") }}<select name="target" required style="max-width:240px;"><option value=""></option>{% for n in dom %}<option value="{{ n.id }}">{{ n.id }} — {{ n.label_en }}</option>{% endfor %}</select></label>
+    <label>{{ _("Action") }}<select name="action"><option value="add">{{ _("add") }}</option><option value="reweight">{{ _("reweight / add a condition") }}</option><option value="remove">{{ _("remove (does not hold here)") }}</option></select></label>
+    <label>{{ _("Weight") }}<select name="weight"><option value=""></option>{% for w in range(1, 6) %}<option>{{ w }}</option>{% endfor %}</select></label>
+    <label title="{{ _('depends on only: the capability cannot be ready at this level…') }}">{{ _("Ready at") }}<select name="for_level"><option value=""></option>{% for l in READINESS_LEVELS %}<option value="{{ l }}">{{ l }}</option>{% endfor %}</select></label>
+    <label title="{{ _('…unless the other capability is ready at least at this level') }}">{{ _("needs the other at least") }}<select name="min_source_level"><option value=""></option>{% for l in READINESS_LEVELS %}<option value="{{ l }}">{{ l }}</option>{% endfor %}</select></label>
+    <label style="flex:1; min-width:220px;">{{ _("Why") }} *<input type="text" name="why" required></label>
+    <button type="submit" class="btn btn-primary">{{ _("Save") }}</button>
+  </form>
+  <p class="rd-muted" style="margin-top:0.4rem;">{{ _("“depends on” reads: the first capability relies on the other. A readiness condition: the first cannot be ready at the chosen level unless the other is ready at least at its level.") }}</p>
+</section>
+{% endif %}
+
+<section class="rd-card" aria-labelledby="dsm-list">
+  <h2 id="dsm-list">{{ _("Project refinements") }} ({{ refinements | length }})</h2>
+  {% for r in refinements %}
+  <div style="border-top:1px solid var(--border); padding:0.3rem 0; font-size:0.8rem;">
+    <span class="rd-st rd-st-no_requirement">{{ r.action }}</span>
+    {{ labels.get(r.source_dc_id, r.source_dc_id) }} <em>{{ r.relation_type }}</em> {{ labels.get(r.target_dc_id, r.target_dc_id) }}
+    {% if r.weight %}· {{ _("weight") }} {{ r.weight }}{% endif %}
+    {% if r.for_level %}· {{ _("ready at") }} {{ r.for_level }} {{ _("needs") }} ≥ {{ r.min_source_level }}{% endif %}
+    — <span class="rd-muted">{{ r.why }}</span>
+    {% if can_write %}<form method="POST" action="/projects/{{ project.id }}/readiness/relations/{{ r.id }}/delete" style="display:inline;">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}"><button type="submit" class="btn btn-tiny btn-ghost" title="{{ _('Remove the refinement: the taxonomy applies again') }}">✕</button></form>{% endif %}
+  </div>
+  {% else %}<p class="rd-muted">{{ _("Nothing refined yet.") }}</p>{% endfor %}
+</section>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  const boxes = document.querySelectorAll('.dsm-layer'), hidden = document.getElementById('dsmLayers');
+  boxes.forEach(b => b.addEventListener('change', () => {
+    hidden.value = Array.from(boxes).filter(x => x.checked).map(x => x.value).join(',');
+  }));
+})();
+</script>
+{% endblock %}

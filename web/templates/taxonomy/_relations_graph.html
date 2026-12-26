@@ -1,0 +1,396 @@
+<style>
+.rg-bar{display:flex;flex-wrap:wrap;gap:.5rem .6rem;align-items:center;margin:0 0 .75rem}
+.rg-seg{display:inline-flex;border:0.5px solid var(--border);border-radius:999px;overflow:hidden}
+.rg-seg button{font:500 .8rem/1 inherit;min-height:34px;padding:.4rem .9rem;border:0;background:var(--surface);color:var(--text);cursor:pointer}
+.rg-seg button[aria-pressed=true]{background:var(--strada-accent);color:#fff}
+.rg-chip{font:500 .8rem/1 inherit;min-height:34px;padding:.35rem .75rem;border-radius:999px;border:0.5px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;display:inline-flex;gap:.4rem;align-items:center}
+.rg-chip[aria-pressed=false]:not(.rg-rv){opacity:.45}
+.rg-chip.rg-rv[aria-pressed=true]{background:var(--danger);border-color:var(--danger);color:#fff}
+.rg-chip .n{color:var(--text-muted);font-variant-numeric:tabular-nums}
+.rg-sw{width:18px;height:0;border-top:2px solid var(--text-faint)}
+.rg-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.rg-search{font:inherit;font-size:.85rem;padding:.45rem .7rem;border:0.5px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);width:min(250px,100%);min-height:34px}
+.rg-main{display:grid;grid-template-columns:minmax(0,1fr) 360px;border:0.5px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;background:var(--surface)}
+.rg-fig{position:relative;height:calc(100vh - 290px);min-height:460px;background:var(--surface-2);touch-action:none;overflow:hidden}
+.rg-fig>svg{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.rg-fwrap{position:absolute;inset:0;overflow:auto;touch-action:pan-y;display:none;padding:52px 0 20px}
+.rg-fig.focus>svg,.rg-fig.focus .rg-zm,.rg-fig.focus .rg-hint{display:none}.rg-fig.focus .rg-fwrap{display:block}
+.rg-fwrap svg{display:block;margin:0 auto}
+.rg-hint{position:absolute;left:10px;bottom:8px;font-size:.75rem;color:var(--text-muted);pointer-events:none;background:var(--surface-2);padding:2px 6px;border-radius:6px}
+.rg-zm{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.rg-zm button{width:36px;height:36px;border-radius:8px;border:0.5px solid var(--border);background:var(--surface);color:var(--text);font-size:1rem;cursor:pointer}
+.rg-legend{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:4px;z-index:2;max-width:calc(100% - 60px)}
+.rg-legend button{font:500 .75rem/1 inherit;display:inline-flex;align-items:center;gap:.35rem;min-height:30px;padding:.3rem .65rem;border-radius:999px;border:0.5px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer}
+.rg-legend button[aria-pressed=false]{opacity:.4}
+.rg-side{border-left:0.5px solid var(--border);height:calc(100vh - 290px);min-height:460px;overflow:auto;padding:.9rem 1rem 1.2rem}
+.rg-tabs{display:flex;gap:.25rem;border-bottom:0.5px solid var(--border);position:sticky;top:-.9rem;background:var(--surface);z-index:1;margin:-.9rem -1rem .75rem;padding:.3rem 1rem 0}
+.rg-tabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:.5rem .8rem;font:inherit;font-size:.85rem;color:var(--text-muted);cursor:pointer}
+.rg-tabs button.active{color:var(--strada-accent);border-bottom-color:var(--strada-accent);font-weight:500}
+.rg-it{display:block;width:100%;text-align:left;border:0;border-bottom:0.5px solid var(--border);background:none;color:inherit;font:inherit;padding:.6rem .1rem;cursor:pointer}
+.rg-it:hover{background:var(--surface-2)}
+.rg-ph{font-size:.85rem}
+.rg-meta{font-size:.75rem;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:.2rem .6rem;margin-top:2px}
+.rg-ex{font-size:.8rem;margin:.3rem 0 0;border-left:2px solid var(--border);padding-left:.5rem;color:var(--text)}
+.rg-flag{color:var(--danger);font-weight:600}
+.rg-badge{color:var(--strada-accent);font-weight:600}
+.rg-leg{display:inline-flex;align-items:center;gap:.35rem;font-size:.75rem;padding:.3rem .65rem;border-radius:999px;border:0.5px solid var(--border);background:var(--surface);color:var(--text-muted)}
+.rg-sub{font-weight:600;font-size:.75rem;color:var(--text-muted);margin:1rem 0 .1rem;text-transform:none}
+.rg-def{font-size:.8rem;color:var(--text-muted);margin:.3rem 0 .5rem}
+.rg-h{font-size:1rem;font-weight:600;margin:0 0 .3rem}
+.rg-acts{display:flex;gap:.4rem;flex-wrap:wrap;margin:.5rem 0}
+.rg-fig svg.rg-map text{font-size:12px;fill:var(--text);paint-order:stroke;stroke:var(--surface-2);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.rg-fwrap text{font-size:12.5px;fill:var(--text);pointer-events:none}
+.rg-fwrap .m{fill:var(--text-muted);font-size:12px}
+.rg-fwrap .hd{font-weight:600;font-size:12px;fill:var(--text-muted)}
+.rg-pill{cursor:pointer}.rg-pill rect.bg{fill:var(--surface);stroke:var(--border)}.rg-pill:hover rect.bg{stroke:var(--strada-accent)}
+.rg-ctr{cursor:pointer}
+.rg-empty{color:var(--text-muted);padding:1.5rem;max-width:46ch}
+.rg-fl{padding:0 .9rem}.rg-fl h3{font-size:.75rem;font-weight:600;color:var(--text-muted);margin:.9rem 0 .4rem}
+.rg-fc{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--surface);border:0.5px solid var(--border);border-left:4px solid var(--border);border-radius:8px;padding:.5rem .7rem;margin:0 0 .4rem;cursor:pointer}
+.rg-fc small{display:block;color:var(--text-muted);font-size:0.75rem}
+.rg-fc.ctr{border-width:1.5px;border-left-width:6px;margin:.6rem 0}
+.rg-arrow{text-align:center;color:var(--text-muted);font-size:.8rem}
+.rg-note{font-size:.75rem;color:var(--text-muted);margin:.6rem 0 0}
+@media(max-width:1000px){.rg-main{grid-template-columns:minmax(0,1fr)}.rg-side{border-left:0;border-top:0.5px solid var(--border);height:auto;min-height:0}.rg-fig{height:64vh;min-height:380px}}
+@media(max-width:600px){.rg-fwrap{padding-top:88px}}
+</style>
+
+<div class="rg-bar">
+    <div class="rg-seg" role="group" aria-label="{{ _('View') }}">
+        <button id="rg-vmap" aria-pressed="true">{{ _("Map") }}</button><button id="rg-vfocus" aria-pressed="false">{{ _("Focus") }}</button>
+    </div>
+    <input type="search" id="rg-q" class="rg-search" placeholder="{{ _('Find a capability or id') }}" aria-label="{{ _('Find a capability') }}" list="rg-caps">
+    <datalist id="rg-caps"></datalist>
+    <button class="rg-chip" data-ty="depends_on" aria-pressed="true"><span class="rg-sw"></span>{{ _("depends on") }} <span class="n" data-n="depends_on"></span></button>
+    <button class="rg-chip" data-ty="feeds" aria-pressed="true"><span class="rg-sw" style="border-top-style:dashed"></span>{{ _("feeds") }} <span class="n" data-n="feeds"></span></button>
+    <button class="rg-chip" data-ty="conditions" aria-pressed="true"><span class="rg-sw" style="border-top-color:var(--govern);border-top-width:3px"></span>{{ _("conditions") }} <span class="n" data-n="conditions"></span></button>
+    <button class="rg-chip" data-ty="improves" aria-pressed="true"><span class="rg-sw" style="border-top-color:var(--danger);border-top-style:dotted;border-top-width:3px"></span>{{ _("improves") }} <span class="n" data-n="improves"></span></button>
+    <button class="rg-chip rg-rv" id="rg-rv" aria-pressed="false">{{ _("Review only") }}</button>
+    <button class="btn btn-secondary btn-sm" id="rg-reset" title="{{ _('Back to the initial screen') }}">↺ {{ _("Reset view") }}</button>
+</div>
+
+<div class="rg-main">
+    <div class="rg-fig" id="rg-fig">
+        <svg id="rg-svg" class="rg-map" role="img" aria-label="{{ _('Network of DOM capability relations') }}"></svg>
+        <div class="rg-fwrap" id="rg-fwrap"></div>
+        <div class="rg-legend" id="rg-legend"></div>
+        <div class="rg-zm">
+            <button id="rg-zin" aria-label="{{ _('Zoom in') }}" title="{{ _('Zoom in') }}">+</button>
+            <button id="rg-zout" aria-label="{{ _('Zoom out') }}" title="{{ _('Zoom out') }}">−</button>
+            <button id="rg-zfit" aria-label="{{ _('Fit graph') }}" title="{{ _('Fit graph') }}">⤢</button>
+            <button id="rg-relayout" aria-label="{{ _('Re-arrange the map') }}" title="{{ _('Re-arrange the map') }}">⟳</button>
+        </div>
+        <div class="rg-hint">{{ _("Drag a capability: it stays where you drop it. Double-click it for its DOM card.") }}</div>
+    </div>
+    <aside class="rg-side">
+        <div class="rg-tabs" role="tablist"><button class="active" id="rg-tabR">{{ _("To review") }}</button><button id="rg-tabS">{{ _("Selection") }}</button></div>
+        <div id="rg-panel"><div class="rg-empty">{{ _("Loading…") }}</div></div>
+    </aside>
+</div>
+<p class="rg-note">{{ _("On the map, arrows run as each relation is stated: “A depends on B” points from A to B. In the focus view, everything reads as reliance, left to right: what the capability relies on, the capability, what relies on it. Your map layout is kept in this browser.") }}</p>
+
+<script nonce="{{ csp_nonce() }}" src="/static/js/vendor/d3-7.9.0.min.js"></script>
+<script nonce="{{ csp_nonce() }}">
+{
+const CFG = {{ rg_cfg | tojson }};
+const T = {{ {
+    "depends_on": _("depends on"), "feeds": _("feeds"), "conditions": _("conditions"), "improves": _("improves"),
+    "load_error": _("The relation data could not be loaded."),
+    "empty_focus": _("Select a capability on the map, or type its name in the search box, to see what it relies on and what relies on it."),
+    "relies_on": _("It relies on"), "relied_by": _("Relies on it"), "nothing": _("Nothing with the current filters."),
+    "to_review": _("To review"), "to_review_hint": _("Select a relation to locate it on the map."),
+    "cycles": _("Cycle breaks: depends on turned into improves"), "no_excerpt": _("Relations without an excerpt"),
+    "cycle_flag": _("cycle broken here"), "no_ex_flag": _("no excerpt"), "review_flag": _("to review"),
+    "weight": _("weight"), "enabler": _("enabler"), "this": _("this"), "This": _("This"),
+    "nothing_sel": _("Nothing selected"), "nothing_sel_hint": _("Select a capability or a line, or search by name."),
+    "open_cap": _("Open a capability"), "stated_by_this": _("Stated by this capability"), "stated_by_others": _("Stated by other capabilities"),
+    "no_rel": _("No relation shown with the current filters."), "l2cap": _("L2 capability"),
+    "focus_view": _("Focus view"), "dom_card": _("DOM card"),
+    "changes": _("Project changes"), "changes_hint": _("What this project changed in the DOM reference relations, between the capabilities it selected."),
+    "added": _("Added by this project"), "reweighted": _("Reweighted by this project"), "removed": _("Removed by this project"),
+    "removed_hint": _("Not drawn: the project removed them. Restore one in the DC-DC Matrix."),
+    "no_change": _("No change: the project uses the DOM reference relations as they are."),
+    "project_badge": _("project"), "reweighted_badge": _("reweighted"), "merged": _("relations merged"),
+    "rolled": _("L2 selected without its L3: the relations of its L3 are counted here."),
+    "no_dc": _("No capability is selected in this project yet. Select them in Data Capabilities."),
+    "added_legend": _("added by this project")
+} | tojson }};
+const DOMS={GOVERN:'--govern',MANAGE:'--manage',BUILD:'--build',RUN:'--run'};
+const ORDER={depends_on:0,conditions:1,feeds:2,improves:3};
+const LS=CFG.storage_key;const PRJ=CFG.scope==='project';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const fig=$('rg-fig'),fwrap=$('rg-fwrap'),panel=$('rg-panel');
+const st={types:new Set(Object.keys(ORDER)),doms:new Set(Object.keys(DOMS)),review:false,sel:null,tab:'R',q:'',view:'map'};
+let svg,N,L,byId,root,zoom,linkSel,nodeSel,textSel,REMOVED=[];
+const isRev=l=>l.cyc||!l.ex;
+const R=n=>4+Math.sqrt(n.deg)*1.9;
+const info=(id,e)=>{if(typeof openDomInfo==='function')openDomInfo(id,e)};
+
+function init(d){
+  svg=d3.select('#rg-svg');
+  N=d.nodes;L=d.links;byId=new Map(N.map(n=>[n.id,n]));
+  if(!N.length){panel.innerHTML='<div class="rg-empty">'+esc(PRJ?T.no_dc:T.load_error)+'</div>';return}
+  REMOVED=d.removed||[];
+  L.forEach((l,i)=>{l.i=i;l.source=l.s;l.target=l.t});
+  N.forEach(n=>n.deg=0);L.forEach(l=>{byId.get(l.s).deg++;byId.get(l.t).deg++});
+  document.querySelectorAll('[data-n]').forEach(e=>e.textContent=L.filter(l=>l.type===e.dataset.n).length);
+  $('rg-caps').innerHTML=N.slice().sort((a,b)=>a.label.localeCompare(b.label)).map(n=>'<option value="'+esc(n.label)+'">').join('');
+  $('rg-legend').innerHTML=Object.keys(DOMS).map(k=>'<button data-dom="'+k+'" aria-pressed="true"><i class="rg-dot" style="background:var('+DOMS[k]+')"></i>'+k+'</button>').join('')+(PRJ&&L.some(l=>l.origin==='project')?'<span class="rg-leg"><i class="rg-sw" style="border-top-color:var(--strada-accent);border-top-width:3px"></i>'+esc(T.added_legend)+'</span>':'');
+  if(PRJ)$('rg-tabR').textContent=T.changes;
+  layout(false);buildMap();bind();refresh();renderPanel();
+  requestAnimationFrame(()=>fit(false));
+}
+
+function layout(reset){
+  let saved={};
+  if(reset){try{localStorage.removeItem(LS)}catch(e){}}else{try{saved=JSON.parse(localStorage.getItem(LS)||'{}')}catch(e){}}
+  const A={GOVERN:[-1,-1],MANAGE:[1,-1],BUILD:[-1,1],RUN:[1,1]};
+  N.forEach(n=>{n.fx=null;n.fy=null;const p=saved[n.id];if(p){n.x=p[0];n.y=p[1];n.fx=p[0];n.fy=p[1]}else{n.x=A[n.dom][0]*380+(Math.random()-.5)*200;n.y=A[n.dom][1]*300+(Math.random()-.5)*200}});
+  const sim=d3.forceSimulation(N)
+    .force('link',d3.forceLink(L).id(n=>n.id).distance(l=>byId.get(l.s).dom===byId.get(l.t).dom?90:170).strength(.12))
+    .force('charge',d3.forceManyBody().strength(-420).distanceMax(600))
+    .force('x',d3.forceX(n=>A[n.dom][0]*420).strength(.06)).force('y',d3.forceY(n=>A[n.dom][1]*330).strength(.06))
+    .force('col',d3.forceCollide(n=>R(n)+18).iterations(2)).stop();
+  if(N.some(n=>n.fx==null))for(let i=0;i<450;i++)sim.tick();
+  N.forEach(n=>{n.fx=null;n.fy=null});
+}
+function save(){try{const o={};N.forEach(n=>o[n.id]=[Math.round(n.x),Math.round(n.y)]);localStorage.setItem(LS,JSON.stringify(o))}catch(e){}}
+
+function buildMap(){
+  const defs=svg.append('defs');
+  [['edge','--text-faint'],['gov','--govern'],['rev','--danger'],['prj','--strada-accent']].forEach(([k,v])=>defs.append('marker').attr('id','rg-m-'+k).attr('viewBox','0 -4 8 8').attr('refX',8).attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto').append('path').attr('d','M0,-4L8,0L0,4').style('fill','var('+v+')'));
+  root=svg.append('g');const gL=root.append('g'),gN=root.append('g'),gT=root.append('g');
+  zoom=d3.zoom().scaleExtent([.2,6]).on('zoom',e=>{root.attr('transform',e.transform);labels()});
+  svg.call(zoom).on('dblclick.zoom',null).on('click',e=>{if(e.target===svg.node())select(null)});
+  linkSel=gL.selectAll('line').data(L).join('line')
+    .attr('stroke-width',l=>l.type==='conditions'?1.4+l.w*.35:.5+l.w*.4)
+    .attr('stroke-dasharray',l=>l.type==='feeds'?'5 4':l.type==='improves'?'2 3':null)
+    .style('cursor','pointer').on('click',(e,l)=>{e.stopPropagation();select({edge:l})});
+  linkSel.append('title').text(l=>byId.get(l.s).label+' '+T[l.type]+' '+byId.get(l.t).label);
+  nodeSel=gN.selectAll('circle').data(N).join('circle')
+    .attr('r',R).style('fill',n=>'var('+DOMS[n.dom]+')')
+    .attr('stroke-dasharray',n=>n.lvl==='L2'?'2 2':null).style('cursor','pointer')
+    .on('click',(e,n)=>{e.stopPropagation();select({node:n})})
+    .on('dblclick',(e,n)=>{e.stopPropagation();select({node:n});info(n.id,e)})
+    .call(d3.drag().on('drag',(e,n)=>{n.x=e.x;n.y=e.y;place()}).on('end',save));
+  nodeSel.append('title').text(n=>n.label+' ('+n.id+')');
+  textSel=gT.selectAll('text').data(N).join('text').text(n=>n.label).attr('text-anchor','middle');
+  place();
+}
+function place(){
+  linkSel.each(function(l){
+    const a=l.source,b=l.target,dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,r=R(b)+2;
+    this.setAttribute('x1',a.x);this.setAttribute('y1',a.y);this.setAttribute('x2',b.x-dx/d*r);this.setAttribute('y2',b.y-dy/d*r)});
+  nodeSel.attr('cx',n=>n.x).attr('cy',n=>n.y);
+  textSel.attr('x',n=>n.x).attr('y',n=>n.y-R(n)-5);
+  labels();
+}
+function fit(anim){
+  const vs=N.filter(nVis);if(!vs.length)return;
+  const W=fig.clientWidth,H=fig.clientHeight,xs=vs.map(n=>n.x),ys=vs.map(n=>n.y);
+  const x0=Math.min(...xs)-110,x1=Math.max(...xs)+110,y0=Math.min(...ys)-60,y1=Math.max(...ys)+40;
+  const k=Math.min(W/(x1-x0),H/(y1-y0),2),t=d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2+10).scale(k);
+  (anim?svg.transition().duration(500):svg).call(zoom.transform,t);
+}
+function centre(pts){
+  const W=fig.clientWidth,H=fig.clientHeight,x=d3.mean(pts,p=>p.x),y=d3.mean(pts,p=>p.y),k=Math.max(d3.zoomTransform(svg.node()).k,1.3);
+  svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*x,H/2-k*y).scale(k));
+}
+const nVis=n=>st.doms.has(n.dom);
+const lVis=l=>st.types.has(l.type)&&nVis(byId.get(l.s))&&nVis(byId.get(l.t))&&(!st.review||isRev(l));
+const match=n=>!!st.q&&(n.label.toLowerCase().includes(st.q)||n.id.toLowerCase().includes(st.q));
+function hood(){
+  const s=st.sel;if(!s)return null;
+  if(s.edge)return{nodes:new Set([s.edge.s,s.edge.t]),links:new Set([s.edge.i])};
+  const ns=new Set([s.node.id]),ls=new Set();
+  L.forEach(l=>{if(lVis(l)&&(l.s===s.node.id||l.t===s.node.id)){ls.add(l.i);ns.add(l.s);ns.add(l.t)}});
+  return{nodes:ns,links:ls};
+}
+function edgeKind(l){return (st.review||l.type==='improves')&&isRev(l)?'rev':l.origin==='project'?'prj':l.type==='conditions'?'gov':'edge'}
+function paint(){
+  const h=hood(),C={rev:'var(--danger)',gov:'var(--govern)',edge:'var(--text-faint)',prj:'var(--strada-accent)'};
+  linkSel.attr('display',l=>lVis(l)?null:'none').style('stroke',l=>C[edgeKind(l)])
+    .attr('marker-end',l=>'url(#rg-m-'+edgeKind(l)+')').attr('opacity',l=>h?(h.links.has(l.i)?1:.04):.4);
+  nodeSel.attr('display',n=>nVis(n)?null:'none')
+    .attr('opacity',n=>h?(h.nodes.has(n.id)?1:.12):(st.q?(match(n)?1:.15):1))
+    .style('stroke',n=>st.sel&&st.sel.node===n?'var(--text)':n.lvl==='L2'?'var(--text)':'var(--surface-2)')
+    .attr('stroke-width',n=>st.sel&&st.sel.node===n?3:n.lvl==='L2'?2:1.5);
+  labels();
+}
+function labels(){
+  if(!textSel)return;
+  const t=d3.zoomTransform(svg.node()),h=hood(),W=fig.clientWidth,H=fig.clientHeight,boxes=[],show=new Set();
+  const pri=n=>(st.sel&&st.sel.node===n?1e6:0)+(h&&h.nodes.has(n.id)?1e5:0)+(match(n)?1e4:0)+n.deg;
+  const cand=N.filter(n=>nVis(n)&&(!h||h.nodes.has(n.id))).sort((a,b)=>pri(b)-pri(a));
+  for(const n of cand){
+    const x=t.applyX(n.x),y=t.applyY(n.y)-R(n)*t.k-10,w=n.label.length*6+6;
+    if(x<-w||x>W+w||y<0||y>H)continue;
+    const b=[x-w/2,y-12,x+w/2,y+3];
+    if(boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]))continue;
+    boxes.push(b);show.add(n.id);
+  }
+  textSel.attr('display',n=>show.has(n.id)?null:'none');
+}
+
+function sides(n){
+  const up=new Map(),down=new Map();
+  L.forEach(l=>{
+    if(!lVis(l))return;let other,side;
+    if(l.s===n.id){other=l.t;side=l.type==='depends_on'?up:down}
+    else if(l.t===n.id){other=l.s;side=l.type==='depends_on'?down:up}else return;
+    if(!side.has(other))side.set(other,[]);side.get(other).push(l);
+  });
+  const arr=m=>[...m].map(([id,ls])=>({n:byId.get(id),ls:ls.sort((a,b)=>ORDER[a.type]-ORDER[b.type])}))
+    .sort((a,b)=>ORDER[a.ls[0].type]-ORDER[b.ls[0].type]||a.n.dom.localeCompare(b.n.dom)||a.n.label.localeCompare(b.n.label));
+  return{up:arr(up),down:arr(down)};
+}
+const tline=ls=>ls.map(l=>T[l.type]+' '+l.w+'/5').join(' · ');
+const anyRev=ls=>ls.some(isRev);
+function focusNode(){const s=st.sel;return s?(s.node||byId.get(s.edge.s)):null}
+function renderFocus(){
+  const n=focusNode();
+  if(!n){fwrap.innerHTML='<p class="rg-empty">'+esc(T.empty_focus)+'</p>';return}
+  const {up,down}=sides(n),W=fwrap.clientWidth;
+  if(W<700){
+    const card=x=>'<button class="rg-fc" data-go="'+esc(x.n.id)+'" style="border-left-color:var('+DOMS[x.n.dom]+')"><b>'+esc(x.n.label)+'</b><small>'+esc(tline(x.ls))+(anyRev(x.ls)?' · <span class="rg-flag">'+esc(T.review_flag)+'</span>':'')+'</small></button>';
+    fwrap.innerHTML='<div class="rg-fl"><h3>'+esc(T.relies_on)+' ('+up.length+')</h3>'+(up.map(card).join('')||'<p class="rg-def">'+esc(T.nothing)+'</p>')+
+      '<div class="rg-arrow">↓</div><button class="rg-fc ctr" data-info="'+esc(n.id)+'" style="border-left-color:var('+DOMS[n.dom]+')"><b>'+esc(n.label)+'</b><small>'+esc(n.id)+' · '+esc(T.dom_card)+'</small></button><div class="rg-arrow">↓</div>'+
+      '<h3>'+esc(T.relied_by)+' ('+down.length+')</h3>'+(down.map(card).join('')||'<p class="rg-def">'+esc(T.nothing)+'</p>')+'</div>';
+    return;
+  }
+  const CW=Math.round(Math.min(280,Math.max(200,W*.26))),GX=W<900?46:70,cw=Math.min(340,(W-CW-2*GX-28)/2),cx=W/2,ph=46,gap=10,top=34;
+  const rows=Math.max(up.length,down.length,1),H=top+rows*(ph+gap)+30,cy=top+(rows*(ph+gap)-gap)/2;
+  const xl=Math.max(14,cx-CW/2-GX-cw),xr=Math.min(W-14-cw,cx+CW/2+GX);
+  const yOf=(i,len)=>top+(rows-len)*(ph+gap)/2+i*(ph+gap);
+  const cut=(s,px)=>{const m=Math.floor(px/6.6);return s.length>m?s.slice(0,m-1)+'…':s};
+  const wrap2=(s,px)=>{const m=Math.floor(px/7.2);if(s.length<=m)return[s];let i=s.lastIndexOf(' ',m);if(i<8)i=m;const a=s.slice(0,i),b=s.slice(i).trim();return[a,b.length>m?b.slice(0,m-1)+'…':b]};
+  const kind=(t,ls)=>(t==='improves'&&anyRev(ls))?'rev':ls.some(l=>l.origin==='project')?'prj':t==='conditions'?'gov':'edge';
+  const COL={gov:'var(--govern)',rev:'var(--danger)',edge:'var(--text-faint)',prj:'var(--strada-accent)'};
+  const dash=t=>t==='feeds'?'6 4':t==='improves'?'2 3':'';
+  let paths='',pills='';
+  const draw=(arr,left)=>arr.forEach((x,i)=>{
+    const y=yOf(i,arr.length),ymid=y+ph/2,t=x.ls[0].type,k=kind(t,x.ls);
+    const x1=left?xl+cw:cx+CW/2,y1=left?ymid:cy,x2=left?cx-CW/2:xr,y2=left?cy:ymid,mx=(x1+x2)/2;
+    paths+='<path d="M'+x1+','+y1+' C'+mx+','+y1+' '+mx+','+y2+' '+(x2-4)+','+y2+'" fill="none" style="stroke:'+COL[k]+'" stroke-width="'+(1+x.ls[0].w*.45)+'" stroke-dasharray="'+dash(t)+'" marker-end="url(#rg-fa-'+k+')" opacity=".85"/>';
+    const px=left?xl:xr;
+    pills+='<g class="rg-pill" data-go="'+esc(x.n.id)+'" tabindex="0" role="button" aria-label="'+esc(x.n.label)+'"><title>'+esc(x.ls.map(l=>l.ex).join('\n'))+'</title>'+
+      '<rect class="bg" x="'+px+'" y="'+y+'" width="'+cw+'" height="'+ph+'" rx="8"/><rect x="'+px+'" y="'+y+'" width="5" height="'+ph+'" rx="2" style="fill:var('+DOMS[x.n.dom]+')"/>'+
+      '<text x="'+(px+14)+'" y="'+(y+19)+'">'+esc(cut(x.n.label,cw-24))+'</text>'+
+      '<text class="m" x="'+(px+14)+'" y="'+(y+36)+'">'+esc(cut(tline(x.ls),cw-40))+'</text>'+(anyRev(x.ls)?'<circle cx="'+(px+cw-12)+'" cy="'+(y+12)+'" r="4" style="fill:var(--danger)"/>':'')+'</g>';
+  });
+  draw(up,true);draw(down,false);
+  const mk=(k,v)=>'<marker id="rg-fa-'+k+'" viewBox="0 -4 8 8" refX="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,-4L8,0L0,4" style="fill:var('+v+')"/></marker>';
+  const lines=wrap2(n.label,CW-24);
+  fwrap.innerHTML='<svg width="'+W+'" height="'+H+'" role="img" aria-label="'+esc(n.label)+'"><defs>'+mk('edge','--text-faint')+mk('gov','--govern')+mk('rev','--danger')+mk('prj','--strada-accent')+'</defs>'+
+    '<text class="hd" x="'+xl+'" y="18">'+esc(T.relies_on)+' ('+up.length+')</text><text class="hd" x="'+xr+'" y="18">'+esc(T.relied_by)+' ('+down.length+')</text>'+paths+
+    '<g class="rg-ctr" data-info="'+esc(n.id)+'" tabindex="0" role="button" aria-label="'+esc(T.dom_card)+': '+esc(n.label)+'"><title>'+esc(T.dom_card)+'</title><rect x="'+(cx-CW/2)+'" y="'+(cy-42)+'" width="'+CW+'" height="84" rx="10" style="fill:var(--surface);stroke:var('+DOMS[n.dom]+');stroke-width:2.5"/>'+
+    lines.map((s,i)=>'<text x="'+cx+'" y="'+(cy-(lines.length-1)*9-4+i*18)+'" text-anchor="middle" style="font-weight:600">'+esc(s)+'</text>').join('')+
+    '<text class="m" x="'+cx+'" y="'+(cy+26)+'" text-anchor="middle">'+esc(n.id)+' · '+esc(T.dom_card)+' ›</text></g>'+pills+'</svg>';
+}
+
+function phrase(l,from){
+  const a=byId.get(l.s),b=byId.get(l.t);
+  return (from===a?'<b>'+esc(T.This)+'</b>':'<b>'+esc(a.label)+'</b>')+' '+esc(T[l.type])+' '+(from===b?'<b>'+esc(T.this)+'</b>':'<b>'+esc(b.label)+'</b>');
+}
+function rel(l,from){
+  const other=from?(from.id===l.s?l.t:l.s):null;
+  const flags=(l.cyc?'<span class="rg-flag">'+esc(T.cycle_flag)+'</span>':'')+(!l.ex?' <span class="rg-flag">'+esc(T.no_ex_flag)+'</span>':'')+
+    (l.origin==='project'?' <span class="rg-badge">'+esc(T.project_badge)+'</span>':'')+(l.reweighted?' <span class="rg-badge">'+esc(T.reweighted_badge)+'</span>':'')+
+    (l.n>1?' <span title="'+esc((l.pairs||[]).join('\n'))+'">'+l.n+' '+esc(T.merged)+'</span>':'');
+  return '<button class="rg-it" data-e="'+l.i+'"'+(other?' data-go="'+esc(other)+'"':'')+'>'+
+    '<div class="rg-ph">'+(from?phrase(l,from):'<b>'+esc(byId.get(l.s).label)+'</b> '+esc(T[l.type])+' <b>'+esc(byId.get(l.t).label)+'</b>')+'</div>'+
+    '<div class="rg-meta"><span>'+esc(T.weight)+' '+l.w+'/5</span><span>'+esc(l.sec)+'</span>'+(l.pct!=null?'<span>'+esc(T.enabler)+' '+l.pct+' %</span>':'')+flags+'</div>'+
+    (l.ex?'<p class="rg-ex">'+esc(l.ex)+'</p>':'')+'</button>';
+}
+function renderPanel(){
+  $('rg-tabR').classList.toggle('active',st.tab==='R');$('rg-tabS').classList.toggle('active',st.tab==='S');
+  if(st.tab==='R'&&PRJ){
+    const add=L.filter(l=>l.origin==='project'),rw=L.filter(l=>l.reweighted),cyc=L.filter(l=>l.cyc);
+    panel.innerHTML='<div class="rg-h">'+esc(T.changes)+'</div><p class="rg-def">'+esc(T.changes_hint)+'</p>'+
+      (add.length?'<div class="rg-sub">'+esc(T.added)+' ('+add.length+')</div>'+add.map(l=>rel(l)).join(''):'')+
+      (rw.length?'<div class="rg-sub">'+esc(T.reweighted)+' ('+rw.length+')</div>'+rw.map(l=>rel(l)).join(''):'')+
+      (REMOVED.length?'<div class="rg-sub">'+esc(T.removed)+' ('+REMOVED.length+')</div><p class="rg-def">'+esc(T.removed_hint)+'</p>'+REMOVED.map(r=>'<div class="rg-it" style="cursor:default"><div class="rg-ph"><s><b>'+esc(r.sl)+'</b> '+esc(T[r.type]||r.type)+' <b>'+esc(r.tl)+'</b></s></div>'+(r.why?'<p class="rg-ex">'+esc(r.why)+'</p>':'')+'</div>').join(''):'')+
+      (!add.length&&!rw.length&&!REMOVED.length?'<p class="rg-def">'+esc(T.no_change)+'</p>':'')+
+      (cyc.length?'<div class="rg-sub">'+esc(T.cycles)+' ('+cyc.length+')</div>'+cyc.map(l=>rel(l)).join(''):'');
+    return;
+  }
+  if(st.tab==='R'){
+    const cyc=L.filter(l=>l.cyc),nx=L.filter(l=>!l.ex&&!l.cyc);
+    panel.innerHTML='<div class="rg-h">'+esc(T.to_review)+'</div><p class="rg-def">'+esc(T.to_review_hint)+'</p>'+
+      '<div class="rg-sub">'+esc(T.cycles)+' ('+cyc.length+')</div>'+cyc.map(l=>rel(l)).join('')+
+      (nx.length?'<div class="rg-sub">'+esc(T.no_excerpt)+' ('+nx.length+')</div>'+nx.map(l=>rel(l)).join(''):'');
+    return;
+  }
+  const s=st.sel;
+  if(!s){panel.innerHTML='<div class="rg-h">'+esc(T.nothing_sel)+'</div><p class="rg-def">'+esc(T.nothing_sel_hint)+'</p>';return}
+  if(s.edge){
+    const l=s.edge,a=byId.get(l.s),b=byId.get(l.t);
+    panel.innerHTML='<div class="rg-h">'+esc(a.label)+' '+esc(T[l.type])+' '+esc(b.label)+'</div>'+rel(l)+
+      '<div class="rg-sub">'+esc(T.open_cap)+'</div>'+[a,b].map(x=>'<button class="rg-it" data-go="'+esc(x.id)+'"><div class="rg-ph"><b>'+esc(x.label)+'</b></div><div class="rg-meta">'+esc(x.id)+'</div></button>').join('');
+    return;
+  }
+  const n=s.node,out=L.filter(l=>l.s===n.id&&lVis(l)),inn=L.filter(l=>l.t===n.id&&lVis(l));
+  const grp=(arr,title)=>arr.length?'<div class="rg-sub">'+esc(title)+' ('+arr.length+')</div>'+arr.sort((x,y)=>ORDER[x.type]-ORDER[y.type]||y.w-x.w).map(l=>rel(l,n)).join(''):'';
+  panel.innerHTML='<div class="rg-h">'+esc(n.label)+'</div><div class="rg-meta"><span>'+esc(n.id)+'</span><span>'+esc(n.lvl==='L3'?n.l2label:T.l2cap)+'</span></div>'+(n.rolled?'<p class="rg-def">'+esc(T.rolled)+'</p>':'')+
+    '<div class="rg-acts"><button class="btn btn-secondary btn-sm" data-info="'+esc(n.id)+'">'+esc(T.dom_card)+'</button>'+(st.view==='map'?'<button class="btn btn-secondary btn-sm" id="rg-toFocus">'+esc(T.focus_view)+'</button>':'')+'</div>'+
+    (n.def?'<p class="rg-def">'+esc(n.def)+'</p>':'')+grp(out,T.stated_by_this)+grp(inn,T.stated_by_others)+
+    (!out.length&&!inn.length?'<p class="rg-def">'+esc(T.no_rel)+'</p>':'');
+}
+
+function refresh(){paint();if(st.view==='focus')renderFocus()}
+function select(s,go){
+  st.sel=s;if(s)st.tab='S';refresh();renderPanel();
+  if(s&&go&&st.view==='map')centre(s.node?[s.node]:[s.edge.source,s.edge.target]);
+  if(s&&go&&window.innerWidth<=1000)fig.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function setView(v){
+  st.view=v;fig.classList.toggle('focus',v==='focus');
+  $('rg-vmap').setAttribute('aria-pressed',v==='map');$('rg-vfocus').setAttribute('aria-pressed',v==='focus');
+  if(v==='focus'){fwrap.scrollTop=0;renderFocus()}else labels();
+  renderPanel();
+}
+function resetView(){
+  st.types=new Set(Object.keys(ORDER));st.doms=new Set(Object.keys(DOMS));st.review=false;st.sel=null;st.tab='R';st.q='';
+  $('rg-q').value='';$('rg-rv').setAttribute('aria-pressed','false');
+  document.querySelectorAll('[data-ty],[data-dom]').forEach(b=>b.setAttribute('aria-pressed','true'));
+  setView('map');refresh();renderPanel();fit(true);
+}
+function bind(){
+  document.querySelectorAll('button[data-ty]').forEach(b=>b.addEventListener('click',()=>{
+    const t=b.dataset.ty;st.types.has(t)?st.types.delete(t):st.types.add(t);b.setAttribute('aria-pressed',st.types.has(t));refresh();if(st.tab==='S')renderPanel()}));
+  $('rg-legend').addEventListener('click',e=>{const b=e.target.closest('button[data-dom]');if(!b)return;
+    const d=b.dataset.dom;st.doms.has(d)?st.doms.delete(d):st.doms.add(d);b.setAttribute('aria-pressed',st.doms.has(d));refresh();if(st.tab==='S')renderPanel()});
+  $('rg-rv').addEventListener('click',e=>{st.review=!st.review;e.currentTarget.setAttribute('aria-pressed',st.review);refresh();if(st.tab==='S')renderPanel()});
+  $('rg-tabR').addEventListener('click',()=>{st.tab='R';renderPanel()});
+  $('rg-tabS').addEventListener('click',()=>{st.tab='S';renderPanel()});
+  $('rg-vmap').addEventListener('click',()=>setView('map'));
+  $('rg-vfocus').addEventListener('click',()=>setView('focus'));
+  $('rg-reset').addEventListener('click',resetView);
+  $('rg-zin').addEventListener('click',()=>svg.transition().call(zoom.scaleBy,1.4));
+  $('rg-zout').addEventListener('click',()=>svg.transition().call(zoom.scaleBy,1/1.4));
+  $('rg-zfit').addEventListener('click',()=>fit(true));
+  $('rg-relayout').addEventListener('click',()=>{layout(true);place();fit(true)});
+  const q=$('rg-q');
+  const find=()=>N.find(n=>n.label.toLowerCase()===st.q)||N.find(n=>n.label.toLowerCase().includes(st.q)||n.id.toLowerCase().includes(st.q));
+  q.addEventListener('input',()=>{st.q=q.value.trim().toLowerCase();if(st.sel&&st.q)st.sel=null;paint();
+    const exact=N.find(n=>n.label.toLowerCase()===st.q);if(exact){st.q='';q.value='';select({node:exact},true)}});
+  q.addEventListener('keydown',e=>{if(e.key!=='Enter'||!st.q)return;const hit=find();if(hit){st.q='';q.value='';select({node:hit},true)}});
+  const go=e=>{
+    if(e.target.closest('#rg-toFocus')){setView('focus');return}
+    const inf=e.target.closest('[data-info]');if(inf){info(inf.dataset.info,e);return}
+    const it=e.target.closest('[data-go],[data-e]');if(!it)return;
+    if(it.dataset.e!=null&&!it.dataset.go){setView('map');select({edge:L[+it.dataset.e]},true);return}
+    select({node:byId.get(it.dataset.go)},true);if(st.view==='focus')fwrap.scrollTop=0;
+  };
+  panel.addEventListener('click',go);fwrap.addEventListener('click',go);
+  fwrap.addEventListener('dblclick',e=>{const p=e.target.closest('[data-go]');if(p)info(p.dataset.go,e)});
+  fwrap.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('.rg-pill,.rg-ctr'))go(e)});
+  new ResizeObserver(()=>{if(st.view==='focus')renderFocus();else labels()}).observe(fig);
+}
+
+if(typeof d3==='undefined'){panel.innerHTML='<div class="rg-empty">'+esc(T.load_error)+'</div>'}
+else fetch(CFG.data_url,{credentials:'same-origin'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(init)
+  .catch(()=>{panel.innerHTML='<div class="rg-empty">'+esc(T.load_error)+'</div>'});
+}
+</script>

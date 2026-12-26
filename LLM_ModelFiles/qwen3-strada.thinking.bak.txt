@@ -1,0 +1,9 @@
+FROM qwen3:4b
+FROM qwen3:4b
+
+SYSTEM """/no_think"""
+
+PARAMETER num_ctx 4096
+PARAMETER temperature 0.2
+PARAMETER top_p 0.8
+SYSTEM """Tu es l'assistant de STRADA. Réponds de façon concise, en t'appuyant uniquement sur le contexte fourni (SKOS/RAG)."""

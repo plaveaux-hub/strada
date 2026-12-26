@@ -1,0 +1,2878 @@
+{% extends "base.html" %}
+{% block title %}Settings — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/">{{ _("Home") }}</a> / <strong>{{ _("Settings") }}</strong></div>
+{% endblock %}
+
+{% block content %}
+<style>
+/* ── Settings layout ── */
+.stg { max-width: 840px; margin: 0 auto; }
+.stg-tabs {
+    display: flex; gap: 0; border-bottom: 2px solid var(--border);
+    margin-bottom: 1.5rem; overflow-x: auto;
+}
+.stg-tab {
+    padding: 0.6rem 1.2rem; font-size: 0.82rem; font-weight: 600;
+    color: var(--text-muted); cursor: pointer; border: none; background: none;
+    border-bottom: 2px solid transparent; margin-bottom: -2px;
+    white-space: nowrap; transition: color 0.15s, border-color 0.15s;
+}
+.stg-tab:hover { color: var(--text); }
+.stg-tab.active { color: var(--primary-light); border-bottom-color: var(--primary-light); }
+.ei-switch { position:relative; display:inline-block; width:36px; height:20px; flex-shrink:0; cursor:pointer; }
+.ei-switch input { position:absolute; opacity:0; width:0; height:0; }
+.ei-switch .ei-track { position:absolute; inset:0; background:var(--surface-3); border:1px solid var(--border); border-radius:99px; transition:all .18s; }
+.ei-switch .ei-knob { position:absolute; width:14px; height:14px; top:2px; left:2px; background:var(--text-faint); border-radius:50%; transition:all .18s; }
+.ei-switch input:checked + .ei-track { background:rgba(79,140,255,.18); border-color:var(--primary-light); }
+.ei-switch input:checked + .ei-track .ei-knob { left:18px; background:var(--primary-light); }
+.ei-switch input:focus-visible + .ei-track { outline:2px solid var(--primary-light); outline-offset:2px; }
+.stg-panel { display: none; animation: stgFade 0.2s ease; }
+.stg-panel.active { display: block; }
+@keyframes stgFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ── Card system ── */
+.stg-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); margin-bottom: 1rem;
+    box-shadow: var(--shadow); overflow: hidden;
+}
+.stg-card-head {
+    display: flex; align-items: center; gap: 0.75rem;
+    padding: 1rem 1.25rem; border-bottom: 1px solid var(--border);
+}
+.stg-card-icon {
+    width: 34px; height: 34px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem; flex-shrink: 0;
+}
+.stg-card-title { font-size: 0.88rem; font-weight: 600; color: var(--text); }
+.stg-card-sub { font-size: 0.75rem; color: var(--text-muted); margin-top: 1px; }
+.stg-card-body { padding: 1.25rem; }
+
+/* ── Stats grid ── */
+.stg-stats {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 0.6rem; margin-bottom: 1.25rem;
+}
+@media (max-width: 600px) { .stg-stats { grid-template-columns: repeat(2, 1fr); } }
+.stg-stat {
+    background: var(--surface-2); border-radius: var(--radius-sm);
+    padding: 0.8rem 0.6rem; text-align: center;
+}
+.stg-stat-val { font-size: 1.4rem; font-weight: 700; color: var(--primary-light); line-height: 1; }
+.stg-stat-lbl {
+    font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;
+    letter-spacing: 0.4px; margin-top: 0.3rem;
+}
+
+/* ── Info table ── */
+.stg-info { width: 100%; font-size: 0.82rem; border-collapse: collapse; }
+.stg-info td { padding: 0.5rem 0; vertical-align: top; }
+.stg-info td:first-child { color: var(--text-muted); width: 130px; font-weight: 500; }
+.stg-info td:last-child { color: var(--text); }
+.stg-info tr + tr td { border-top: 1px solid var(--border); }
+
+/* ── Status pill ── */
+.stg-pill {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    font-size: 0.78rem; padding: 0.25rem 0.65rem; border-radius: 20px; font-weight: 500;
+}
+.stg-pill-ok { background: rgba(52,211,153,0.1); color: var(--success); }
+.stg-pill-off { background: rgba(239,68,68,0.1); color: var(--danger); }
+
+/* ── API key form ── */
+.stg-key-row { display: flex; gap: 0.5rem; align-items: stretch; }
+.stg-key-row input[type="password"] {
+    flex: 1; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 0.5rem 0.75rem;
+    font-size: 0.82rem; color: var(--text); font-family: 'Inter', monospace;
+}
+.stg-key-row input:focus { outline: none; border-color: var(--border-focus); box-shadow: 0 0 0 3px rgba(79,140,255,0.12); }
+.stg-key-status {
+    display: flex; align-items: center; gap: 0.6rem;
+    margin-bottom: 1rem; font-size: 0.82rem; color: var(--text-muted);
+}
+.stg-key-mask { font-family: monospace; font-size: 0.78rem; color: var(--text-faint); }
+
+/* ── Admin links ── */
+.stg-links { display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; }
+@media (max-width: 500px) { .stg-links { grid-template-columns: 1fr; } }
+.stg-link {
+    display: flex; align-items: center; gap: 0.75rem;
+    padding: 0.9rem 1rem; background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    text-decoration: none; color: var(--text); transition: border-color 0.15s, background 0.15s;
+}
+.stg-link:hover { border-color: var(--primary-light); background: var(--surface-3); }
+.stg-link-icon {
+    width: 38px; height: 38px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.15rem; flex-shrink: 0;
+}
+.stg-link-name { font-size: 0.85rem; font-weight: 600; color: var(--text); }
+.stg-link-desc { font-size: 0.75rem; color: var(--text-muted); margin-top: 1px; }
+
+/* ── Module grid ── */
+.stg-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px,1fr)); gap: 0.65rem; }
+.stg-mod {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 0.85rem 1rem;
+    transition: border-color 0.15s; cursor: pointer; text-decoration: none; display: block;
+    color: inherit;
+}
+.stg-mod:hover { border-color: var(--primary-light); }
+.stg-mod-head { display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.3rem; }
+.stg-mod-name { font-size: 0.84rem; font-weight: 600; color: var(--text); }
+.stg-mod-desc { font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
+.stg-mod-badge {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    font-size: 0.75rem; font-weight: 600;
+    color: var(--primary-light); background: rgba(79,140,255,0.08);
+    border-radius: 10px; padding: 0.12rem 0.5rem; margin-top: 0.35rem;
+}
+.stg-mod-badge svg { width: 10px; height: 10px; }
+
+/* ── About hero ── */
+.stg-hero {
+    display: flex; align-items: center; gap: 1.25rem;
+    padding: 1.25rem 1.5rem; background: var(--surface-2);
+    border-radius: var(--radius-sm); margin-bottom: 1.25rem;
+}
+.stg-logo {
+    width: 56px; height: 56px; border-radius: 14px;
+    flex-shrink: 0; object-fit: contain;
+}
+.stg-hero-title { font-size: 1.3rem; font-weight: 700; color: var(--text); }
+.stg-hero-ver {
+    font-size: 0.75rem; font-weight: 600; color: var(--primary-light);
+    background: rgba(79,140,255,0.1); padding: 0.1rem 0.5rem;
+    border-radius: 10px; margin-left: 0.4rem; vertical-align: middle;
+}
+.stg-hero-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.15rem; line-height: 1.4; }
+
+/* ── Capabilities list ── */
+.stg-caps { list-style: none; padding: 0; margin: 0; }
+.stg-caps li {
+    display: flex; align-items: flex-start; gap: 0.6rem;
+    padding: 0.4rem 0; font-size: 0.8rem; color: var(--text); line-height: 1.5;
+}
+.stg-caps li::before {
+    content: ''; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--primary-light); margin-top: 0.42rem; flex-shrink: 0;
+}
+</style>
+
+<div class="stg">
+
+    <!-- Tabs -->
+    <div class="stg-tabs">
+        <button class="stg-tab {% if active_tab not in ['admin','email','about','vocab','maintenance','apikeys','notifications'] %}active{% endif %}" data-on-click='[["call","stgTab",["general",{"$":"el"}],0]]'>{{ _("General") }}</button>
+        <button class="stg-tab {% if active_tab == 'admin' %}active{% endif %}" data-on-click='[["call","stgTab",["admin",{"$":"el"}],0]]'>{{ _("Administration") }}</button>
+        <button class="stg-tab {% if active_tab == 'email' %}active{% endif %}" data-on-click='[["call","stgTab",["email",{"$":"el"}],0]]'>{{ _("✉ Email Ingestion") }}</button>
+        <button class="stg-tab {% if active_tab == 'notifications' %}active{% endif %}" data-on-click='[["call","stgTab",["notifications",{"$":"el"}],0]]'>{{ _("🔔 Notifications") }}</button>
+        <button class="stg-tab {% if active_tab == 'about' %}active{% endif %}" data-on-click='[["call","stgTab",["about",{"$":"el"}],0]]'>{{ _("About") }}</button>
+        <button class="stg-tab {% if active_tab == 'vocab' %}active{% endif %}" data-on-click='[["call","stgTab",["vocab",{"$":"el"}],0]]'>{{ _("Vocabularies") }}</button>
+        <button class="stg-tab {% if active_tab == 'maintenance' %}active{% endif %}" data-on-click='[["call","stgTab",["maintenance",{"$":"el"}],0]]'>{{ _("🛠 Database") }}</button>
+        <button class="stg-tab {% if active_tab == 'apikeys' %}active{% endif %}" data-on-click='[["call","stgTab",["apikeys",{"$":"el"}],0]]'>{{ _("🔑 API Keys") }}</button>
+    </div>
+
+    <!-- ═══════════ GENERAL ═══════════ -->
+    <div id="stg-general" class="stg-panel {% if active_tab not in ['admin','email','about','vocab','maintenance','apikeys'] %}active{% endif %}">
+
+        <!-- System Overview -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(52,211,153,0.1);">📈</div>
+                <div>
+                    <div class="stg-card-title">{{ _("System Overview") }}</div>
+                    <div class="stg-card-sub">{{ _("Current instance statistics") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div class="stg-stats">
+                    <div class="stg-stat">
+                        <div class="stg-stat-val">{{ system_info.projects }}</div>
+                        <div class="stg-stat-lbl">{{ _("Projects") }}</div>
+                    </div>
+                    <div class="stg-stat">
+                        <div class="stg-stat-val">{{ system_info.users }}</div>
+                        <div class="stg-stat-lbl">{{ _("Users") }}</div>
+                    </div>
+                    <div class="stg-stat">
+                        <div class="stg-stat-val">{{ system_info.total_endpoints }}</div>
+                        <div class="stg-stat-lbl">{{ _("API Endpoints") }}</div>
+                    </div>
+                    <div class="stg-stat">
+                        <div class="stg-stat-val">{{ system_info.audit_entries }}</div>
+                        <div class="stg-stat-lbl">{{ _("Audit Entries") }}</div>
+                    </div>
+                </div>
+                <table class="stg-info">
+                    <tr><td>{{ _("Version") }}</td><td><strong>{{ strada_version }}</strong></td></tr>
+                    <tr><td>{{ _("Python") }}</td><td>{{ system_info.python }}</td></tr>
+                    <tr><td>{{ _("Platform") }}</td><td>{{ system_info.os }}</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════ ADMINISTRATION ═══════════ -->
+    {% if msg == 'paths_saved' %}
+    <div class="toast-inline toast-success" style="margin-bottom:1rem;">{{ _("✓ Paths saved — existing files moved to the new root directory.") }}</div>
+    {% endif %}
+    <div id="stg-admin" class="stg-panel {% if active_tab == 'admin' %}active{% endif %}">
+
+        <!-- Anthropic API Key (moved here from General) -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(79,140,255,0.1);">🔑</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Anthropic API Key") }}</div>
+                    <div class="stg-card-sub">{{ _("Required for AI document classification and evidence extraction") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div class="stg-key-status">
+                    {% if api_key_set %}
+                    <span class="stg-pill stg-pill-ok">{{ _("● Configured") }}</span>
+                    <span class="stg-key-mask">{{ api_key_masked }}</span>
+                    {% else %}
+                    <span class="stg-pill stg-pill-off">{{ _("● Not configured") }}</span>
+                    {% endif %}
+                </div>
+                <form method="POST" action="/admin/settings/api-key">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <div class="stg-key-row">
+                        <input type="password" name="api_key" placeholder="{{ _('sk-ant-api03-...') }}" required autocomplete="off">
+                        <button type="submit" class="btn btn-primary">{{ _("Save") }}</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- LLM Backend -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(91,79,211,0.12);">🤖</div>
+                <div>
+                    <div class="stg-card-title">{{ _("LLM Backend") }}</div>
+                    <div class="stg-card-sub">{{ _("Switch between Anthropic API (production), local Ollama (development, zero cost), or Mock (offline/CI).") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <form method="POST" action="/admin/settings/llm-backend">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <div style="display:flex;flex-direction:column;gap:0.75rem;">
+                    <div style="display:flex;gap:0.5rem;align-items:center;">
+                        <label style="font-size:0.8rem;font-weight:600;min-width:80px;">{{ _("Backend") }}</label>
+                        <select name="llm_backend" style="flex:1;padding:0.35rem 0.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:0.82rem;">
+                            <option value="anthropic" {% if llm_backend == 'anthropic' or not llm_backend %}selected{% endif %}>{{ _("🌐 Anthropic API (production)") }}</option>
+                            <option value="ollama"    {% if llm_backend == 'ollama' %}selected{% endif %}>{{ _("🦙 Ollama (local, zero cost)") }}</option>
+                            <option value="mock"      {% if llm_backend == 'mock' %}selected{% endif %}>{{ _("🧪 Mock (offline / CI)") }}</option>
+                        </select>
+                    </div>
+                    <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                        <label for="anthropic-model" style="font-size:0.8rem;font-weight:600;min-width:80px;">{{ _("Anthropic model") }}</label>
+                        <input type="text" id="anthropic-model" name="anthropic_model" value="{{ anthropic_model }}" list="anthropic-models"
+                               pattern="claude-[A-Za-z0-9.\-]{1,53}" autocomplete="off"
+                               style="flex:1;min-width:12rem;padding:0.35rem 0.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:0.82rem;">
+                        <datalist id="anthropic-models"></datalist>
+                        <button type="button" class="btn btn-secondary btn-sm" data-on-click='[["call","listAnthropicModels",[],0]]'>{{ _("List the available models") }}</button>
+                        <span id="anthropic-models-note" role="status" style="flex-basis:100%;font-size:0.75rem;color:var(--text-muted);">{{ _("Projects already processed stay on their own model until you unlock them.") }}</span>
+                    </div>
+                    <div style="display:flex;gap:0.5rem;align-items:center;">
+                        <label style="font-size:0.8rem;font-weight:600;min-width:80px;">{{ _("Ollama URL") }}</label>
+                        <input type="text" name="ollama_url" value="{{ ollama_url or 'http://localhost:11434' }}"
+                               placeholder="{{ _('http://localhost:11434') }}"
+                               style="flex:1;padding:0.35rem 0.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:0.82rem;">
+                    </div>
+                    <div style="display:flex;gap:0.5rem;align-items:center;">
+                        <label style="font-size:0.8rem;font-weight:600;min-width:80px;">{{ _("Ollama model") }}</label>
+                        <input type="text" name="ollama_model" value="{{ ollama_model or 'mistral' }}"
+                               placeholder="{{ _('mistral') }}"
+                               style="flex:1;padding:0.35rem 0.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:0.82rem;">
+                        <span style="font-size:0.75rem;color:var(--text-muted);">{{ _("e.g. mistral, llama3, phi3, gemma2") }}</span>
+                    </div>
+                    <div style="display:flex;gap:0.5rem;align-items:center;">
+                        <label style="font-size:0.8rem;font-weight:600;min-width:80px;">{{ _("Timeout ×") }}</label>
+                        <input type="number" name="ollama_timeout_factor" value="{{ ollama_timeout_factor or '3' }}"
+                               min="1" max="10" step="0.5"
+                               style="width:80px;padding:0.35rem 0.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:0.82rem;">
+                        <span style="font-size:0.75rem;color:var(--text-muted);">{{ _("Multiply all timeouts by this factor for Ollama (default 3×). Increase if you see timeout warnings.") }}</span>
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);padding:0.4rem 0.5rem;background:var(--surface-2);border-radius:6px;margin-top:0.25rem;">
+                        💡 <strong>{{ _("Model guide by GPU VRAM:") }}</strong>
+                        {{ _("&lt;4 Go →") }} <code>phi3</code> {{ _("(2 Go) · 4 Go →") }} <code>mistral</code> {{ _("· 8 Go →") }} <code>llama3</code> {{ _("· 16 Go+ →") }} <code>llama3:70b-instruct-q4_0</code>
+                    </div>
+                    <div style="display:flex;justify-content:flex-end;margin-top:0.25rem;">
+                        <button type="submit" class="btn btn-primary">{{ _("Save") }}</button>
+                    </div>
+                    {% if llm_backend and llm_backend != 'anthropic' %}
+                    <div style="padding:0.5rem 0.75rem;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:6px;font-size:0.78rem;color:var(--warning);">
+                        {{ _("⚠ Active backend:") }} <strong>{{ llm_backend }}</strong> {{ _("— Anthropic API not used. Signal quality may be reduced.") }}
+                    </div>
+                    {% endif %}
+                </div>
+                </form>
+            </div>
+        </div>
+
+        <script nonce="{{ csp_nonce() }}">
+        async function listAnthropicModels() {
+            const note = document.getElementById('anthropic-models-note');
+            const T = {{ {'none': _("No model returned."), 'found': _("models available: click in the field, clear it, and choose."), 'gone': _("The model in the field is not in the list: it was retired or its name is wrong.")} | tojson }};
+            try {
+                const d = await (await fetch('/api/v1/admin/anthropic-models')).json();
+                if (!d.ok) { note.textContent = d.error; return; }
+                const list = document.getElementById('anthropic-models');
+                list.replaceChildren(...d.models.map(m => { const o = document.createElement('option'); o.value = m.id; o.label = m.name; return o; }));
+                const cur = document.getElementById('anthropic-model').value.trim();
+                const known = d.models.some(m => m.id === cur || m.id.startsWith(cur + '-20'));
+                note.textContent = d.models.length ? d.models.length + ' ' + T.found + (known ? '' : ' ' + T.gone) : T.none;
+            } catch (e) { note.textContent = String(e); }
+        }
+        </script>
+
+        <!-- Local LLM tuning -->
+        <div class="stg-card" id="llm-tuning">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(16,185,129,0.12);">🎛️</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Local LLM tuning") }}</div>
+                    <div class="stg-card-sub">{{ _("Runtime parameters of the Ollama model: what each one does, how it is applied, and what suits this machine") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <style>
+                    .lt-row{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(150px,1fr) auto;gap:.5rem .8rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--border);}
+                    .lt-row:last-child{border-bottom:0}
+                    .lt-label{font-size:.82rem;font-weight:600}
+                    .lt-ctl{display:flex;align-items:center;gap:.5rem}
+                    .lt-ctl input[type=range]{flex:1;min-width:80px}
+                    .lt-ctl input[type=number],.lt-ctl select{width:96px;padding:.25rem .4rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:.8rem}
+                    .lt-badge{font-size:0.75rem;padding:.1rem .45rem;border-radius:999px;border:1px solid var(--border);color:var(--text-muted);white-space:nowrap}
+                    .lt-badge.reload{border-color:rgba(245,158,11,.5);color:var(--warning)}
+                    .lt-badge.custom{border-color:rgba(16,185,129,.5);color:var(--success,#10b981)}
+                    .lt-info{grid-column:1/-1;font-size:.75rem;color:var(--text-muted);background:var(--surface-2);border-radius:6px;padding:.5rem .7rem}
+                    .lt-info table{border-collapse:collapse;margin-top:.35rem}
+                    .lt-info td{padding:.1rem .6rem .1rem 0;vertical-align:top}
+                    .lt-info td:first-child{font-weight:600;white-space:nowrap}
+                    .lt-group{font-size:0.75rem;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);margin:.9rem 0 .2rem}
+                    .lt-box{border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;margin:.7rem 0;background:var(--surface-2);font-size:.78rem}
+                    .lt-rec{display:flex;gap:.6rem;align-items:flex-start;padding:.4rem 0;border-bottom:1px solid var(--border)}
+                    .lt-rec:last-child{border-bottom:0}
+                    .lt-sev{font-size:0.75rem;padding:.1rem .45rem;border-radius:999px;font-weight:600}
+                    .lt-sev.info{background:rgba(59,130,246,.15)}.lt-sev.warn{background:rgba(245,158,11,.18)}.lt-sev.critical{background:rgba(239,68,68,.18)}
+                    .lt-chip{font-size:0.75rem;padding:.05rem .4rem;border-radius:6px;background:rgba(16,185,129,.15);cursor:pointer;border:0;color:var(--text)}
+                    .lt-stats{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem}
+                    .lt-stats span b{color:var(--text)}
+                </style>
+
+                <div class="toast-inline toast-info" style="margin-bottom:.8rem;">{{ _("Values apply to the next request sent to Ollama — nothing to restart. Settings marked “reload” make Ollama reload the model once (a few seconds). They are saved per model and do not change which model a project is pinned to, but they do change outputs: keep them stable if you want runs to be comparable.") }}</div>
+
+                <div id="lt-head" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;">
+                    <div><strong id="lt-model"></strong> <span class="lt-badge" id="lt-family"></span> <span class="lt-badge" id="lt-backend"></span></div>
+                    <div style="display:flex;gap:.4rem;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","ltRefresh",[],0]]'>{{ _("Refresh") }}</button>
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","ltAction",["warm"],0]]'>{{ _("Load now") }}</button>
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","ltAction",["unload"],0]]'>{{ _("Unload") }}</button>
+                    </div>
+                </div>
+                <div class="lt-box" id="lt-runtime">…</div>
+                <div id="lt-notes" style="font-size:.76rem;color:var(--text-muted);"></div>
+
+                <div class="lt-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                        <strong>{{ _("Recommendations") }}</strong>
+                        <span style="display:flex;gap:.4rem;align-items:center;">
+                            <label style="font-size:0.75rem;">{{ _("KV-cache type") }}
+                                <select id="lt-kv" data-on-change='[["call","ltRecommend",[],0]]' style="padding:.15rem .3rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:0.75rem;">
+                                    <option value="f16">f16 ({{ _("default") }})</option><option value="q8_0">q8_0</option><option value="q4_0">q4_0</option>
+                                </select></label>
+                            <button type="button" class="btn btn-primary btn-small" id="lt-apply-all" data-on-click='[["call","ltApplyRecs",[""],0]]'>{{ _("Apply all") }}</button>
+                        </span>
+                    </div>
+                    <div id="lt-recs" style="margin-top:.4rem;"></div>
+                    <details style="margin-top:.5rem;"><summary style="cursor:pointer;">{{ _("Server-level options (set on the Ollama machine, not changeable from here)") }}</summary><div id="lt-server" style="margin-top:.4rem;"></div></details>
+                    <div style="margin-top:.6rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+                        <span>{{ _("Hardware used for sizing:") }}</span>
+                        <label>VRAM <input type="number" id="lt-vram" min="0" step="0.5" style="width:70px"> GB</label>
+                        <label>RAM <input type="number" id="lt-ram" min="0" step="1" style="width:70px"> GB</label>
+                        <button type="button" class="btn btn-secondary btn-small" data-on-click='[["call","ltSaveHw",[],0]]'>{{ _("Save") }}</button>
+                        <span id="lt-hw-src" style="color:var(--text-muted)"></span>
+                    </div>
+                </div>
+
+                <div id="lt-params"></div>
+                <div style="display:flex;justify-content:space-between;margin-top:.8rem;gap:.5rem;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-secondary" data-on-click='[["call","ltReset",[],0]]'>{{ _("Reset this model to defaults") }}</button>
+                    <span><span id="lt-msg" style="font-size:.78rem;margin-right:.6rem;"></span><button type="button" class="btn btn-primary" data-on-click='[["call","ltSave",[],0]]'>{{ _("Save and apply") }}</button></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- RAG Embedding Model -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(139,92,246,0.12);">🧠</div>
+                <div>
+                    <div class="stg-card-title">{{ _("RAG Embedding Model") }}</div>
+                    <div class="stg-card-sub">{{ _("Sentence-transformer model used for semantic retrieval of glossary terms and Data Capabilities during corpus runs") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+
+                <div class="toast-inline toast-info" style="margin-bottom:1rem;">{{ _("The embedding model and the LLM are pinned per project the first time it is processed (parsing, embedding or analysis) and cannot be changed afterwards. The choice below is the default for NEW projects. To use another model on existing material, create a new project.") }}</div>
+
+                {% set emb_msg = request.query_params.get('emb_msg') %}
+                {% if emb_msg == 'changed' %}
+                <div class="toast-inline toast-success" style="margin-bottom:1rem;">{{ _("✓ Default embedding model updated for new projects. Projects that already hold data keep the model they were processed with.") }}</div>
+                {% elif emb_msg == 'unchanged' %}
+                <div class="toast-inline toast-info" style="margin-bottom:1rem;">{{ _("This model was already active. No change was made.") }}</div>
+                {% elif emb_msg == 'invalid' %}
+                <div class="toast-inline toast-warning" style="margin-bottom:1rem;">{{ _("Invalid embedding model selected.") }}</div>
+                {% elif emb_msg == 'failed' %}
+                <div class="toast-inline toast-warning" style="margin-bottom:1rem;">{{ _("Failed to update the embedding model. See the server log.") }}</div>
+                {% endif %}
+
+                <style>
+                .emb-grid { display:grid; gap:0.75rem; }
+                .emb-model {
+                    display:grid; grid-template-columns:auto 1fr auto;
+                    align-items:start; gap:0.75rem;
+                    padding:0.9rem 1rem; border-radius:8px;
+                    border:1.5px solid var(--border);
+                    background:var(--surface-2);
+                    cursor:pointer; transition:border-color .15s, background .15s;
+                    position:relative;
+                }
+                .emb-model:hover { border-color:var(--primary-light); background:var(--surface-3); }
+                .emb-model.active {
+                    border-color:var(--strada-accent);
+                    background:rgba(91,79,211,0.07);
+                }
+                .emb-model input[type=radio] { margin-top:3px; accent-color:var(--strada-accent); }
+                .emb-name { font-size:0.88rem; font-weight:600; color:var(--text); }
+                .emb-desc { font-size:0.78rem; color:var(--text-muted); margin-top:2px; line-height:1.45; }
+                .emb-badges { display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem; }
+                .emb-badge {
+                    font-size:0.75rem; padding:2px 7px; border-radius:20px;
+                    background:var(--surface-3); color:var(--text-muted);
+                    border:1px solid var(--border);
+                }
+                .emb-badge.multilingual { background:rgba(52,211,153,0.12); color:#34d399; border-color:rgba(52,211,153,0.3); }
+                .emb-badge.recommended { background:rgba(91,79,211,0.15); color:var(--strada-accent); border-color:rgba(91,79,211,0.3); font-weight:600; }
+                .emb-badge.quality-best { background:rgba(251,191,36,0.12); color:#fbbf24; border-color:rgba(251,191,36,0.3); }
+                .emb-status { font-size:0.75rem; white-space:nowrap; display:flex; align-items:center; gap:4px; }
+                .emb-status.ready  { color:#34d399; }
+                .emb-status.loading { color:#fbbf24; }
+                .emb-status.error  { color:#f87171; }
+                .emb-status.idle   { color:var(--text-muted); }
+                .emb-size { font-size:0.75rem; color:var(--text-muted); }
+                .info-btn-emb {
+                    display:inline-flex; align-items:center; justify-content:center;
+                    width:15px; height:15px; border-radius:50%;
+                    background:var(--surface-3); border:1px solid var(--border);
+                    color:var(--text-muted); font-size:0.75rem; cursor:help;
+                    flex-shrink:0; margin-left:4px; vertical-align:middle;
+                    position:relative;
+                }
+                .info-btn-emb:hover .emb-tooltip {
+                    opacity:1; pointer-events:auto; transform:translateY(0);
+                }
+                .emb-tooltip {
+                    position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%) translateY(4px);
+                    width:260px; background:var(--surface-1); border:1px solid var(--border);
+                    border-radius:7px; padding:0.6rem 0.75rem;
+                    font-size:0.75rem; color:var(--text); line-height:1.5;
+                    opacity:0; pointer-events:none;
+                    transition:opacity .15s, transform .15s;
+                    z-index:200; box-shadow:0 4px 20px rgba(0,0,0,.25);
+                    text-align:left;
+                }
+                </style>
+
+                <form method="POST" action="/admin/settings/embedding-model" id="embForm">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+                <div class="emb-grid">
+                {% for model in embedding_catalogue %}
+                {% set is_active = (model.id == embedding_active_id) %}
+                <label class="emb-model {% if is_active %}active{% endif %}" id="emb-{{ loop.index }}">
+                    <input type="radio" name="model_id" value="{{ model.id }}"
+                           {% if is_active %}checked{% endif %}
+                           data-on-change='[["call","selectEmbModel",[{"$":"el"}],0]]'>
+                    <div>
+                        <div style="display:flex; align-items:center; gap:4px;">
+                            <span class="emb-name">{{ model.label }}</span>
+                            <span class="info-btn-emb">?
+                                <span class="emb-tooltip">{{ model.tooltip }}</span>
+                            </span>
+                            {% if model.recommended %}
+                            <span class="emb-badge recommended" style="margin-left:4px;">{{ _("★ Recommended") }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="emb-desc">{{ model.description }}</div>
+                        <div class="emb-badges">
+                            {% if model.multilingual %}
+                            <span class="emb-badge multilingual">{{ _("🌍 Multilingual") }}</span>
+                            {% else %}
+                            <span class="emb-badge">{{ _("EN only") }}</span>
+                            {% endif %}
+                            {% if model.quality == 'best' %}
+                            <span class="emb-badge quality-best">{{ _("⭐ Best quality") }}</span>
+                            {% elif model.quality == 'good' %}
+                            <span class="emb-badge">{{ _("Good quality") }}</span>
+                            {% else %}
+                            <span class="emb-badge">{{ _("Basic quality") }}</span>
+                            {% endif %}
+                            {% for lang in model.languages[:4] %}
+                            <span class="emb-badge">{{ lang }}</span>
+                            {% endfor %}
+                            <span class="emb-badge" title="{{ _('Vector dimension: indexes built with another dimension must be re-indexed') }}">{{ model.dim }} {{ _("dims") }}</span>
+                        </div>
+                    </div>
+                    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+                        <span class="emb-size">{{ model.size_mb }} MB</span>
+                        {% set st = model.status %}
+                        <span class="emb-status {{ st }}" id="emb-status-{{ model.slug }}"{% if model.error %} title="{{ model.error }}"{% endif %}>
+                            {% if st == 'ready' %}✓ Ready
+                            {% elif st == 'loading' %}⏳ Loading…
+                            {% elif st == 'error' %}✗ Error
+                            {% else %}○ Not loaded
+                            {% endif %}
+                        </span>
+                    </div>
+                </label>
+                {% endfor %}
+                </div>
+
+                <div style="margin-top:1rem; display:flex; align-items:center; gap:1rem;">
+                    <button type="submit" class="btn btn-primary btn-small" id="embSaveBtn">
+                        {{ _("Apply & Initialise") }}
+                    </button>
+                    <span style="font-size:0.75rem; color:var(--text-muted);">
+                        {{ _("The model will be downloaded and initialised in the background. Corpus runs launched after initialisation will use the new model.") }}
+                    </span>
+                </div>
+                </form>
+
+                <script nonce="{{ csp_nonce() }}">
+                function selectEmbModel(radio) {
+                    document.querySelectorAll('.emb-model').forEach(el => el.classList.remove('active'));
+                    radio.closest('.emb-model').classList.add('active');
+                    if (window.rixPreview) window.rixPreview(radio.value);
+                }
+
+                // Auto-poll status for models currently loading
+                (function pollEmbStatus() {
+                    const loading = document.querySelectorAll('.emb-status.loading');
+                    if (!loading.length) return;
+                    setTimeout(async function() {
+                        try {
+                            const r = await fetch('/api/v1/admin/embedding-status');
+                            if (!r.ok) return;
+                            const data = await r.json();
+                            let anyLoading = false;
+                            for (const [modelId, status] of Object.entries(data)) {
+                                const key = modelId.replace(/[^A-Za-z0-9_]/g,'_');
+                                const el = document.getElementById('emb-status-' + key);
+                                if (!el) continue;
+                                el.className = 'emb-status ' + status;
+                                if (status === 'ready')        el.textContent = '✓ Ready';
+                                else if (status === 'loading') { el.textContent = '⏳ Loading…'; anyLoading = true; }
+                                else if (status === 'error')   el.textContent = '✗ Error';
+                                else                           el.textContent = '○ Not loaded';
+                            }
+                            if (anyLoading) pollEmbStatus();
+                        } catch(e) {}
+                    }, 3000);
+                })();
+                </script>
+
+                <!-- ── RAG index health: re-index recommendations ─────────────────── -->
+                <style>
+                .rix { margin-top:1.5rem; padding-top:1.25rem; border-top:1px solid var(--border); }
+                .rix-head { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; margin-bottom:0.75rem; }
+                .rix-title { font-size:0.9rem; font-weight:600; color:var(--text); }
+                .rix-sub { font-size:0.76rem; color:var(--text-muted); margin-top:2px; line-height:1.45; max-width:62ch; }
+                .rix-badge {
+                    display:inline-block; font-size:0.75rem; font-weight:600; padding:2px 9px; border-radius:20px;
+                    border:1px solid var(--border); background:var(--surface-3); color:var(--text-muted); white-space:nowrap;
+                }
+                .rix-badge.lv-mandatory   { background:rgba(248,113,113,0.12); color:#f87171; border-color:rgba(248,113,113,0.35); }
+                .rix-badge.lv-recommended { background:rgba(251,191,36,0.12);  color:#fbbf24; border-color:rgba(251,191,36,0.35); }
+                .rix-badge.lv-optional    { background:rgba(96,165,250,0.12);  color:#60a5fa; border-color:rgba(96,165,250,0.35); }
+                .rix-badge.lv-not_needed  { background:rgba(52,211,153,0.12);  color:#34d399; border-color:rgba(52,211,153,0.3); }
+                .rix-preview {
+                    margin-bottom:0.75rem; padding:0.6rem 0.8rem; border-radius:7px; font-size:0.78rem; line-height:1.5;
+                    border:1px solid rgba(251,191,36,0.35); background:rgba(251,191,36,0.08); color:var(--text);
+                }
+                .rix-msg { font-size:0.78rem; color:var(--text-muted); padding:0.4rem 0; }
+                .rix-table { width:100%; border-collapse:collapse; font-size:0.78rem; }
+                .rix-table th {
+                    text-align:left; padding:0.4rem 0.6rem; font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                    text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--border);
+                }
+                .rix-table td { padding:0.5rem 0.6rem; border-bottom:1px solid var(--border); vertical-align:top; }
+                .rix-table tr:last-child td { border-bottom:none; }
+                .rix-reason { font-size:0.75rem; color:var(--text-muted); margin-top:2px; line-height:1.4; }
+                .rix-actions { display:flex; flex-wrap:wrap; align-items:center; gap:0.6rem; margin-top:0.9rem; }
+                .rix-actions label { display:flex; align-items:center; gap:5px; font-size:0.75rem; color:var(--text-muted); cursor:pointer; }
+                .rix-job {
+                    margin-top:0.9rem; padding:0.7rem 0.85rem; border-radius:7px; font-size:0.78rem;
+                    border:1px solid var(--border); background:var(--surface-2);
+                }
+                .rix-job-line { display:flex; gap:0.5rem; align-items:baseline; margin-top:3px; font-size:0.75rem; color:var(--text-muted); }
+                .rix-job-line.error { color:#f87171; }
+                .rix-bar { height:5px; border-radius:3px; background:var(--surface-3); overflow:hidden; margin:6px 0; }
+                .rix-bar > div { height:100%; background:var(--strada-accent); transition:width .3s; }
+                .rix-legend { margin-top:0.9rem; font-size:0.75rem; color:var(--text-muted); }
+                .rix-legend summary { cursor:pointer; }
+                .rix-legend div { margin-top:4px; line-height:1.45; }
+                </style>
+
+                <div class="rix" id="rag-reindex">
+                    <div class="rix-head">
+                        <div>
+                            <div class="rix-title">{{ _("RAG index health") }}</div>
+                            <div class="rix-sub">{{ _("Each project's glossary and capability indexes store vectors made by one embedding model. STRADA compares them with the active model and tells you whether re-indexing is needed.") }}</div>
+                        </div>
+                        <span class="rix-badge" id="rix-overall" hidden></span>
+                    </div>
+
+                    <div class="rix-preview" id="rix-preview" hidden></div>
+                    <div class="rix-msg" id="rix-msg">{{ _("Loading recommendations…") }}</div>
+
+                    <div id="rix-table-wrap" hidden>
+                        <table class="rix-table">
+                            <thead>
+                                <tr>
+                                    <th>{{ _("Project") }}</th>
+                                    <th>{{ _("Glossary") }}</th>
+                                    <th>{{ _("Capabilities") }}</th>
+                                    <th>{{ _("Recommendation") }}</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="rix-rows"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="rix-actions" id="rix-actions" hidden>
+                        <button type="button" class="btn btn-primary btn-small" id="rix-btn-required"    data-on-click='[["call","rixStart",["required"],0]]'></button>
+                        <button type="button" class="btn btn-secondary btn-small" id="rix-btn-recommended" data-on-click='[["call","rixStart",["recommended"],0]]'></button>
+                        <button type="button" class="btn btn-ghost btn-small" id="rix-btn-all"         data-on-click='[["call","rixStart",["all"],0]]'></button>
+                        <label><input type="checkbox" id="rix-quality"> {{ _("Run the RAG quality check afterwards (precision@k, recall@k, MRR)") }}</label>
+                    </div>
+
+                    <div class="rix-job" id="rix-job" hidden></div>
+
+                    <details class="rix-legend">
+                        <summary>{{ _("What the levels mean") }}</summary>
+                        <div><span class="rix-badge lv-mandatory">{{ _("Mandatory") }}</span> {{ _("Stored vectors come from another model or have another dimension. Retrieval is unreliable until the index is rebuilt. STRADA also rebuilds it at the next corpus run, which makes that run slower.") }}</div>
+                        <div><span class="rix-badge lv-recommended">{{ _("Recommended") }}</span> {{ _("The index works but is stale or cannot be verified. Re-indexing makes retrieval consistent.") }}</div>
+                        <div><span class="rix-badge lv-optional">{{ _("Optional") }}</span> {{ _("Minor difference, or not built yet. The index is refreshed automatically at the next corpus run.") }}</div>
+                        <div><span class="rix-badge lv-not_needed">{{ _("Not needed") }}</span> {{ _("The index matches the active model and the project data.") }}</div>
+                    </details>
+                </div>
+
+                <div class="rix" id="model-pins">
+                    <div class="rix-head">
+                        <div>
+                            <div class="rix-title">{{ _("Models pinned per project") }}</div>
+                            <div class="rix-sub">{{ _("Once a project holds data, its embedding model is permanent. Its LLM is locked too: if the active LLM differs, processing is refused until the pinned LLM is restored, or an administrator unlocks the project (reason required, audited).") }}</div>
+                        </div>
+                    </div>
+                    <div class="rix-msg" id="pin-msg">{{ _("Loading…") }}</div>
+                    <div id="pin-table-wrap" hidden>
+                        <div class="rix-reason" id="pin-current" style="margin-bottom:6px;"></div>
+                        <table class="rix-table">
+                            <thead><tr>
+                                <th>{{ _("Project") }}</th><th>{{ _("Embedding model") }}</th><th>{{ _("LLM") }}</th><th></th>
+                            </tr></thead>
+                            <tbody id="pin-rows"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <script nonce="{{ csp_nonce() }}">
+                (function () {
+                    var T = {
+                        none:     {{ _("Not processed yet") | tojson }},
+                        ok:       {{ _("matches the active LLM") | tojson }},
+                        blocked:  {{ _("blocked: the active LLM differs") | tojson }},
+                        active:   {{ _("Active LLM") | tojson }},
+                        unlock:   {{ _("Unlock LLM") | tojson }},
+                        reason:   {{ _("Why is the LLM of this project being changed? (required)") | tojson }},
+                        failed:   {{ _("Could not load the pinned models.") | tojson }},
+                        empty:    {{ _("No projects.") | tojson }}
+                    };
+                    function esc(v) {
+                        return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+                            return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
+                        });
+                    }
+                    function llm(l) { return l ? esc(l.backend + " · " + l.model) : "—"; }
+
+                    async function load() {
+                        var msg = document.getElementById("pin-msg"), wrap = document.getElementById("pin-table-wrap");
+                        try {
+                            var r = await apiFetch("/api/v1/admin/model-pins");
+                            var d = await r.json();
+                            if (!d.ok) throw new Error(d.error || "error");
+                            document.getElementById("pin-current").textContent = T.active + ": " + d.current_llm.backend + " · " + d.current_llm.model;
+                            var rows = document.getElementById("pin-rows");
+                            rows.innerHTML = "";
+                            d.projects.forEach(function (p) {
+                                var tr = document.createElement("tr");
+                                var llmCell = p.pinned
+                                    ? llm(p.llm) + '<div class="rix-reason">' + (p.llm_matches ? T.ok : '<strong style="color:#f87171;">' + T.blocked + '</strong>') + '</div>'
+                                    : '<span class="rix-reason">' + T.none + '</span>';
+                                var action = (p.locked && !p.llm_matches)
+                                    ? '<button type="button" class="btn btn-ghost btn-small" data-pid="' + p.project_id + '">' + T.unlock + '</button>' : "";
+                                tr.innerHTML = "<td>" + esc(p.name) + "</td><td>" + esc(p.embedding_model || "—") + "</td><td>" + llmCell + "</td><td>" + action + "</td>";
+                                rows.appendChild(tr);
+                            });
+                            msg.hidden = true; wrap.hidden = false;
+                            if (!d.projects.length) { msg.textContent = T.empty; msg.hidden = false; wrap.hidden = true; }
+                        } catch (e) {
+                            msg.textContent = T.failed; msg.hidden = false; wrap.hidden = true;
+                        }
+                    }
+
+                    document.addEventListener("click", async function (ev) {
+                        var btn = ev.target.closest("#pin-rows button[data-pid]");
+                        if (!btn) return;
+                        var reason = window.prompt(T.reason, "");
+                        if (!reason || !reason.trim()) return;
+                        btn.disabled = true;
+                        var body = new URLSearchParams({reason: reason.trim()});
+                        try {
+                            var r = await apiFetch("/api/v1/admin/model-pins/" + btn.dataset.pid + "/unlock-llm", {method: "POST", body: body});
+                            var d = await r.json();
+                            if (!d.ok) window.alert(d.error || "error");
+                        } catch (e) { window.alert(T.failed); }
+                        load();
+                    });
+                    load();
+                })();
+                </script>
+
+                <script nonce="{{ csp_nonce() }}">
+                (function () {
+                    var T = {
+                        levels: {
+                            mandatory:   {{ _("Mandatory") | tojson }},
+                            recommended: {{ _("Recommended") | tojson }},
+                            optional:    {{ _("Optional") | tojson }},
+                            not_needed:  {{ _("Not needed") | tojson }}
+                        },
+                        overall: {
+                            mandatory:   {{ _("Re-indexing mandatory for {n} project(s)") | tojson }},
+                            recommended: {{ _("Re-indexing recommended for {n} project(s)") | tojson }},
+                            optional:    {{ _("Re-indexing optional for {n} project(s)") | tojson }},
+                            not_needed:  {{ _("All indexes are up to date") | tojson }}
+                        },
+                        reasons: {
+                            in_memory_backend:         {{ _("In-memory index: rebuilt at every corpus run.") | tojson }},
+                            no_source_items:           {{ _("Nothing to index (no glossary terms or active capabilities).") | tojson }},
+                            never_built:               {{ _("Not indexed yet: built automatically at the next corpus run.") | tojson }},
+                            store_missing:             {{ _("The vector store is empty or missing: rebuilt at the next corpus run.") | tojson }},
+                            legacy_dimension_mismatch: {{ _("Built before index tracking, with {stored}-dimension vectors; the model produces {target}.") | tojson }},
+                            legacy_unverified:         {{ _("Built before index tracking: the model that produced these vectors cannot be verified.") | tojson }},
+                            model_changed:             {{ _("Built with a different embedding model ({old}).") | tojson }},
+                            encoding_changed:          {{ _("The encoding settings of this model changed since the index was built.") | tojson }},
+                            dimension_mismatch:        {{ _("Stored vectors have {stored} dimensions; the model produces {target}.") | tojson }},
+                            schema_changed:            {{ _("The index format changed in this STRADA version.") | tojson }},
+                            stale_entries:             {{ _("{n} entry(ies) no longer match any item and can pollute retrieval.") | tojson }},
+                            content_changed:           {{ _("{n} item(s) changed since the last build; refreshed at the next corpus run.") | tojson }},
+                            seq_length_changed:        {{ _("The maximum text length of the model changed (affects only very long entries).") | tojson }},
+                            inspect_failed:            {{ _("The vector store could not be inspected: {error}") | tojson }},
+                            up_to_date:                {{ _("Up to date.") | tojson }}
+                        },
+                        noPersistent:  {{ _("The RAG index is held in memory (neither ChromaDB nor pgvector is available), so it is rebuilt at every corpus run. There is nothing to re-index.") | tojson }},
+                        noProjects:    {{ _("No projects yet.") | tojson }},
+                        loadError:     {{ _("Could not load the recommendations.") | tojson }},
+                        btnRequired:   {{ _("Re-index required ({n})") | tojson }},
+                        btnRecommended:{{ _("Re-index required + recommended ({n})") | tojson }},
+                        btnAll:        {{ _("Re-index all projects ({n})") | tojson }},
+                        btnRow:        {{ _("Re-index") | tojson }},
+                        confirmAll:    {{ _("Re-index {n} project(s) with the active model? Existing vectors will be rebuilt.") | tojson }},
+                        preview:       {{ _("“{model}” ({dim} dimensions) would become the default for new projects. {locked} existing project(s) hold data and keep their current model; they are not affected. Nothing changes until you click “Apply & Initialise”.") | tojson }},
+                        jobRunning:    {{ _("Re-indexing in progress — {done}/{total}") | tojson }},
+                        jobDone:       {{ _("Re-indexing finished — {done}/{total} project(s), {errors} error(s)") | tojson }},
+                        status: {
+                            queued:  {{ _("Queued") | tojson }},
+                            running: {{ _("Running…") | tojson }},
+                            done:    {{ _("Done") | tojson }},
+                            error:   {{ _("Failed") | tojson }}
+                        },
+                        quality: {{ _("Quality check: precision@k {p}, recall@k {r}, MRR {m} ({q} queries)") | tojson }},
+                        qualityNone: {{ _("Quality check: no validated signals to test against yet.") | tojson }}
+                    };
+
+                    var activeModelId = {{ embedding_active_id | tojson }};
+                    var timer = null;
+
+                    function $(id) { return document.getElementById(id); }
+                    function fmt(s, p) {
+                        return String(s).replace(/\{(\w+)\}/g, function (m, k) {
+                            return (p && p[k] !== undefined && p[k] !== null) ? p[k] : m;
+                        });
+                    }
+                    function el(tag, cls, text) {
+                        var e = document.createElement(tag);
+                        if (cls) e.className = cls;
+                        if (text !== undefined) e.textContent = text;
+                        return e;
+                    }
+                    function badge(level) {
+                        return el('span', 'rix-badge lv-' + level, T.levels[level] || level);
+                    }
+                    function reasonText(ix) {
+                        var s = T.reasons[ix.reason];
+                        return s ? fmt(s, ix.params) : ix.reason;
+                    }
+                    function num(v) { return (v === null || v === undefined) ? '–' : Number(v).toFixed(2); }
+
+                    function renderRows(data) {
+                        var body = $('rix-rows');
+                        body.textContent = '';
+                        data.projects.forEach(function (p) {
+                            var tr = el('tr');
+                            var tdName = el('td');
+                            tdName.appendChild(el('div', null, p.name));
+                            ['glossary', 'dc'].forEach(function (t) {
+                                var ix = p.indexes[t];
+                                if (ix.level !== 'not_needed') {
+                                    var label = t === 'glossary' ? {{ _("Glossary") | tojson }} : {{ _("Capabilities") | tojson }};
+                                    tdName.appendChild(el('div', 'rix-reason', label + ' — ' + reasonText(ix)));
+                                }
+                            });
+                            tr.appendChild(tdName);
+
+                            ['glossary', 'dc'].forEach(function (t) {
+                                var ix = p.indexes[t];
+                                var td = el('td');
+                                td.appendChild(badge(ix.level));
+                                td.appendChild(el('div', 'rix-reason', ix.indexed_count + ' / ' + ix.source_count));
+                                tr.appendChild(td);
+                            });
+
+                            var tdLevel = el('td');
+                            tdLevel.appendChild(badge(p.level));
+                            tr.appendChild(tdLevel);
+
+                            var tdAct = el('td');
+                            if (data.backend) {
+                                var b = el('button', 'btn btn-ghost btn-small', T.btnRow);
+                                b.type = 'button';
+                                b.onclick = function () { window.rixStart('ids', [p.project_id]); };
+                                tdAct.appendChild(b);
+                            }
+                            tr.appendChild(tdAct);
+                            body.appendChild(tr);
+                        });
+                    }
+
+                    function render(data) {
+                        var msg = $('rix-msg'), wrap = $('rix-table-wrap'), actions = $('rix-actions'), overall = $('rix-overall');
+                        activeModelId = data.active_model_id;
+
+                        if (!data.backend) {
+                            msg.textContent = T.noPersistent; msg.hidden = false;
+                            wrap.hidden = true; actions.hidden = true; overall.hidden = true;
+                            return;
+                        }
+                        if (!data.projects.length) {
+                            msg.textContent = T.noProjects; msg.hidden = false;
+                            wrap.hidden = true; actions.hidden = true; overall.hidden = true;
+                            return;
+                        }
+                        msg.hidden = true;
+
+                        var c = data.summary.counts;
+                        var worst = data.summary.level;
+                        var affected = c.mandatory + c.recommended + c.optional;
+                        overall.className = 'rix-badge lv-' + worst;
+                        overall.textContent = fmt(T.overall[worst], { n: worst === 'mandatory' ? c.mandatory : (worst === 'recommended' ? c.recommended : c.optional) });
+                        overall.hidden = false;
+
+                        renderRows(data);
+                        wrap.hidden = false;
+
+                        var nReq = c.mandatory, nRec = c.mandatory + c.recommended, nAll = data.projects.length;
+                        var bReq = $('rix-btn-required'), bRec = $('rix-btn-recommended'), bAll = $('rix-btn-all');
+                        bReq.textContent = fmt(T.btnRequired, { n: nReq });
+                        bRec.textContent = fmt(T.btnRecommended, { n: nRec });
+                        bAll.textContent = fmt(T.btnAll, { n: nAll });
+                        bReq.hidden = !nReq;
+                        bRec.hidden = !(c.recommended && nRec);
+                        // the primary button follows the most urgent need
+                        bReq.className = 'btn btn-primary btn-small';
+                        actions.hidden = false;
+
+                        renderJob(data.job);
+                        if (data.job && data.job.state === 'running') schedulePoll();
+                    }
+
+                    function renderJob(job) {
+                        var box = $('rix-job');
+                        if (!job) { box.hidden = true; return; }
+                        box.hidden = false;
+                        box.textContent = '';
+                        var running = job.state === 'running';
+                        var head = fmt(running ? T.jobRunning : T.jobDone,
+                                       { done: job.done !== undefined ? job.done : job.projects.length, total: job.total || job.projects.length, errors: job.errors || 0 });
+                        box.appendChild(el('div', null, head));
+                        var bar = el('div', 'rix-bar'), fill = el('div');
+                        fill.style.width = (job.total ? Math.round(100 * (job.done || 0) / job.total) : 100) + '%';
+                        bar.appendChild(fill); box.appendChild(bar);
+                        job.projects.forEach(function (p) {
+                            var line = el('div', 'rix-job-line' + (p.status === 'error' ? ' error' : ''));
+                            line.appendChild(el('span', null, p.name));
+                            line.appendChild(el('span', null, '— ' + (T.status[p.status] || p.status)));
+                            var res = p.result || {};
+                            var err = p.error || res.error;
+                            if (err) line.appendChild(el('span', null, err));
+                            var q = res.quality || p.quality;
+                            if (q && q.ok) {
+                                line.appendChild(el('span', null, q.queries_run
+                                    ? fmt(T.quality, { p: num(q.precision_at_k), r: num(q.recall_at_k), m: num(q.mrr), q: q.queries_run })
+                                    : T.qualityNone));
+                            }
+                            box.appendChild(line);
+                        });
+                    }
+
+                    function schedulePoll() {
+                        if (timer) return;
+                        timer = setTimeout(function () { timer = null; pollJob(); }, 2000);
+                    }
+
+                    async function pollJob() {
+                        try {
+                            var r = await apiFetch('/api/v1/admin/rag-index/job');
+                            if (!r.ok) return;
+                            var d = await r.json();
+                            renderJob(d.job);
+                            if (d.job && d.job.state === 'running') { schedulePoll(); }
+                            else { load(); }          // finished: refresh the recommendations
+                        } catch (e) { /* transient network error: the next action retries */ }
+                    }
+
+                    async function load() {
+                        try {
+                            var r = await apiFetch('/api/v1/admin/rag-index/assessment');
+                            var d = await r.json();
+                            if (!r.ok || !d.ok) throw new Error(d.error || r.status);
+                            render(d);
+                        } catch (e) {
+                            var msg = $('rix-msg');
+                            msg.textContent = T.loadError + ' ' + (e && e.message ? e.message : '');
+                            msg.hidden = false;
+                        }
+                    }
+
+                    window.rixPreview = async function (modelId) {
+                        var box = $('rix-preview');
+                        if (!modelId || modelId === activeModelId) { box.hidden = true; return; }
+                        try {
+                            var r = await apiFetch('/api/v1/admin/rag-index/assessment?model_id=' + encodeURIComponent(modelId));
+                            var d = await r.json();
+                            if (!r.ok || !d.ok || !d.backend) { box.hidden = true; return; }
+                            box.textContent = fmt(T.preview, {
+                                model: d.target_label, dim: d.target_dim,
+                                locked: d.summary.projects_locked
+                            });
+                            box.hidden = false;
+                        } catch (e) { box.hidden = true; }
+                    };
+
+                    window.rixStart = async function (scope, ids) {
+                        var counts = {};
+                        var fd = new FormData();
+                        fd.append('scope', scope);
+                        if (ids) fd.append('project_ids', ids.join(','));
+                        if ($('rix-quality').checked) fd.append('quality_check', '1');
+                        if (scope === 'all' && !confirm(fmt(T.confirmAll, { n: document.querySelectorAll('#rix-rows tr').length }))) return;
+                        try {
+                            var r = await apiFetch('/api/v1/admin/rag-index/reindex', { method: 'POST', body: fd });
+                            var d = await r.json();
+                            if (!d.ok) {
+                                if (d.job) { renderJob(d.job); schedulePoll(); }
+                                var msg = $('rix-msg'); msg.textContent = d.error || T.loadError; msg.hidden = false;
+                                return;
+                            }
+                            $('rix-msg').hidden = true;
+                            renderJob(d.job);
+                            schedulePoll();
+                        } catch (e) {
+                            var m = $('rix-msg'); m.textContent = T.loadError; m.hidden = false;
+                        }
+                    };
+
+                    load();
+                })();
+                </script>
+
+            </div>
+        </div>
+
+        <!-- Background Tasks -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(245,158,66,0.12);">⚙</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Background Tasks") }}</div>
+                    <div class="stg-card-sub">{{ _("Monitor and kill long-running background processes") }}</div>
+                </div>
+                <div style="margin-left:auto; display:flex; align-items:center; gap:0.75rem;">
+                    <label style="display:flex;align-items:center;gap:5px;font-size:0.75rem;color:var(--text-muted);cursor:pointer;">
+                        <input type="checkbox" id="tasks-active-only" checked data-on-change='[["call","loadTasks",[],0]]'>
+                        {{ _("Active only") }}
+                    </label>
+                    <button class="btn btn-secondary btn-small" data-on-click='[["call","loadTasks",[],0]]' id="tasks-refresh-btn">
+                        ↻ {{ _("Refresh") }}
+                    </button>
+                </div>
+            </div>
+            <div class="stg-card-body" style="padding-top:0.5rem;">
+
+                <style>
+                .tasks-table { width:100%; border-collapse:collapse; font-size:0.78rem; }
+                .tasks-table th {
+                    text-align:left; padding:0.4rem 0.6rem;
+                    font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                    text-transform:uppercase; letter-spacing:.04em;
+                    border-bottom:1px solid var(--border);
+                }
+                .tasks-table td { padding:0.5rem 0.6rem; border-bottom:1px solid var(--border); vertical-align:middle; }
+                .tasks-table tr:last-child td { border-bottom:none; }
+                .tasks-table tr:hover td { background:var(--surface-2); }
+                .task-status {
+                    display:inline-flex; align-items:center; gap:4px;
+                    padding:2px 8px; border-radius:20px; font-size:0.75rem; font-weight:600;
+                }
+                .task-status.running  { background:rgba(52,211,153,0.12); color:#34d399; }
+                .task-status.pending  { background:rgba(251,191,36,0.12);  color:#fbbf24; }
+                .task-status.completed{ background:rgba(148,163,184,0.12); color:var(--text-muted); }
+                .task-status.failed   { background:rgba(248,113,113,0.12); color:#f87171; }
+                .task-status.cancelled{ background:rgba(148,163,184,0.12); color:var(--text-muted); }
+                .task-progress { display:flex; align-items:center; gap:6px; }
+                .task-bar { flex:1; height:4px; background:var(--border); border-radius:2px; min-width:60px; }
+                .task-bar-fill { height:100%; border-radius:2px; background:var(--strada-accent); transition:width .3s; }
+                .task-kill-btn {
+                    padding:2px 10px; font-size:0.75rem; border-radius:4px;
+                    background:rgba(248,113,113,0.1); color:#f87171;
+                    border:1px solid rgba(248,113,113,0.3); cursor:pointer;
+                    transition:background .15s;
+                }
+                .task-kill-btn:hover { background:rgba(248,113,113,0.25); }
+                #tasks-empty { text-align:center; padding:1.5rem; color:var(--text-muted); font-size:0.82rem; }
+                #tasks-loading { text-align:center; padding:1rem; color:var(--text-muted); font-size:0.78rem; }
+                </style>
+
+                <div id="tasks-loading">{{ _("Loading…") }}</div>
+                <table class="tasks-table" id="tasks-table" style="display:none;">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>{{ _("Type") }}</th>
+                            <th>{{ _("Project") }}</th>
+                            <th>{{ _("Launched by") }}</th>
+                            <th>{{ _("Started") }}</th>
+                            <th>{{ _("Elapsed") }}</th>
+                            <th>{{ _("Progress") }}</th>
+                            <th>{{ _("Tokens") }}</th>
+                            <th>{{ _("Status") }}</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tasks-tbody"></tbody>
+                </table>
+                <div id="tasks-empty" style="display:none;">{{ _("No tasks found.") }}</div>
+
+                <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Kill": _("Kill")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Error loading tasks.": _("Error loading tasks."), "Kill task #": _("Kill task #"), "? It will be cancelled after the current operation completes.": _("? It will be cancelled after the current operation completes.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+                (function() {
+                    let _autoRefresh = null;
+
+                    function fmtElapsed(s) {
+                        if (s < 60) return s + 's';
+                        if (s < 3600) return Math.floor(s/60) + 'm' + (s%60) + 's';
+                        return Math.floor(s/3600) + 'h' + Math.floor((s%3600)/60) + 'm';
+                    }
+
+                    function fmtTokens(n) {
+                        if (!n) return '—';
+                        if (n >= 1000000) return (n/1000000).toFixed(1) + 'M';
+                        if (n >= 1000) return (n/1000).toFixed(1) + 'K';
+                        return n.toString();
+                    }
+
+                    function fmtDate(iso) {
+                        if (!iso) return '—';
+                        const d = new Date(iso);
+                        return d.toLocaleDateString() + ' ' + d.toTimeString().slice(0,5);
+                    }
+
+                    function statusBadge(s) {
+                        const icons = {running:'●', pending:'◌', completed:'✓', failed:'✗', cancelled:'—', interrupted:'⚡', error:'✗'};
+                        return `<span class="task-status ${s}">${icons[s]||''} ${s}</span>`;
+                    }
+
+                    function progressBar(pct, status) {
+                        if (status === 'completed') pct = 100;
+                        return `<div class="task-progress">
+                            <div class="task-bar"><div class="task-bar-fill" style="width:${pct}%"></div></div>
+                            <span style="font-size:0.75rem;color:var(--text-muted);min-width:28px">${pct}%</span>
+                        </div>`;
+                    }
+
+                    window.loadTasks = async function() {
+                        const activeOnly = document.getElementById('tasks-active-only').checked;
+                        const url = `/api/v1/admin/tasks?active_only=${activeOnly}`;
+                        document.getElementById('tasks-loading').style.display = '';
+                        document.getElementById('tasks-table').style.display = 'none';
+                        document.getElementById('tasks-empty').style.display = 'none';
+
+                        try {
+                            const r = await fetch(url);
+                            const data = await r.json();
+                            const tbody = document.getElementById('tasks-tbody');
+                            tbody.innerHTML = '';
+
+                            if (!data.ok || !data.tasks.length) {
+                                document.getElementById('tasks-loading').style.display = 'none';
+                                document.getElementById('tasks-empty').style.display = '';
+                                return;
+                            }
+
+                            data.tasks.forEach(t => {
+                                const canKill = (t.status === 'running' || t.status === 'pending');
+                                const killBtn = canKill
+                                    ? `<button class="task-kill-btn" data-on-click="${dataOn([["call","killTask",[((t.id)),{"$":"el"}],0]])}">${_t('Kill')}</button>`
+                                    : '';
+                                tbody.innerHTML += `<tr>
+                                    <td style="color:var(--text-muted)">#${t.id}</td>
+                                    <td style="font-weight:600">${escHtml(t.type_label)}</td>
+                                    <td>${escHtml(t.project_name || '—')}</td>
+                                    <td>${escHtml(t.launched_by_name || '—')}</td>
+                                    <td>${fmtDate(t.launched_at)}</td>
+                                    <td>${fmtElapsed(t.elapsed_seconds)}</td>
+                                    <td>${progressBar(t.progress_pct, t.status)}</td>
+                                    <td>${fmtTokens(t.api_tokens_used)}</td>
+                                    <td>${statusBadge(t.status)}</td>
+                                    <td>${killBtn}</td>
+                                </tr>`;
+                            });
+
+                            document.getElementById('tasks-loading').style.display = 'none';
+                            document.getElementById('tasks-table').style.display = '';
+
+                            // Auto-refresh if any task is active
+                            const hasActive = data.tasks.some(t => t.status === 'running' || t.status === 'pending');
+                            clearTimeout(_autoRefresh);
+                            if (hasActive) {
+                                _autoRefresh = setTimeout(loadTasks, 5000);
+                            }
+                        } catch(e) {
+                            document.getElementById('tasks-loading').textContent = _t('Error loading tasks.');
+                        }
+                    };
+
+                    window.killTask = async function(taskId, btn) {
+                        if (!confirm(_t('Kill task #') + taskId + _t('? It will be cancelled after the current operation completes.'))) return;
+                        btn.disabled = true;
+                        btn.textContent = '…';
+                        try {
+                            const r = await apiFetch(`/api/v1/admin/tasks/${taskId}/kill`, {method:'POST'});
+                            const data = await r.json();
+                            if (data.ok) { loadTasks(); }
+                            else { btn.textContent = data.error || 'Error'; }
+                        } catch(e) {
+                            btn.textContent = 'Error';
+                        }
+                    };
+
+                    // Load on page init if admin tab is active
+                    document.addEventListener('DOMContentLoaded', function() {
+                        const params = new URLSearchParams(window.location.search);
+                        if (params.get('tab') === 'admin' || document.getElementById('stg-admin').classList.contains('active')) {
+                            loadTasks();
+                        }
+                    });
+
+                    // Also load when admin tab is clicked
+                    document.querySelectorAll('.stg-tab').forEach(btn => {
+                        btn.addEventListener('click', function() {
+                            if (this.textContent.trim().includes('Admin') ||
+                                this.getAttribute('data-on-click')?.includes('admin')) {
+                                setTimeout(loadTasks, 100);
+                            }
+                        });
+                    });
+                })();
+                </script>
+
+            </div>
+        </div>
+
+        <!-- Tools -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(245,158,66,0.1);">⚙️</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Tools") }}</div>
+                    <div class="stg-card-sub">{{ _("User management, system monitoring and configuration") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div class="stg-links">
+                    <a href="/admin/users" class="stg-link">
+                        <div class="stg-link-icon" style="background:rgba(79,140,255,0.1);">👤</div>
+                        <div>
+                            <div class="stg-link-name">{{ _("User Management") }}</div>
+                            <div class="stg-link-desc">{{ _("Create, edit, deactivate accounts · Assign global roles") }}</div>
+                        </div>
+                    </a>
+                    <a href="/admin/audit" class="stg-link">
+                        <div class="stg-link-icon" style="background:rgba(52,211,153,0.1);">📋</div>
+                        <div>
+                            <div class="stg-link-name">{{ _("Audit Log") }}</div>
+                            <div class="stg-link-desc">{{ _("View all activity and changes") }}</div>
+                        </div>
+                    </a>
+                    <a href="/admin/reference-proposals" class="stg-link">
+                        <div class="stg-link-icon" style="background:rgba(91,79,211,0.1);">⚑</div>
+                        <div>
+                            <div class="stg-link-name">{{ _("Proposals to the DOM model") }}</div>
+                            <div class="stg-link-desc">{{ _("Changes of the reference relations proposed in the projects · Export for the author · Pool pack") }}</div>
+                        </div>
+                    </a>
+                    <a href="/admin/project-members" class="stg-link">
+                        <div class="stg-link-icon" style="background:rgba(168,85,247,0.1);">🔐</div>
+                        <div>
+                            <div class="stg-link-name">{{ _("Project Access & Roles") }}</div>
+                            <div class="stg-link-desc">{{ _("Assign users to projects with Admin / Analyst / Read-only roles") }}</div>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Directory configuration -->
+                <div style="margin-top:1.5rem; border-top:1px solid var(--border); padding-top:1.25rem;">
+                    <div style="font-size:0.82rem; font-weight:600; color:var(--text-muted);
+                                text-transform:uppercase; letter-spacing:.05em; margin-bottom:1rem;">
+                        {{ _("Default Directory Paths") }}
+                    </div>
+                    <form method="POST" action="/admin/settings/paths">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem 1.25rem;">
+                            {% set path_fields = [
+                                ('paths.document_upload_dir', _('Document Upload Directory'), _('empty: uploads/ in the STRADA folder')),
+                                ('paths.project_export_dir',  _('Project Export / Archive'),  _('empty: exports/ in the STRADA folder')),
+                                ('paths.log_dir',             _('Log Directory'),             _('empty: logs/ in the STRADA folder')),
+                                ('paths.log_archive_dir',     _('Log Archive Directory'),     _('empty: logs are not archived')),
+                            ] %}
+                            {% for key, label, default in path_fields %}
+                            <div style="display:flex; flex-direction:column; gap:0.3rem;">
+                                <label style="font-size:0.75rem; color:var(--text-muted);">{{ label }}</label>
+                                <input type="text" name="{{ key }}"
+                                       value="{{ path_settings.get(key, '') }}"
+                                       placeholder="{{ default }}"
+                                       style="background:var(--surface-2); border:1px solid var(--border);
+                                              border-radius:5px; padding:0.4rem 0.6rem;
+                                              color:var(--text); font-size:0.82rem; font-family:monospace;">
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div style="margin-top:0.75rem;">
+                            <button type="submit" class="btn btn-primary btn-small">{{ _("Save paths") }}</button>
+                            <span style="font-size:0.75rem; color:var(--text-muted); margin-left:0.75rem;">
+                                {{ _("A subfolder") }} <code>[ProjectName]</code> {{ _("is created automatically per project.") }}<br>
+                                e.g. <code>/tmp/strada_docstore/petronor_iran_war/</code><br>
+                                <strong>{{ _("If the root changes, existing files are moved automatically.") }}</strong>
+                            </span>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Configuration backup -->
+                <div style="margin-top:1.5rem; border-top:1px solid var(--border); padding-top:1.25rem;">
+                    <div style="font-size:0.82rem; font-weight:600; color:var(--text-muted);
+                                text-transform:uppercase; letter-spacing:.05em; margin-bottom:0.75rem;">
+                        {{ _("Configuration Backup") }}
+                    </div>
+                    <div style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.75rem;">
+                        {{ _("Export all application settings, users (without password hashes), and project roles
+                        to a timestamped JSON file. API keys are redacted in the export.") }}
+                    </div>
+                    <a href="/admin/settings/backup" class="btn btn-secondary btn-small">
+                        {{ _("📦 Download config backup") }}
+                    </a>
+                    <a href="/admin/settings/import" class="btn btn-secondary btn-small" style="margin-left:.5rem;">
+                        {{ _("📥 Import settings") }}
+                    </a>
+                </div>
+
+                <!-- Project backup / restore -->
+                <div style="margin-top:1.5rem; border-top:1px solid var(--border); padding-top:1.25rem;">
+                    <div style="font-size:0.82rem; font-weight:600; color:var(--text-muted);
+                                text-transform:uppercase; letter-spacing:.05em; margin-bottom:0.75rem;">
+                        {{ _("Project Backup &amp; Restore") }}
+                    </div>
+                    <div style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.75rem;">
+                        {{ _("Full project backup includes all data (matrices, signals, passages, decisions, TIF),
+                        source document files, and vocabulary. Use to migrate a project to a new installation.
+                        To back up a project, go to its Settings → Export &amp; Archive → Full Backup.") }}
+                    </div>
+                    <a href="/admin/restore" class="btn btn-secondary btn-small">
+                        {{ _("📥 Restore project from backup") }}
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modules — clickable cards linking to Swagger API docs -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(167,139,250,0.1);">🧩</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Modules") }}</div>
+                    <div class="stg-card-sub">{{ _("%(module_stats)s active modules · %(total_endpoints)s API v1 endpoints ·", module_stats=module_stats|length, total_endpoints=system_info.total_endpoints) }} <a href="/docs" target="_blank" style="color:var(--primary-light);text-decoration:none;">{{ _("Full API Reference ↗") }}</a></div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div class="stg-modules">
+                    {% for key, mod in module_stats.items() %}
+                    <a href="/docs#/{{ mod.tag }}" target="_blank" class="stg-mod" title="Open API Reference for {{ mod.label }}">
+                        <div class="stg-mod-head">
+                            <span>{{ mod.icon }}</span>
+                            <span class="stg-mod-name">{{ mod.label }}</span>
+                        </div>
+                        <div class="stg-mod-desc">{{ mod.desc }}</div>
+                        <div class="stg-mod-badge">
+                            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2A2.5 2.5 0 0 0 2 4.5v7A2.5 2.5 0 0 0 4.5 14h7a2.5 2.5 0 0 0 2.5-2.5v-3a.5.5 0 0 0-1 0v3A1.5 1.5 0 0 1 11.5 13h-7A1.5 1.5 0 0 1 3 11.5v-7A1.5 1.5 0 0 1 4.5 3h3a.5.5 0 0 0 0-1h-3zM9 2.5a.5.5 0 0 1 .5-.5H14a.5.5 0 0 1 .5.5V7a.5.5 0 0 1-1 0V3.707l-4.146 4.147a.5.5 0 0 1-.708-.708L12.793 3H9.5a.5.5 0 0 1-.5-.5z"/></svg>
+                            {{ _("%(endpoints)s endpoints", endpoints=mod.endpoints) }}
+                        </div>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ═══════════ EMAIL INGESTION ═══════════ -->
+    <div id="stg-email" class="stg-panel {% if active_tab == 'email' %}active{% endif %}">
+
+        {% if msg == 'saved' %}
+        <div class="toast-inline toast-success" style="margin-bottom:1rem;">{{ _("✓ Email Ingestion settings saved.") }}</div>
+        {% elif msg == 'gmail_not_configured' %}
+        <div class="toast-inline toast-warning" style="margin-bottom:1rem;">{{ _("Gmail OAuth not configured on this server.") }}</div>
+        {% elif msg == 'gmail_disconnected' %}
+        <div class="toast-inline toast-info" style="margin-bottom:1rem;">{{ _("Gmail account disconnected.") }}</div>
+        {% elif msg == 'outlook_not_configured' %}
+        <div class="toast-inline toast-warning" style="margin-bottom:1rem;">{{ _("Outlook OAuth not configured on this server.") }}</div>
+        {% elif msg == 'outlook_disconnected' %}
+        <div class="toast-inline toast-info" style="margin-bottom:1rem;">{{ _("Outlook account disconnected.") }}</div>
+        {% endif %}
+
+        <form method="POST" action="/admin/settings/email-ingestion">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+        <!-- Connector -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(79,140,255,0.1);">🔌</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Connector") }}</div>
+                    <div class="stg-card-sub">{{ _("Source type, credentials and connection parameters") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                {% set ct = ei_sys_cfg.connector_type or 'imap' %}
+                <div style="margin-bottom:.85rem;">
+                    <label style="font-size:.75rem;font-weight:600;color:var(--text-muted);display:block;margin-bottom:.4rem;">{{ _("Source type") }}</label>
+                    <div style="display:flex;gap:.35rem;flex-wrap:wrap;" id="ei-ctabs">
+                        <button type="button" class="btn {% if ct=='imap' %}btn-primary{% else %}btn-ghost{% endif %} btn-small" data-on-click='[["call","eiTab",["imap",{"$":"el"}],0]]'>{{ _("IMAP") }}</button>
+                        <button type="button" class="btn {% if ct=='gmail' %}btn-primary{% else %}btn-ghost{% endif %} btn-small" data-on-click='[["call","eiTab",["gmail",{"$":"el"}],0]]'>{{ _("Gmail") }}</button>
+                        <button type="button" class="btn {% if ct=='outlook' %}btn-primary{% else %}btn-ghost{% endif %} btn-small" data-on-click='[["call","eiTab",["outlook",{"$":"el"}],0]]'>{{ _("Outlook / M365") }}</button>
+                        {# Hidden: the webhook cannot be reached from outside yet (CONTEXT-10); shown only where it was already chosen. #}
+                        {% if ct == 'webhook' %}<button type="button" class="btn {% if ct=='webhook' %}btn-primary{% else %}btn-ghost{% endif %} btn-small" data-on-click='[["call","eiTab",["webhook",{"$":"el"}],0]]'>{{ _("Webhook") }}</button>{% endif %}
+                    </div>
+                    <input type="hidden" name="connector_type" id="ei-ct-val" value="{{ ct }}">
+                </div>
+
+                <!-- IMAP -->
+                <div id="ei-tab-imap" {% if ct != 'imap' %}style="display:none"{% endif %}>
+                    <div style="display:grid;grid-template-columns:1fr 90px;gap:.6rem;margin-bottom:.6rem;">
+                        <div>
+                            <label style="font-size:.75rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">{{ _("IMAP host") }}</label>
+                            <input type="text" name="imap_host" class="map-select" style="width:100%;" placeholder="{{ _('imap.yourserver.com') }}" value="{{ ei_sys_cfg.imap_host or '' }}">
+                        </div>
+                        <div>
+                            <label style="font-size:.75rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">{{ _("Port") }}</label>
+                            <input type="number" name="imap_port" class="map-select" style="width:100%;" placeholder="993" value="{{ ei_sys_cfg.imap_port or 993 }}">
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.6rem;">
+                        <div>
+                            <label style="font-size:.75rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">{{ _("Username") }}</label>
+                            <input type="text" name="imap_user" class="map-select" style="width:100%;" placeholder="{{ _('strada@domain.com') }}" value="{{ ei_sys_cfg.imap_user or '' }}" autocomplete="off">
+                        </div>
+                        <div>
+                            <label style="font-size:.75rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">{{ _("Password") }} <span style="color:var(--text-faint);font-weight:400;">{{ _("(blank = keep)") }}</span></label>
+                            <input type="password" name="imap_password" class="map-select" style="width:100%;" placeholder="••••••••" autocomplete="new-password">
+                        </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:120px 1fr auto;gap:.6rem;align-items:end;">
+                        <div>
+                            <label style="font-size:.75rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">{{ _("Folder") }}</label>
+                            <input type="text" name="imap_folder" class="map-select" style="width:100%;" placeholder="{{ _('INBOX') }}" value="{{ ei_sys_cfg.imap_folder or 'INBOX' }}">
+                        </div>
+                        <div></div>
+                        <button type="button" class="btn btn-ghost btn-small" data-on-click='[["call","eiTestImap",[],0]]'>{{ _("Test connection") }}</button>
+                    </div>
+                    <div id="ei-imap-result" style="display:none;margin-top:.5rem;font-size:.78rem;"></div>
+                </div>
+
+                <!-- Gmail -->
+                <div id="ei-tab-gmail" {% if ct != 'gmail' %}style="display:none"{% endif %}>
+                    {% if ei_sys_cfg.gmail_connected %}
+                    <div style="display:flex;align-items:center;gap:.65rem;padding:.5rem .75rem;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.22);border-radius:var(--radius-sm);margin-bottom:.75rem;font-size:.8rem;">
+                        <span style="color:var(--success);">✓</span>
+                        <span>{{ _("Connected as") }} <strong>{{ ei_sys_cfg.gmail_account }}</strong></span>
+                        <a href="/admin/settings/email-ingestion/gmail/disconnect" class="btn btn-ghost btn-small" style="margin-left:auto;">{{ _("Disconnect") }}</a>
+                    </div>
+                    {% else %}
+                    <div style="padding:.65rem .85rem;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:.8rem;color:var(--text-muted);">
+                        <strong style="color:var(--text);">{{ _("OAuth not configured") }}</strong> — {{ _("use the") }} <strong>{{ _("IMAP") }}</strong> {{ _("connector with a Gmail App Password.") }}<br>
+                        <span style="font-size:0.75rem;">
+                            {{ _("1. Enable 2-step verification on your Google account.") }}<br>
+                            {{ _("2. Generate an App Password at") }} <a href="https://myaccount.google.com/apppasswords" target="_blank" style="color:var(--primary-light);">{{ _("myaccount.google.com/apppasswords") }}</a>.<br>
+                            {{ _("3. Go back to the") }} <strong>{{ _("IMAP") }}</strong> {{ _("tab: host") }} <code>imap.gmail.com</code>, {{ _("port") }} <code>993</code>, {{ _("and paste the App Password.") }}
+                        </span>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Outlook -->
+                <div id="ei-tab-outlook" {% if ct != 'outlook' %}style="display:none"{% endif %}>
+                    {% if ei_sys_cfg.outlook_connected %}
+                    <div style="display:flex;align-items:center;gap:.65rem;padding:.5rem .75rem;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.22);border-radius:var(--radius-sm);margin-bottom:.75rem;font-size:.8rem;">
+                        <span style="color:var(--success);">✓</span>
+                        <span>{{ _("Connected as") }} <strong>{{ ei_sys_cfg.outlook_account }}</strong></span>
+                        <a href="/admin/settings/email-ingestion/outlook/disconnect" class="btn btn-ghost btn-small" style="margin-left:auto;">{{ _("Disconnect") }}</a>
+                    </div>
+                    {% else %}
+                    <div style="padding:.65rem .85rem;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:.8rem;color:var(--text-muted);">
+                        <strong style="color:var(--text);">{{ _("OAuth not configured") }}</strong> — {{ _("use the") }} <strong>{{ _("IMAP") }}</strong> {{ _("connector with a Microsoft App Password.") }}<br>
+                        <span style="font-size:0.75rem;">
+                            {{ _("1. Enable 2-step verification at") }} <a href="https://account.microsoft.com/security" target="_blank" style="color:var(--primary-light);">{{ _("account.microsoft.com/security") }}</a>.<br>
+                            {{ _("2. Generate an App Password in Security → Advanced security options.") }}<br>
+                            {{ _("3. Go back to the") }} <strong>{{ _("IMAP") }}</strong> {{ _("tab: host") }} <code>outlook.office365.com</code>, {{ _("port") }} <code>993</code>, {{ _("and paste the App Password.") }}
+                        </span>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Webhook -->
+                <div id="ei-tab-webhook" {% if ct != 'webhook' %}style="display:none"{% endif %}>
+                    <div>
+                        <label style="font-size:.75rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">{{ _("Signing secret (auto-generated per project)") }}</label>
+                        <input type="text" class="map-select" style="width:100%;font-family:'Consolas',monospace;font-size:.78rem;" readonly
+                               value="{{ ei_sys_cfg.webhook_secret or '(generated on project first save)' }}">
+                        <p style="font-size:0.75rem;color:var(--text-faint);margin-top:.3rem;">{{ _("HMAC-SHA256. Used to verify payloads from Mailgun, SendGrid, Postmark, etc.") }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Schedule & Limits -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(245,158,66,0.1);">⏱</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Schedule &amp; Limits") }}</div>
+                    <div class="stg-card-sub">{{ _("Polling frequency and global attachment constraints") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body">
+                <div style="display:grid;grid-template-columns:200px 140px 1fr;gap:.75rem;align-items:start;">
+                    <div>
+                        <label style="font-size:.75rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">{{ _("Polling interval") }}</label>
+                        <select name="poll_schedule_minutes" class="map-select" style="width:100%;">
+                            {% for v,l in [(5,'Every 5 min'),(10,'Every 10 min'),(15,'Every 15 min'),(30,'Every 30 min'),(60,'Every hour'),(120,'Every 2 hours')] %}
+                            <option value="{{ v }}" {{ 'selected' if ei_sys_cfg.poll_schedule_minutes == v }}>{{ l }}</option>
+                            {% endfor %}
+                        </select>
+                        <p style="font-size:0.75rem;color:var(--text-faint);margin-top:.25rem;">{{ _("Applies to all IMAP projects.") }}</p>
+                    </div>
+                    <div>
+                        <label style="font-size:.75rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">{{ _("Max attachment (MB)") }}</label>
+                        <input type="number" name="max_attachment_mb" class="map-select" style="width:80px;" min="1" max="100" value="{{ ei_sys_cfg.max_attachment_mb or 25 }}">
+                    </div>
+                    <div>
+                        <label style="font-size:.75rem;color:var(--text-muted);display:block;margin-bottom:.3rem;">{{ _("Allowed file types (global defaults)") }}</label>
+                        <input type="text" name="allowed_filetypes" class="map-select" style="width:100%;"
+                               value="{{ ei_sys_cfg.allowed_filetypes_list | join(', ') }}"
+                               placeholder="{{ _('pdf, docx, xlsx, pptx, txt, csv') }}">
+                        <p style="font-size:0.75rem;color:var(--text-faint);margin-top:.25rem;">{{ _("Comma-separated. Projects can restrict further.") }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Project Authorisations -->
+        <div class="stg-card">
+            <div class="stg-card-head">
+                <div class="stg-card-icon" style="background:rgba(167,139,250,0.1);">📋</div>
+                <div>
+                    <div class="stg-card-title">{{ _("Project Authorisations") }}</div>
+                    <div class="stg-card-sub">{{ _("Enable email ingestion per project — project admins can then configure routing and grant user permissions") }}</div>
+                </div>
+            </div>
+            <div class="stg-card-body" style="padding:0;">
+                <input type="hidden" name="enabled_project_ids" id="ei-enabled-pids"
+                       value="{{ ei_sys_cfg.enabled_project_ids_list | join(',') }}">
+                {% if all_projects %}
+                {% for project in all_projects %}
+                {% set proj_enabled = project.id in ei_sys_cfg.enabled_project_ids_list %}
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:.55rem 1.25rem;border-bottom:1px solid var(--border);">
+                    <div>
+                        <span style="font-weight:600;font-size:.84rem;color:var(--text);">{{ project.name }}</span>
+                        {% if project.client %}<span style="font-size:.75rem;color:var(--text-muted);margin-left:.5rem;">{{ project.client }}</span>{% endif %}
+                    </div>
+                    <div style="display:flex;align-items:center;gap:.75rem;">
+                        <span id="ei-pill-{{ project.id }}" style="font-size:0.75rem;font-weight:700;padding:.15rem .55rem;border-radius:99px;
+                              {% if proj_enabled %}background:rgba(52,211,153,.12);color:var(--success);border:1px solid rgba(52,211,153,.28);
+                              {% else %}background:var(--surface-2);color:var(--text-faint);border:1px solid var(--border);{% endif %}">
+                            {{ '● Enabled' if proj_enabled else '● Disabled' }}
+                        </span>
+                        {# The label toggles the box by itself: the click relay of the track used to toggle it a second
+                           time, so the switch never moved (15 Dec 2026). The look follows :checked in CSS. #}
+                        <label class="ei-switch" title="{{ _('Enable e-mail ingestion for this project') }}">
+                            <input type="checkbox" {{ 'checked' if proj_enabled }}
+                                   aria-label="{{ _('Enable e-mail ingestion for %(name)s', name=project.name) }}"
+                                   data-on-change='[["call","eiToggleProject",[{{ (project.id)|tojson }},{"$":"el"}],0]]'>
+                            <span class="ei-track"><span class="ei-knob"></span></span>
+                        </label>
+                    </div>
+                </div>
+                {% endfor %}
+                {% else %}
+                <div style="padding:2rem;text-align:center;color:var(--text-faint);font-size:.82rem;">{{ _("No active projects.") }}</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Save -->
+        <div style="display:flex;justify-content:flex-end;align-items:center;gap:.75rem;padding:.75rem 0;border-top:1px solid var(--border);">
+            <span id="ei-unsaved" hidden style="font-size:.78rem;color:var(--warning);">{{ _("Project authorisations changed: save to apply.") }}</span>
+            <button type="submit" class="btn btn-primary">{{ _("Save Email Ingestion settings") }}</button>
+        </div>
+
+        </form>
+    </div>
+
+    <!-- ═══════════ ABOUT ═══════════ -->
+
+    <!-- ══ VOCAB-01: Anchor Keyword Vocabularies ══ -->
+    <div id="stg-vocab" class="stg-panel {% if active_tab == 'vocab' %}active{% endif %}">
+        {% if msg == 'saved' and active_tab == 'vocab' %}
+        <div style="margin-bottom:1rem;padding:0.6rem 1rem;background:rgba(52,211,153,.1);
+                    border:1px solid rgba(52,211,153,.25);border-radius:8px;
+                    color:#34d399;font-size:0.85rem;">
+            {{ _("Vocabulary file saved and reloaded successfully.") }}
+        </div>
+        {% elif msg == 'error' and active_tab == 'vocab' %}
+        <div style="margin-bottom:1rem;padding:0.6rem 1rem;background:rgba(239,68,68,.1);
+                    border:1px solid rgba(239,68,68,.25);border-radius:8px;
+                    color:#ef4444;font-size:0.85rem;">
+            {{ _("Error saving vocabulary: %(get_detail_parse_error)s", get_detail_parse_error=request.query_params.get('detail', 'parse error')) }}
+        </div>
+        {% endif %}
+
+        <div style="margin-bottom:1.25rem;">
+            <h2 style="font-size:1rem;font-weight:700;margin-bottom:0.4rem;">{{ _("Anchor Keyword Vocabularies") }}</h2>
+            <p style="font-size:0.85rem;color:var(--text-muted);line-height:1.5;">
+                {{ _("These vocabularies drive the AI pipeline's passage anchoring — determining which
+                PPSD dimension and STRADA entity each text block is assigned to before LLM analysis.
+                Edit the YAML to extend or customise keywords for your language or sector without
+                touching Python code.") }} <strong>{{ _("A server restart is not required") }}</strong> {{ _("— the loader
+                hot-reloads on save.") }}
+            </p>
+            <div style="margin-top:0.5rem;font-size:0.78rem;color:var(--text-faint);">
+                {{ _("File:") }} <code>{{ vocab_yaml_path }}</code>
+                {% if vocab_yaml_exists %}
+                <span style="color:#34d399;margin-left:0.5rem;">{{ _("● Active override") }}</span>
+                {% else %}
+                <span style="color:var(--text-faint);margin-left:0.5rem;">{{ _("Using Python defaults") }}</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div style="margin-bottom:0.75rem;padding:0.65rem 0.9rem;
+                    background:rgba(79,140,255,.07);border:1px solid rgba(79,140,255,.2);
+                    border-radius:8px;font-size:0.82rem;color:var(--text-muted);line-height:1.6;">
+            <strong style="color:var(--text);">{{ _("Structure:") }}</strong> {{ _("Top-level keys are categories
+            (") }}<code>dc_people</code>, <code>dc_process</code>, <code>dc_system</code>,
+            <code>dc_data</code>, <code>dc_budget</code>, <code>dc_roadmap</code>,
+            <code>re</code>, <code>bp</code>, <code>cc</code>, <code>bt</code>{{ _(").
+            Each category has language sub-keys (") }}<code>fr</code>, <code>en</code>{{ _(")
+            with a list of terms (lowercase, exact match or multi-word).") }}
+        </div>
+
+        <form method="POST" action="/admin/settings/vocab">
+            <!-- ── VOCAB-02: Extract from corpus ───────────────────── -->
+        <div style="margin-bottom:1.25rem;padding:0.85rem 1rem;
+                    background:var(--surface-2);border:1px solid var(--border);border-radius:8px;">
+            <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.5rem;">
+                {{ _("Extract from corpus") }}
+                <span style="font-weight:400;color:var(--text-muted);font-size:0.78rem;margin-left:0.4rem;">
+                    {{ _("— scans document passages with your local LLM and suggests new terms") }}
+                </span>
+            </div>
+            <div style="display:flex;gap:0.65rem;align-items:flex-end;flex-wrap:wrap;">
+                <div>
+                    <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">{{ _("Project") }}</label>
+                    <select id="vocab-project-sel"
+                            style="height:32px;padding:0 0.6rem;border-radius:6px;
+                                   border:1px solid var(--border);background:var(--surface);
+                                   color:var(--text);font-size:0.82rem;">
+                        <option value="">{{ _("— select —") }}</option>
+                        {% for p in all_projects %}
+                        <option value="{{ p.id }}">{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:0.25rem;">{{ _("Max passages") }}</label>
+                    <input type="number" id="vocab-max-pass" value="40" min="5" max="100"
+                           style="width:72px;height:32px;padding:0 0.5rem;border-radius:6px;
+                                  border:1px solid var(--border);background:var(--surface);
+                                  color:var(--text);font-size:0.82rem;">
+                </div>
+                <button type="button" class="btn btn-ghost btn-small"
+                        id="vocab-extract-btn" data-on-click='[["call","vocabExtract",[],0]]'
+                        style="height:32px;display:flex;align-items:center;gap:0.35rem;">
+                    <svg width="13" height="13" viewBox="0 0 100 80" style="color:var(--strada-accent,#4f8cff);display:block;flex-shrink:0"><use href="#strada-logo"/></svg>
+                    {{ _("Extract vocabulary") }}
+                </button>
+            </div>
+            <div id="vocab-extract-status" style="margin-top:0.6rem;font-size:0.8rem;
+                 color:var(--text-muted);display:none;"></div>
+            <div id="vocab-extract-result" style="margin-top:0.75rem;display:none;">
+                <div style="font-size:0.78rem;font-weight:600;color:var(--text-muted);
+                            margin-bottom:0.4rem;" id="vocab-result-summary"></div>
+                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;" id="vocab-new-badges"></div>
+                <div style="margin-top:0.75rem;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.3rem;">
+                        <span style="font-size:0.78rem;color:var(--text-muted);">{{ _("YAML patch (new terms only)") }}</span>
+                        <button type="button" class="btn btn-ghost btn-small"
+                                data-on-click='[["call","vocabAppendPatch",[],0]]'>{{ _("Append to editor") }}</button>
+                    </div>
+                    <textarea id="vocab-patch-preview" readonly
+                              style="width:100%;height:160px;font-family:monospace;
+                                     font-size:0.76rem;background:var(--surface-2);
+                                     color:var(--text-muted);border:1px solid var(--border);
+                                     border-radius:6px;padding:0.5rem;resize:vertical;"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-bottom:0.5rem;display:flex;align-items:center;justify-content:space-between;">
+                <label style="font-size:0.82rem;font-weight:600;color:var(--text-muted);">
+                    {{ _("anchor_keywords.yaml") }}
+                </label>
+                <div style="display:flex;gap:0.5rem;">
+                    <button type="button" class="btn btn-ghost btn-small"
+                            data-on-click='[["call","vocabReset",[],0]]'
+                            title="{{ _('Reset editor to last saved content') }}">{{ _("Reset") }}</button>
+                    <button type="submit" class="btn btn-primary btn-small">{{ _("Save &amp; Reload") }}</button>
+                </div>
+            </div>
+            <textarea name="vocab_yaml" id="vocab-editor"
+                      style="width:100%;height:500px;
+                             font-family:'Consolas','Courier New',monospace;font-size:0.8rem;
+                             background:var(--surface-2);color:var(--text);
+                             border:1px solid var(--border);border-radius:8px;
+                             padding:0.75rem;resize:vertical;line-height:1.5;
+                             tab-size:2;"
+                      spellcheck="false"
+                      placeholder="# YAML vocabulary file not yet created.&#10;# Save once to generate it from Python defaults.">{{ vocab_yaml_content }}</textarea>
+        </form>
+
+        <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Select a project first.": _("Select a project first."), "Calling LLM on document passages \u2014 this may take 30\u2013120s depending on backend and passage count\u2026": _("Calling LLM on document passages \u2014 this may take 30\u2013120s depending on backend and passage count\u2026"), "Patch appended to editor \u2014 review and save.": _("Patch appended to editor \u2014 review and save.")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+        const _vocabOriginal = document.getElementById('vocab-editor') ?
+            document.getElementById('vocab-editor').value : '';
+        function vocabReset() {
+            const ed = document.getElementById('vocab-editor');
+            if (ed) { ed.value = _vocabOriginal; }
+        }
+        // Tab key inserts spaces in the textarea
+        document.getElementById('vocab-editor')?.addEventListener('keydown', function(e) {
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                const s = this.selectionStart;
+                this.value = this.value.slice(0, s) + '  ' + this.value.slice(this.selectionEnd);
+                this.selectionStart = this.selectionEnd = s + 2;
+            }
+        });
+
+        // ── VOCAB-02: Extraction JS ─────────────────────────────────────────
+        let _lastPatchYaml = '';
+
+        async function vocabExtract() {
+            const pid = document.getElementById('vocab-project-sel').value;
+            const maxPass = document.getElementById('vocab-max-pass').value;
+            if (!pid) { alert(_t('Select a project first.')); return; }
+
+            const btn = document.getElementById('vocab-extract-btn');
+            const status = document.getElementById('vocab-extract-status');
+            const resultDiv = document.getElementById('vocab-extract-result');
+
+            btn.disabled = true;
+            btn.innerHTML = '<span style="opacity:.7">Scanning passages…</span>';
+            status.style.display = '';
+            status.textContent = _t('Calling LLM on document passages — this may take 30–120s depending on backend and passage count…');
+            resultDiv.style.display = 'none';
+
+            try {
+                const form = new FormData();
+                form.append('project_id', pid);
+                form.append('max_passages', maxPass);
+
+                const r = await fetch('/admin/settings/vocab/extract', {
+                    method: 'POST',
+                    body: form,
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const d = await r.json();
+
+                if (!d.ok) {
+                    status.textContent = 'Error: ' + (d.error || 'unknown error');
+                    return;
+                }
+
+                const res = d.result;
+                status.style.display = 'none';
+                resultDiv.style.display = '';
+                _lastPatchYaml = d.patch_yaml || '';
+
+                // Summary
+                document.getElementById('vocab-result-summary').textContent =
+                    res.passages_scanned + ' passages scanned · ' +
+                    res.llm_calls + ' LLM calls · ' +
+                    res.total_raw + ' terms extracted · ' +
+                    res.total_new + ' new (not in current vocabulary) · backend: ' + res.backend_used;
+
+                // New term badges
+                const badges = document.getElementById('vocab-new-badges');
+                badges.innerHTML = '';
+                const catColors = {
+                    dc_people:'#4f8cff', dc_process:'#34d399', dc_system:'#a78bfa',
+                    dc_data:'#f59e42', dc_budget:'#fbbf24', dc_roadmap:'#38bdf8',
+                    re:'#ef4444', bp:'#10b981', cc:'#6366f1', bt:'#f97316',
+                };
+                if (res.total_new === 0) {
+                    badges.innerHTML = '<span style="font-size:0.8rem;color:var(--text-muted);">No new terms found — vocabulary may already cover this corpus well.</span>';
+                } else {
+                    Object.entries(res.new_terms || {}).forEach(([cat, terms]) => {
+                        const color = catColors[cat] || 'var(--text-muted)';
+                        const pill = document.createElement('div');
+                        pill.style.cssText = 'margin-bottom:0.5rem;';
+                        pill.innerHTML = '<span style="font-size:0.75rem;font-weight:700;color:'+color+';text-transform:uppercase;letter-spacing:.04em;">' +
+                            cat + '</span> ' +
+                            terms.map(t => '<span style="display:inline-block;background:color-mix(in srgb,'+color+' 12%,transparent);' +
+                                'border:1px solid color-mix(in srgb,'+color+' 30%,transparent);' +
+                                'border-radius:4px;padding:0.1rem 0.45rem;font-size:0.75rem;' +
+                                'margin:0.15rem 0.15rem 0 0;color:var(--text);">' + escHtml(t) + '</span>'
+                            ).join('');
+                        badges.appendChild(pill);
+                    });
+                }
+
+                // Patch YAML
+                document.getElementById('vocab-patch-preview').value = _lastPatchYaml;
+
+            } catch(e) {
+                status.textContent = 'Network error: ' + e.message;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 100 80" style="color:var(--strada-accent,#4f8cff);display:block;flex-shrink:0"><use href="#strada-logo"/></svg> Extract vocabulary';
+            }
+        }
+
+        function vocabAppendPatch() {
+            if (!_lastPatchYaml) return;
+            const ed = document.getElementById('vocab-editor');
+            if (!ed) return;
+            const sep = ed.value.trim() ? '\n\n# --- VOCAB-02 patch ---\n' : '';
+            ed.value = ed.value + sep + _lastPatchYaml;
+            ed.scrollTop = ed.scrollHeight;
+            showToast(_t('Patch appended to editor — review and save.'), 'success');
+        }
+        </script>
+    </div>
+
+{# ── Specific styles (to merge into the existing <style> block) ── #}
+<style>
+.mnt-grid       { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:1rem; margin-bottom:1.5rem; }
+.mnt-kpi        { background:var(--surface-2); border:1px solid var(--border); border-radius:10px;
+                  padding:1rem 1.25rem; display:flex; flex-direction:column; gap:2px; }
+.mnt-kpi-label  { font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--text3); }
+.mnt-kpi-value  { font-size:1.6rem; font-weight:700; color:var(--text1); line-height:1.1; }
+.mnt-kpi-sub    { font-size:0.75rem; color:var(--text2); }
+
+.mnt-ops        { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:1rem; margin-bottom:1.5rem; }
+.mnt-op         { background:var(--surface-2); border:1px solid var(--border); border-radius:10px;
+                  padding:1.1rem 1.25rem; display:flex; flex-direction:column; gap:.6rem; }
+.mnt-op-title   { font-size:.84rem; font-weight:600; color:var(--text1); display:flex; align-items:center; gap:.45rem; }
+.mnt-op-desc    { font-size:0.75rem; color:var(--text2); line-height:1.45; }
+.mnt-op-warn    { font-size:0.75rem; color:var(--warning); font-weight:600; }
+.mnt-op button  { align-self:flex-start; }
+
+.mnt-table      { width:100%; border-collapse:collapse; font-size:.78rem; }
+.mnt-table th   { text-align:left; font-size:0.75rem; font-weight:600; text-transform:uppercase;
+                  letter-spacing:.04em; color:var(--text3); padding:.4rem .7rem;
+                  border-bottom:1px solid var(--border); }
+.mnt-table td   { padding:.4rem .7rem; border-bottom:1px solid var(--border); color:var(--text2); vertical-align:middle; }
+.mnt-table tr:last-child td { border-bottom:none; }
+.mnt-table .mnt-name { font-family:monospace; font-size:.76rem; color:var(--text1); }
+.mnt-badge      { display:inline-block; padding:1px 7px; border-radius:20px; font-size:0.75rem; font-weight:600; }
+.mnt-badge.ok   { background:rgba(34,197,94,.12);  color:#16a34a; }
+.mnt-badge.warn { background:rgba(234,179,8,.12);  color:#ca8a04; }
+.mnt-badge.err  { background:rgba(239,68,68,.12);  color:#dc2626; }
+.mnt-badge.never{ background:rgba(148,163,184,.12);color:var(--text3); }
+
+.mnt-result     { margin-top:1rem; padding:1rem 1.25rem; border-radius:10px;
+                  border:1px solid var(--border); background:var(--surface-2);
+                  font-size:.8rem; display:none; }
+.mnt-result.show{ display:block; }
+.mnt-result.ok  { border-color:rgba(34,197,94,.3); }
+.mnt-result.err { border-color:rgba(239,68,68,.3); }
+.mnt-result pre { margin:.5rem 0 0; font-size:0.75rem; white-space:pre-wrap; color:var(--text2);
+                  max-height:260px; overflow-y:auto; }
+.mnt-spinner    { display:none; width:14px; height:14px; border:2px solid var(--border);
+                  border-top-color:var(--strada-accent); border-radius:50%;
+                  animation:mntSpin .7s linear infinite; }
+@keyframes mntSpin { to { transform:rotate(360deg); } }
+</style>
+
+{# ── Panel #stg-maintenance ─────────────────────────────────────────────── #}
+<div id="stg-maintenance" class="stg-panel {% if active_tab == 'maintenance' %}active{% endif %}">
+
+  {# ── KPI bar (loaded via JS on tab open) ── #}
+  <div class="stg-card" style="margin-bottom:1rem;">
+    <div class="stg-card-head">
+      <div class="stg-card-icon" style="background:rgba(91,79,211,.1);">🛠</div>
+      <div>
+        <div class="stg-card-title">{{ _("Database Health") }}</div>
+        <div class="stg-card-sub">{{ _("Live introspection — PostgreSQL pg_stat_user_tables / pg_stat_user_indexes") }}</div>
+      </div>
+      <button class="btn btn-ghost btn-sm" style="margin-left:auto;" data-on-click='[["call","mntLoadHealth",[],0]]'>{{ _("↺ Refresh") }}</button>
+    </div>
+    <div class="stg-card-body">
+
+      <div id="mnt-health-loading" style="color:var(--text3);font-size:.8rem;">{{ _("Loading health data…") }}</div>
+      <div id="mnt-health-content" style="display:none;">
+
+        {# KPI row #}
+        <div class="mnt-grid" id="mnt-kpi-row"></div>
+
+        {# Bloat alert #}
+        <div id="mnt-bloat-alert" style="display:none;margin-bottom:1rem;padding:.6rem 1rem;
+             border-radius:8px;background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.25);
+             font-size:.78rem;color:var(--text1);">
+          ⚠️ <strong id="mnt-bloat-count"></strong> table(s) have &gt;5% dead tuples — VACUUM ANALYZE recommended.
+        </div>
+
+        {# Tables #}
+        <div style="margin-bottom:.5rem;font-size:.78rem;font-weight:600;color:var(--text2);">
+          {{ _("Top tables by size") }}
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="mnt-table">
+            <thead>
+              <tr>
+                <th>{{ _("Table") }}</th>
+                <th>{{ _("Live rows") }}</th>
+                <th>{{ _("Dead rows") }}</th>
+                <th>Dead %</th>
+                <th>{{ _("Size") }}</th>
+                <th>{{ _("Last vacuum") }}</th>
+                <th>{{ _("Last analyze") }}</th>
+              </tr>
+            </thead>
+            <tbody id="mnt-table-body"></tbody>
+          </table>
+        </div>
+
+        {# Unused indexes #}
+        <div id="mnt-unused-section" style="margin-top:1.25rem;display:none;">
+          <div style="margin-bottom:.5rem;font-size:.78rem;font-weight:600;color:var(--text2);">
+            {{ _("Unused indexes (≤10 scans since last pg_stat_reset)") }}
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="mnt-table">
+              <thead><tr><th>{{ _("Table") }}</th><th>{{ _("Index") }}</th><th>{{ _("Size") }}</th><th>{{ _("Scans") }}</th></tr></thead>
+              <tbody id="mnt-unused-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>{# /mnt-health-content #}
+    </div>
+  </div>
+
+  {# ── Operations ── #}
+  <div class="stg-card">
+    <div class="stg-card-head">
+      <div class="stg-card-icon" style="background:rgba(91,79,211,.1);">⚙️</div>
+      <div>
+        <div class="stg-card-title">{{ _("Maintenance Operations") }}</div>
+        <div class="stg-card-sub">{{ _("All targets auto-selected from live schema — no hardcoded lists") }}</div>
+      </div>
+    </div>
+    <div class="stg-card-body">
+      <div class="mnt-ops">
+
+        {# ANALYZE #}
+        <div class="mnt-op">
+          <div class="mnt-op-title">{{ _("📊 Analyze") }}</div>
+          <div class="mnt-op-desc">{{ _("Refresh planner statistics on all tables. No lock, very fast. Run after large corpus runs.") }}</div>
+          <button class="btn btn-secondary btn-sm" data-on-click='[["call","mntRun",["analyze",{"$":"el"}],0]]'>
+            <span class="mnt-spinner" id="mnt-spin-analyze"></span> {{ _("Run Analyze") }}
+          </button>
+        </div>
+
+        {# VACUUM ANALYZE #}
+        <div class="mnt-op">
+          <div class="mnt-op-title">{{ _("🧹 Vacuum Analyze") }}</div>
+          <div class="mnt-op-desc">{{ _("Reclaim dead tuples + refresh statistics on bloated tables (auto-selected). Concurrent — no downtime.") }}</div>
+          <button class="btn btn-secondary btn-sm" data-on-click='[["call","mntRun",["vacuum",{"$":"el"}],0]]'>
+            <span class="mnt-spinner" id="mnt-spin-vacuum"></span> {{ _("Run Vacuum") }}
+          </button>
+        </div>
+
+        {# VACUUM FULL #}
+        <div class="mnt-op">
+          <div class="mnt-op-title">{{ _("🔒 Vacuum Full") }}</div>
+          <div class="mnt-op-desc">{{ _("Reclaim disk space by rewriting tables. Requires exclusive lock per table.") }}</div>
+          <div class="mnt-op-warn">{{ _("⚠ Maintenance window required — tables locked during operation.") }}</div>
+          <button class="btn btn-ghost btn-sm" style="color:var(--warning);border-color:var(--warning);"
+                  data-on-click='[["call","mntConfirm",["vacuum_full","VACUUM FULL requires an exclusive lock on each table. Run only during a maintenance window. Continue?",{"$":"el"}],0]]'>
+            <span class="mnt-spinner" id="mnt-spin-vacuum_full"></span> {{ _("Run Vacuum Full") }}
+          </button>
+        </div>
+
+        {# REINDEX #}
+        <div class="mnt-op">
+          <div class="mnt-op-title">{{ _("🔁 Reindex") }}</div>
+          <div class="mnt-op-desc">Rebuild fragmented indexes concurrently (auto-selected: size &gt;1 MB, idx_scan &gt;0). Non-blocking.</div>
+          <button class="btn btn-secondary btn-sm" data-on-click='[["call","mntRun",["reindex",{"$":"el"}],0]]'>
+            <span class="mnt-spinner" id="mnt-spin-reindex"></span> {{ _("Run Reindex") }}
+          </button>
+        </div>
+
+        {# CLUSTER #}
+        <div class="mnt-op">
+          <div class="mnt-op-title">{{ _("📐 Cluster") }}</div>
+          <div class="mnt-op-desc">{{ _("Recluster hot tables physically by their dominant access index (auto-selected). Improves sequential scan performance.") }}</div>
+          <div class="mnt-op-warn">{{ _("⚠ Maintenance window required — tables locked during operation.") }}</div>
+          <button class="btn btn-ghost btn-sm" style="color:var(--warning);border-color:var(--warning);"
+                  data-on-click='[["call","mntConfirm",["cluster","CLUSTER requires an exclusive lock on each table. Run only during a maintenance window. Continue?",{"$":"el"}],0]]'>
+            <span class="mnt-spinner" id="mnt-spin-cluster"></span> {{ _("Run Cluster") }}
+          </button>
+        </div>
+
+        {# PURGE DRY RUN #}
+        <div class="mnt-op">
+          <div class="mnt-op-title">{{ _("🔍 Purge — Dry Run") }}</div>
+          <div class="mnt-op-desc">{{ _("Count aged rows eligible for deletion in log/history tables (auto-discovered). No data deleted.") }}</div>
+          <button class="btn btn-ghost btn-sm" data-on-click='[["call","mntRun",["purge_dry",{"$":"el"}],0]]'>
+            <span class="mnt-spinner" id="mnt-spin-purge_dry"></span> {{ _("Preview Purge") }}
+          </button>
+        </div>
+
+        {# PURGE #}
+        <div class="mnt-op">
+          <div class="mnt-op-title">{{ _("🗑 Purge Log Tables") }}</div>
+          <div class="mnt-op-desc">{{ _("Delete aged rows from auto-discovered log/history/snapshot tables per configured retention policy.") }}</div>
+          <div class="mnt-op-warn">{{ _("⚠ Irreversible — rows are permanently deleted.") }}</div>
+          <button class="btn btn-ghost btn-sm" style="color:var(--danger);border-color:var(--danger);"
+                  data-on-click='[["call","mntConfirm",["purge","Purge will permanently DELETE aged log rows. Run Dry Run first to preview scope. Continue?",{"$":"el"}],0]]'>
+            <span class="mnt-spinner" id="mnt-spin-purge"></span> {{ _("Run Purge") }}
+          </button>
+        </div>
+
+      </div>{# /mnt-ops #}
+
+      {# Result panel #}
+      <div id="mnt-result" class="mnt-result">
+        <div id="mnt-result-summary" style="font-weight:600;color:var(--text1);"></div>
+        <pre id="mnt-result-detail"></pre>
+      </div>
+
+    </div>
+  </div>
+</div>{# /stg-maintenance #}
+
+{# ── JavaScript (part of the existing <script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Database size": _("Database size"), "Tables": _("Tables"), "Indexes": _("Indexes"), "Bloated tables": _("Bloated tables"), "Unused indexes": _("Unused indexes"), "Never": _("Never")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Not a PostgreSQL database \u2014 maintenance panel disabled (SQLite mode).": _("Not a PostgreSQL database \u2014 maintenance panel disabled (SQLite mode).")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+ block of settings.html) ── #}
+<script nonce="{{ csp_nonce() }}">
+// ── Maintenance panel ──────────────────────────────────────────────────────
+// Active tab as data (avoids Jinja control flow inside the script)
+const ACTIVE_TAB_MNT = {{ active_tab | tojson }};
+
+function mntLoadHealth() {
+    document.getElementById('mnt-health-loading').style.display = 'block';
+    document.getElementById('mnt-health-content').style.display = 'none';
+
+    apiFetch('/admin/settings/maintenance')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('mnt-health-loading').style.display = 'none';
+            if (!data.postgres) {
+                document.getElementById('mnt-health-loading').textContent =
+                    _t('Not a PostgreSQL database — maintenance panel disabled (SQLite mode).');
+                document.getElementById('mnt-health-loading').style.display = 'block';
+                return;
+            }
+            _mntRenderHealth(data);
+            document.getElementById('mnt-health-content').style.display = 'block';
+        })
+        .catch(err => {
+            document.getElementById('mnt-health-loading').textContent =
+                'Failed to load health data: ' + err;
+        });
+}
+
+function _mntRenderHealth(data) {
+    // KPI row
+    const bloated = data.bloated_tables || [];
+    document.getElementById('mnt-kpi-row').innerHTML = `
+        <div class="mnt-kpi">
+            <div class="mnt-kpi-label">${_t('Database size')}</div>
+            <div class="mnt-kpi-value">${data.total_size}</div>
+        </div>
+        <div class="mnt-kpi">
+            <div class="mnt-kpi-label">${_t('Tables')}</div>
+            <div class="mnt-kpi-value">${data.table_count}</div>
+        </div>
+        <div class="mnt-kpi">
+            <div class="mnt-kpi-label">${_t('Indexes')}</div>
+            <div class="mnt-kpi-value">${data.index_count}</div>
+        </div>
+        <div class="mnt-kpi">
+            <div class="mnt-kpi-label">${_t('Bloated tables')}</div>
+            <div class="mnt-kpi-value" style="color:${bloated.length > 0 ? 'var(--warning)' : 'var(--text1)'}">
+                ${bloated.length}
+            </div>
+            <div class="mnt-kpi-sub">&gt;5% dead tuples</div>
+        </div>
+        <div class="mnt-kpi">
+            <div class="mnt-kpi-label">${_t('Unused indexes')}</div>
+            <div class="mnt-kpi-value" style="color:${(data.unused_indexes||[]).length > 0 ? 'var(--text2)' : 'var(--text1)'}">
+                ${(data.unused_indexes||[]).length}
+            </div>
+            <div class="mnt-kpi-sub">≤10 scans</div>
+        </div>
+    `;
+
+    // Bloat alert
+    const alertEl = document.getElementById('mnt-bloat-alert');
+    if (bloated.length > 0) {
+        document.getElementById('mnt-bloat-count').textContent = bloated.length;
+        alertEl.style.display = 'block';
+    } else {
+        alertEl.style.display = 'none';
+    }
+
+    // Tables
+    const tbody = document.getElementById('mnt-table-body');
+    tbody.innerHTML = (data.tables || []).map(t => {
+        const deadBadge = t.needs_vacuum
+            ? `<span class="mnt-badge warn">${t.dead_pct}%</span>`
+            : `<span class="mnt-badge ok">${t.dead_pct}%</span>`;
+        const vacBadge = t.last_vacuum === 'Never'
+            ? `<span class="mnt-badge never">${_t('Never')}</span>`
+            : t.last_vacuum;
+        const anaBadge = t.last_analyze === 'Never'
+            ? `<span class="mnt-badge never">${_t('Never')}</span>`
+            : t.last_analyze;
+        return `<tr>
+            <td class="mnt-name">${_escHtml(t.name)}</td>
+            <td>${t.live_rows.toLocaleString()}</td>
+            <td>${t.dead_rows.toLocaleString()}</td>
+            <td>${deadBadge}</td>
+            <td>${t.total_size}</td>
+            <td>${vacBadge}</td>
+            <td>${anaBadge}</td>
+        </tr>`;
+    }).join('');
+
+    // Unused indexes
+    const unused = data.unused_indexes || [];
+    const unusedSection = document.getElementById('mnt-unused-section');
+    if (unused.length > 0) {
+        document.getElementById('mnt-unused-body').innerHTML = unused.map(i =>
+            `<tr>
+                <td class="mnt-name">${_escHtml(i.table)}</td>
+                <td class="mnt-name">${_escHtml(i.index)}</td>
+                <td>${i.size}</td>
+                <td>${i.scans}</td>
+            </tr>`
+        ).join('');
+        unusedSection.style.display = 'block';
+    } else {
+        unusedSection.style.display = 'none';
+    }
+}
+
+function mntConfirm(operation, message, btn) {
+    if (confirm(message)) mntRun(operation, btn);
+}
+
+function mntRun(operation, btn) {
+    const spinner = document.getElementById('mnt-spin-' + operation);
+    if (spinner) spinner.style.display = 'inline-block';
+    if (btn) btn.disabled = true;
+
+    const resultEl  = document.getElementById('mnt-result');
+    const summaryEl = document.getElementById('mnt-result-summary');
+    const detailEl  = document.getElementById('mnt-result-detail');
+
+    resultEl.className  = 'mnt-result show';
+    summaryEl.textContent = `Running ${operation}…`;
+    detailEl.textContent  = '';
+
+    const fd = new FormData();
+    fd.append('operation', operation);
+
+    apiFetch('/admin/settings/maintenance/run', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(data => {
+            if (spinner) spinner.style.display = 'none';
+            if (btn) btn.disabled = false;
+
+            const ok  = data.ok && !data.skipped;
+            resultEl.classList.remove('ok', 'err');
+            resultEl.classList.add(ok ? 'ok' : 'err');
+
+            let summary = ok ? '✓ ' : '✗ ';
+            if (data.skipped) {
+                summary += data.reason;
+            } else if (data.operation === 'analyze') {
+                summary += `Analyze complete — ${data.tables_processed} tables in ${data.duration_ms} ms`;
+            } else if (data.operation === 'vacuum' || data.operation === 'vacuum_full') {
+                summary += `Vacuum complete — ${data.tables_processed}/${(data.tables_targeted||[]).length} tables in ${data.duration_ms} ms`;
+            } else if (data.operation === 'reindex') {
+                summary += `Reindex complete — ${data.indexes_processed}/${(data.indexes_targeted||[]).length} indexes in ${data.duration_ms} ms`;
+            } else if (data.operation === 'cluster') {
+                summary += `Cluster complete — ${data.tables_processed}/${(data.tables_targeted||[]).length} tables in ${data.duration_ms} ms`;
+            } else if (data.operation === 'purge') {
+                const mode = data.dry_run ? '[DRY RUN] ' : '';
+                summary += `${mode}Purge — ${data.total_rows_deleted.toLocaleString()} rows deleted across ${data.tables_processed} tables in ${data.duration_ms} ms`;
+            }
+            summaryEl.textContent = summary;
+
+            // Detail
+            let detail = '';
+            if (data.errors && data.errors.length > 0) {
+                detail += 'Errors:\n' + data.errors.map(e =>
+                    `  ${e.table || e.index}: ${e.error}`
+                ).join('\n') + '\n';
+            }
+            if (data.details && Array.isArray(data.details) && data.details.length > 0) {
+                if (typeof data.details[0] === 'string') {
+                    detail += 'Processed:\n  ' + data.details.join(', ');
+                } else if (data.operation === 'purge') {
+                    detail += 'Table breakdown:\n' + data.details.map(d =>
+                        `  ${d.table}: ${d.rows_eligible} eligible` +
+                        (d.dry_run ? '' : `, ${d.rows_deleted} deleted`) +
+                        ` (retention: ${d.retention_days}d on ${d.ts_column})`
+                    ).join('\n');
+                } else {
+                    detail += 'Processed:\n' + data.details.map(d =>
+                        `  ${d.table} → ${d.index}`
+                    ).join('\n');
+                }
+            }
+            detailEl.textContent = detail;
+
+            // Refresh health after write operations
+            if (!data.skipped && data.operation !== 'purge_dry') {
+                setTimeout(mntLoadHealth, 800);
+            }
+        })
+        .catch(err => {
+            if (spinner) spinner.style.display = 'none';
+            if (btn) btn.disabled = false;
+            resultEl.classList.remove('ok');
+            resultEl.classList.add('err', 'show');
+            summaryEl.textContent = '✗ Request failed: ' + err;
+        });
+}
+
+// Auto-load health when maintenance tab is activated
+// Hook into the existing stgTab function
+const _stgTabOrig = typeof stgTab === 'function' ? stgTab : null;
+function stgTab(id, el) {
+    if (_stgTabOrig) _stgTabOrig(id, el);
+    else {
+        document.querySelectorAll('.stg-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.stg-panel').forEach(p => p.classList.remove('active'));
+        if (el) el.classList.add('active');
+        const panel = document.getElementById('stg-' + id);
+        if (panel) panel.classList.add('active');
+    }
+    if (id === 'maintenance') mntLoadHealth();
+}
+
+// If the page loaded directly on maintenance tab
+if (ACTIVE_TAB_MNT === 'maintenance') {
+    document.addEventListener('DOMContentLoaded', mntLoadHealth);
+}
+</script>
+
+
+
+{# ── Panel #stg-apikeys ─────────────────────────────────────────────────── #}
+<div id="stg-apikeys" class="stg-panel {% if active_tab == 'apikeys' %}active{% endif %}">
+
+  {# JWT Token #}
+  <div class="stg-card" style="margin-bottom:1rem;">
+    <div class="stg-card-head">
+      <div class="stg-card-icon" style="background:rgba(91,79,211,.1);">⚡</div>
+      <div>
+        <div class="stg-card-title">{{ _("JWT Access Token") }}</div>
+        <div class="stg-card-sub">Short-lived token for API access. Use with <code>Authorization: Bearer &lt;token&gt;</code></div>
+      </div>
+    </div>
+    <div class="stg-card-body">
+      <p style="font-size:.8rem;color:var(--text2);margin:0 0 1rem;">
+        Exchange your credentials for a JWT token. Valid for 8 hours (configurable via <code>STRADA_JWT_TTL_SECONDS</code>).
+      </p>
+      <button class="btn btn-secondary btn-sm" data-on-click='[["call","akGenerateJWT",[],0]]'>{{ _("Generate JWT Token") }}</button>
+      <div id="ak-jwt-result" style="display:none;margin-top:.75rem;">
+        <div style="font-size:0.75rem;color:var(--text3);margin-bottom:.3rem;">{{ _("Access token (copy and store securely):") }}</div>
+        <div style="display:flex;gap:.5rem;align-items:center;">
+          <code id="ak-jwt-value" style="font-size:0.75rem;background:var(--surface-2);padding:.4rem .6rem;
+            border-radius:6px;flex:1;word-break:break-all;border:1px solid var(--border);"></code>
+          <button class="btn btn-ghost btn-sm" data-on-click='[["call","akCopy",["ak-jwt-value"],0]]'>{{ _("Copy") }}</button>
+        </div>
+        <div id="ak-jwt-expiry" style="font-size:0.75rem;color:var(--text3);margin-top:.3rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  {# Personal API Keys #}
+  <div class="stg-card">
+    <div class="stg-card-head">
+      <div class="stg-card-icon" style="background:rgba(91,79,211,.1);">🔑</div>
+      <div>
+        <div class="stg-card-title">{{ _("Personal API Keys") }}</div>
+        <div class="stg-card-sub">Long-lived keys for scripts and integrations. Use with <code>X-API-Key: &lt;key&gt;</code></div>
+      </div>
+      <button class="btn btn-secondary btn-sm" style="margin-left:auto;" data-on-click='[["call","akShowCreate",[],0]]'>{{ _("+ New Key") }}</button>
+    </div>
+    <div class="stg-card-body">
+
+      {# Create form #}
+      <div id="ak-create-form" style="display:none;margin-bottom:1rem;padding:1rem;
+           background:var(--surface-2);border-radius:8px;border:1px solid var(--border);">
+        <div style="display:grid;grid-template-columns:1fr 140px;gap:.75rem;align-items:end;">
+          <div>
+            <label style="font-size:0.75rem;font-weight:600;color:var(--text2);display:block;margin-bottom:.3rem;">{{ _("Key name") }}</label>
+            <input id="ak-name" type="text" placeholder="{{ _('e.g. My laptop, CI pipeline') }}"
+              style="width:100%;padding:.4rem .6rem;border:1px solid var(--border);border-radius:6px;
+                     background:var(--surface);color:var(--text1);font-size:.82rem;">
+          </div>
+          <div>
+            <label style="font-size:0.75rem;font-weight:600;color:var(--text2);display:block;margin-bottom:.3rem;">{{ _("Expires (days, 0=never)") }}</label>
+            <input id="ak-expires" type="number" value="0" min="0"
+              style="width:100%;padding:.4rem .6rem;border:1px solid var(--border);border-radius:6px;
+                     background:var(--surface);color:var(--text1);font-size:.82rem;">
+          </div>
+        </div>
+        <div style="display:flex;gap:.5rem;margin-top:.75rem;">
+          <button class="btn btn-secondary btn-sm" data-on-click='[["call","akCreate",[],0]]'>{{ _("Create Key") }}</button>
+          <button class="btn btn-ghost btn-sm" data-on-click='[["style","ak-create-form","display","none"]]'>{{ _("Cancel") }}</button>
+        </div>
+      </div>
+
+      {# New key reveal #}
+      <div id="ak-new-key-reveal" style="display:none;margin-bottom:1rem;padding:.75rem 1rem;
+           border-radius:8px;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.25);">
+        <div style="font-size:.78rem;font-weight:600;color:#16a34a;margin-bottom:.4rem;">
+          {{ _("✓ Key created — copy it now. It will not be shown again.") }}
+        </div>
+        <div style="display:flex;gap:.5rem;align-items:center;">
+          <code id="ak-new-key-value" style="font-size:0.75rem;background:var(--surface);padding:.4rem .6rem;
+            border-radius:6px;flex:1;word-break:break-all;border:1px solid var(--border);"></code>
+          <button class="btn btn-ghost btn-sm" data-on-click='[["call","akCopy",["ak-new-key-value"],0]]'>{{ _("Copy") }}</button>
+        </div>
+      </div>
+
+      {# Keys list #}
+      <div id="ak-list-loading" style="font-size:.8rem;color:var(--text3);">{{ _("Loading keys…") }}</div>
+      <div id="ak-list" style="display:none;">
+        <table style="width:100%;border-collapse:collapse;font-size:.78rem;">
+          <thead>
+            <tr>
+              <th style="text-align:left;font-size:0.75rem;font-weight:600;text-transform:uppercase;
+                letter-spacing:.04em;color:var(--text3);padding:.4rem .6rem;border-bottom:1px solid var(--border);">{{ _("Name") }}</th>
+              <th style="text-align:left;font-size:0.75rem;font-weight:600;text-transform:uppercase;
+                letter-spacing:.04em;color:var(--text3);padding:.4rem .6rem;border-bottom:1px solid var(--border);">{{ _("Prefix") }}</th>
+              <th style="text-align:left;font-size:0.75rem;font-weight:600;text-transform:uppercase;
+                letter-spacing:.04em;color:var(--text3);padding:.4rem .6rem;border-bottom:1px solid var(--border);">{{ _("Created") }}</th>
+              <th style="text-align:left;font-size:0.75rem;font-weight:600;text-transform:uppercase;
+                letter-spacing:.04em;color:var(--text3);padding:.4rem .6rem;border-bottom:1px solid var(--border);">{{ _("Last used") }}</th>
+              <th style="text-align:left;font-size:0.75rem;font-weight:600;text-transform:uppercase;
+                letter-spacing:.04em;color:var(--text3);padding:.4rem .6rem;border-bottom:1px solid var(--border);">{{ _("Expires") }}</th>
+              <th style="text-align:left;font-size:0.75rem;font-weight:600;text-transform:uppercase;
+                letter-spacing:.04em;color:var(--text3);padding:.4rem .6rem;border-bottom:1px solid var(--border);">{{ _("Status") }}</th>
+              <th style="padding:.4rem .6rem;border-bottom:1px solid var(--border);"></th>
+            </tr>
+          </thead>
+          <tbody id="ak-list-body"></tbody>
+        </table>
+        <div id="ak-empty" style="display:none;font-size:.8rem;color:var(--text3);padding:.75rem 0;">
+          {{ _("No API keys yet. Create one above.") }}
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>{# /stg-apikeys #}
+
+{# ── Panel #stg-notifications ─────────────────────────────────────────────── #}
+<div id="stg-notifications" class="stg-panel {% if active_tab == 'notifications' %}active{% endif %}">
+    <h2 class="stg-section-title">{{ _("🔔 Notifications") }}</h2>
+
+    {# Email digest preferences (per-user) #}
+    <div class="stg-card" style="margin-bottom:1.5rem;">
+        <h3 class="stg-card-title">{{ _("Email Digest") }}</h3>
+        <p class="stg-card-desc">{{ _("Receive a summary of unread notifications by email.") }}</p>
+        <form method="POST" action="/settings/notifications/digest">
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+            <div class="form-group">
+                <label class="form-label">{{ _("Email digest") }}</label>
+                <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer;">
+                    <input type="checkbox" name="email_digest_enabled"
+                           {% if current_user.email_digest_enabled %}checked{% endif %}>
+                    {{ _("Enable daily / weekly digest email") }}
+                </label>
+            </div>
+            <div class="form-group">
+                <label class="form-label">{{ _("Frequency") }}</label>
+                <select name="email_digest_frequency" class="form-control" style="max-width:200px;">
+                    <option value="daily"  {% if current_user.email_digest_frequency == 'daily' %}selected{% endif %}>{{ _("Daily") }}</option>
+                    <option value="weekly" {% if current_user.email_digest_frequency == 'weekly' %}selected{% endif %}>{{ _("Weekly") }}</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary btn-small">{{ _("Save preferences") }}</button>
+        </form>
+    </div>
+
+    {% if current_user.role == 'admin' %}
+    {# SMTP configuration (admin only) #}
+    <div class="stg-card">
+        <h3 class="stg-card-title">{{ _("SMTP Configuration") }}</h3>
+        <p class="stg-card-desc">{{ _("Configure outgoing email server for digest and alert emails.") }}</p>
+        <form method="POST" action="/settings/notifications/smtp">
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+                <div class="form-group">
+                    <label class="form-label">{{ _("SMTP Host") }}</label>
+                    <input type="text" name="smtp_host" class="form-control"
+                           value="{{ smtp_settings.get('smtp_host','') }}"
+                           placeholder="{{ _('smtp.gmail.com') }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{ _("SMTP Port") }}</label>
+                    <input type="number" name="smtp_port" class="form-control"
+                           value="{{ smtp_settings.get('smtp_port','587') }}"
+                           style="max-width:100px;">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{ _("SMTP User") }}</label>
+                    <input type="text" name="smtp_user" class="form-control"
+                           value="{{ smtp_settings.get('smtp_user','') }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{ _("SMTP Password") }}</label>
+                    <input type="password" name="smtp_password" class="form-control"
+                           value="{{ smtp_settings.get('smtp_password','') }}"
+                           placeholder="••••••••">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{ _("From address") }}</label>
+                    <input type="email" name="smtp_from" class="form-control"
+                           value="{{ smtp_settings.get('smtp_from','') }}"
+                           placeholder="strada@company.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{ _("Send hour (UTC)") }}</label>
+                    <input type="number" name="digest_send_hour" class="form-control"
+                           value="{{ smtp_settings.get('digest_send_hour','7') }}"
+                           min="0" max="23" style="max-width:80px;">
+                </div>
+            </div>
+            <div class="form-group">
+                <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer;">
+                    <input type="checkbox" name="smtp_tls"
+                           {% if smtp_settings.get('smtp_tls','true') == 'true' %}checked{% endif %}>
+                    {{ _("Use STARTTLS") }}
+                </label>
+            </div>
+            <div class="form-group">
+                <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer;">
+                    <input type="checkbox" name="re_external_emails"
+                           {% if smtp_settings.get('re_external_emails','true') == 'true' %}checked{% endif %}>
+                    {{ _('E-mail realization actors who have no STRADA account') }}
+                </label>
+                <p class="stg-card-desc" style="margin:.25rem 0 0 1.6rem;">{{ _('Project managers, architects, business owners and sponsors recorded on a realization are written to when a catalogue change, a decision or a roadmap change concerns it.') }}</p>
+            </div>
+            <button type="submit" class="btn btn-primary btn-small">{{ _("Save SMTP config") }}</button>
+        </form>
+    </div>
+    {% endif %}
+</div>{# /stg-notifications #}
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Revoke": _("Revoke")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"API Key": _("API Key"), "Revoke this API key? Any scripts using it will stop working immediately.": _("Revoke this API key? Any scripts using it will stop working immediately."), "Copied!": _("Copied!")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+// ── API Keys panel ─────────────────────────────────────────────────────────
+// Active tab as data (avoids Jinja control flow inside the script)
+const ACTIVE_TAB_AK = {{ active_tab | tojson }};
+
+function akLoadKeys() {
+    document.getElementById('ak-list-loading').style.display = 'block';
+    document.getElementById('ak-list').style.display = 'none';
+
+    apiFetch('/api/v1/auth/api-keys')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('ak-list-loading').style.display = 'none';
+            document.getElementById('ak-list').style.display = 'block';
+            const keys = data.api_keys || [];
+            const tbody = document.getElementById('ak-list-body');
+            const empty = document.getElementById('ak-empty');
+            if (keys.length === 0) {
+                tbody.innerHTML = '';
+                empty.style.display = 'block';
+                return;
+            }
+            empty.style.display = 'none';
+            tbody.innerHTML = keys.map(k => `
+                <tr>
+                    <td style="padding:.4rem .6rem;border-bottom:1px solid var(--border);color:var(--text1);">${_escHtml(k.name)}</td>
+                    <td style="padding:.4rem .6rem;border-bottom:1px solid var(--border);font-family:monospace;color:var(--text2);">${_escHtml(k.prefix)}…</td>
+                    <td style="padding:.4rem .6rem;border-bottom:1px solid var(--border);color:var(--text2);">${k.created_at ? k.created_at.substring(0,10) : '—'}</td>
+                    <td style="padding:.4rem .6rem;border-bottom:1px solid var(--border);color:var(--text2);">${k.last_used_at ? k.last_used_at.substring(0,10) : 'Never'}</td>
+                    <td style="padding:.4rem .6rem;border-bottom:1px solid var(--border);color:var(--text2);">${k.expires_at ? k.expires_at.substring(0,10) : 'Never'}</td>
+                    <td style="padding:.4rem .6rem;border-bottom:1px solid var(--border);">
+                        ${k.is_active
+                            ? '<span style="color:#16a34a;font-size:0.75rem;font-weight:600;">Active</span>'
+                            : '<span style="color:var(--text3);font-size:0.75rem;">Revoked</span>'}
+                    </td>
+                    <td style="padding:.4rem .6rem;border-bottom:1px solid var(--border);">
+                        ${k.is_active ? `<button class="btn btn-ghost btn-sm" style="color:var(--danger);border-color:var(--danger);"
+                            data-on-click="${dataOn([["call","akRevoke",[((k.id))],0]])}">${_t('Revoke')}</button>` : ''}
+                    </td>
+                </tr>
+            `).join('');
+        })
+        .catch(err => {
+            document.getElementById('ak-list-loading').textContent = 'Failed to load keys: ' + err;
+        });
+}
+
+function akShowCreate() {
+    document.getElementById('ak-create-form').style.display = 'block';
+    document.getElementById('ak-new-key-reveal').style.display = 'none';
+    document.getElementById('ak-name').focus();
+}
+
+function akCreate() {
+    const name = document.getElementById('ak-name').value.trim() || _t('API Key');
+    const expiresInDays = parseInt(document.getElementById('ak-expires').value) || 0;
+
+    apiFetch('/api/v1/auth/api-keys', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name, expires_in_days: expiresInDays}),
+    })
+    .then(r => r.json())
+    .then(data => {
+        document.getElementById('ak-create-form').style.display = 'none';
+        document.getElementById('ak-new-key-value').textContent = data.api_key || '';
+        document.getElementById('ak-new-key-reveal').style.display = 'block';
+        akLoadKeys();
+    })
+    .catch(err => alert('Failed to create key: ' + err));
+}
+
+function akRevoke(keyId) {
+    if (!confirm(_t('Revoke this API key? Any scripts using it will stop working immediately.'))) return;
+    apiFetch('/api/v1/auth/api-keys/' + keyId, {method: 'DELETE'})
+        .then(() => akLoadKeys())
+        .catch(err => alert('Failed to revoke key: ' + err));
+}
+
+function akGenerateJWT() {
+    const username = prompt('Username:');
+    if (!username) return;
+    const password = prompt('Password:');
+    if (!password) return;
+
+    const fd = new FormData();
+    fd.append('username', username);
+    fd.append('password', password);
+
+    apiFetch('/api/v1/auth/token', {method: 'POST', body: fd})
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) { alert('Error: ' + (data.error.message || JSON.stringify(data.error))); return; }
+            document.getElementById('ak-jwt-value').textContent = data.access_token;
+            document.getElementById('ak-jwt-expiry').textContent =
+                'Expires in ' + Math.round(data.expires_in / 3600) + ' hours';
+            document.getElementById('ak-jwt-result').style.display = 'block';
+        })
+        .catch(err => alert('Failed: ' + err));
+}
+
+function akCopy(elemId) {
+    const val = document.getElementById(elemId).textContent;
+    const btn = event.target.closest('button') || event.target;
+    navigator.clipboard.writeText(val).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = _t('Copied!');
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+    });
+}
+
+// Auto-load on tab activation
+const _stgTabOrigAK = typeof stgTab === 'function' ? stgTab : null;
+if (_stgTabOrigAK) {
+    const _prevStgTab = stgTab;
+    stgTab = function(id, el) {
+        _prevStgTab(id, el);
+        if (id === 'apikeys') akLoadKeys();
+    };
+}
+if (ACTIVE_TAB_AK === 'apikeys') {
+    document.addEventListener('DOMContentLoaded', akLoadKeys);
+}
+</script>
+
+
+    <div id="stg-about" class="stg-panel {% if active_tab == 'about' %}active{% endif %}">
+
+        <div class="stg-card">
+            <div class="stg-card-body">
+
+                <!-- Hero — uses actual logo.png instead of placeholder -->
+                <div class="stg-hero">
+                    <img src="/static/img/logo.png" alt="STRADA" class="stg-logo">
+                    <div>
+                        <div class="stg-hero-title">STRADA <span class="stg-hero-ver">v{{ strada_version }}</span></div>
+                        <div class="stg-hero-sub">{{ _("Strategic Trajectory and Risk Arbitration for Data Assets") }}</div>
+                    </div>
+                </div>
+
+                <p style="font-size:0.84rem; color:var(--text); line-height:1.65; margin:0 0 1.25rem;">
+                    {{ about_info.description }}
+                </p>
+
+                <div style="margin-bottom:1.25rem;">
+                    <div style="font-size:0.82rem; font-weight:600; color:var(--text); margin-bottom:0.5rem;">{{ _("Key Capabilities") }}</div>
+                    <ul class="stg-caps">
+                        {% for item in about_info.highlights %}
+                        <li>{{ item }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                <table class="stg-info">
+                    <tr><td>{{ _("Version") }}</td><td><strong>{{ strada_version }}</strong></td></tr>
+                    <tr><td>{{ _("Reference Model") }}</td><td>{{ _("Data Operating Model (DOM)") }}</td></tr>
+                    <tr><td>{{ _("Architecture") }}</td><td>{{ _("Modular monorepo") }}</td></tr>
+                    <tr><td>{{ _("Python") }}</td><td>{{ python_version }}</td></tr>
+                    <tr><td>{{ _("Author") }}</td><td>{{ _("Pascal Laveaux") }}</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Testing\u2026": _("Testing\u2026")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+function stgTab(id, el) {
+    document.querySelectorAll('.stg-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.stg-panel').forEach(p => p.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('stg-' + id).classList.add('active');
+}
+
+function eiTab(type, btn) {
+    // Reset all tab buttons to ghost style
+    document.querySelectorAll('#ei-ctabs .btn').forEach(b => {
+        b.classList.remove('btn-primary');
+        b.classList.add('btn-ghost');
+    });
+    // Activate clicked button
+    btn.classList.remove('btn-ghost');
+    btn.classList.add('btn-primary');
+    // Show/hide panels
+    ['imap','gmail','outlook','webhook'].forEach(t => {
+        const el = document.getElementById('ei-tab-' + t);
+        if (el) el.style.display = (t === type) ? 'block' : 'none';
+    });
+    document.getElementById('ei-ct-val').value = type;
+}
+
+const T_EI = {{ {"enabled_unsaved": _("● Enabled — save to apply"), "disabled_unsaved": _("● Disabled — save to apply")} | tojson }};
+function eiToggleProject(pid, cb) {
+    const inp = document.getElementById('ei-enabled-pids');
+    let ids = inp.value ? inp.value.split(',').map(Number).filter(Boolean) : [];
+    if (cb.checked) { if (!ids.includes(pid)) ids.push(pid); }
+    else { ids = ids.filter(i => i !== pid); }
+    inp.value = ids.join(',');
+    const pill = document.getElementById('ei-pill-' + pid);
+    if (pill) {
+        if (cb.checked) {
+            pill.style.cssText = 'font-size:0.75rem;font-weight:700;padding:.15rem .55rem;border-radius:99px;background:rgba(52,211,153,.12);color:var(--success);border:1px solid rgba(52,211,153,.28);';
+            pill.textContent = T_EI.enabled_unsaved;
+        } else {
+            pill.style.cssText = 'font-size:0.75rem;font-weight:700;padding:.15rem .55rem;border-radius:99px;background:var(--surface-2);color:var(--text-faint);border:1px solid var(--border);';
+            pill.textContent = T_EI.disabled_unsaved;
+        }
+    }
+    const note = document.getElementById('ei-unsaved');
+    if (note) note.hidden = false;
+}
+
+async function eiTestImap() {
+    const el = document.getElementById('ei-imap-result');
+    el.style.display = 'block'; el.textContent = _t('Testing…'); el.style.color = 'var(--text-muted)';
+    try {
+        const r = await apiFetch('/api/v1/email-ingestion/test-connection', { method: 'POST' });
+        const d = await r.json();
+        el.textContent = (d.ok ? '✓ ' : '✗ ') + d.message;
+        el.style.color = d.ok ? 'var(--success)' : 'var(--danger)';
+    } catch(e) { el.textContent = '✗ Request failed'; el.style.color = 'var(--danger)'; }
+}
+</script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var T = {
+        immediate: {{ _("applies to the next request") | tojson }}, reload: {{ _("reloads the model once") | tojson }},
+        custom: {{ _("customised") | tojson }}, none: {{ _("No recommendation: the current values look appropriate for what has been measured so far.") | tojson }},
+        apply: {{ _("Apply") | tojson }}, offline: {{ _("Ollama is not reachable at this address.") | tojson }},
+        loaded: {{ _("loaded") | tojson }}, nothing: {{ _("No model is currently loaded.") | tojson }},
+        saved: {{ _("Saved — effective on the next request.") | tojson }}, saved_reload: {{ _("Saved. The model reloads once at the next request:") | tojson }},
+        samples: {{ _("requests measured") | tojson }}, prompt95: {{ _("prompt p95 (tokens)") | tojson }}, out95: {{ _("output p95 (tokens)") | tojson }},
+        cut: {{ _("stopped at output cap") | tojson }}, trunc: {{ _("prompts truncated") | tojson }}, speed: {{ _("tokens/s") | tojson }},
+        reloads: {{ _("model reloads") | tojson }}, version: {{ _("Ollama version") | tojson }}, gpu: {{ _("in VRAM") | tojson }},
+        confirmReset: {{ _("Reset all values of this model to the defaults?") | tojson }}, nostats: {{ _("No request measured yet — send a document through the pipeline to get data-driven recommendations.") | tojson }},
+        vram_hw: {{ _("source") | tojson }}, effectL: {{ _("What it does") | tojson }}, vramL: {{ _("VRAM") | tojson }}, speedL: {{ _("Speed") | tojson }},
+        qualL: {{ _("Quality") | tojson }}, detL: {{ _("Reproducibility") | tojson }}, priority: {{ _("priority") | tojson }}
+    };
+    var state = {cat: null, values: {}, recs: []};
+    var $ = function (id) { return document.getElementById(id); };
+    var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    function model() { var i = document.querySelector('input[name=ollama_model]'); return (i && i.value.trim()) || ''; }
+    function q(m) { return m ? '?model=' + encodeURIComponent(m) : ''; }
+    function post(path, data) {
+        var fd = new FormData(); Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
+        return apiFetch(path, {method: 'POST', body: fd}).then(function (r) { return r.json(); });
+    }
+    function say(text, bad) { var m = $('lt-msg'); m.textContent = text; m.style.color = bad ? 'var(--danger,#ef4444)' : 'var(--text-muted)'; }
+
+    window.ltRefresh = function () {
+        apiFetch('/api/v1/admin/llm-tuning' + q(model())).then(function (r) { return r.json(); }).then(function (d) {
+            if (!d.ok) { say(d.error || 'error', true); return; }
+            state.cat = d; state.values = Object.assign({}, d.values);
+            $('lt-model').textContent = d.model; $('lt-family').textContent = d.family_label;
+            $('lt-backend').textContent = d.active_backend + (d.active_backend !== 'ollama' ? ' ⚠' : '');
+            $('lt-vram').value = d.hardware.vram_gb; $('lt-ram').value = d.hardware.ram_gb;
+            var notes = $('lt-notes'); notes.innerHTML = '';
+            d.notes.forEach(function (n) { notes.appendChild(el('div', '', '• ' + n)); });
+            renderParams(); ltRuntime(); ltRecommend();
+        });
+    };
+
+    function renderParams() {
+        var host = $('lt-params'); host.innerHTML = '';
+        state.cat.groups.forEach(function (g) {
+            var params = state.cat.params.filter(function (p) { return p.group === g.id; });
+            if (!params.length) return;
+            host.appendChild(el('div', 'lt-group', g.label));
+            params.forEach(function (p) { host.appendChild(paramRow(p)); });
+        });
+    }
+
+    function paramRow(p) {
+        var row = el('div', 'lt-row'); row.id = 'lt-p-' + p.key;
+        var lab = el('div', 'lt-label', p.label); lab.appendChild(document.createTextNode(' '));
+        var tg = el('button', 'lt-chip', 'ⓘ'); tg.type = 'button';
+        lab.appendChild(tg); row.appendChild(lab);
+        var ctl = el('div', 'lt-ctl'), input;
+        if (p.kind === 'bool') { input = el('input'); input.type = 'checkbox'; input.checked = !!state.values[p.key]; }
+        else if (p.kind === 'choice') {
+            input = el('select'); p.choices.forEach(function (c) { var o = el('option', '', c); o.value = c; input.appendChild(o); }); input.value = state.values[p.key];
+        } else {
+            input = el('input'); input.type = 'number'; input.min = p.min; input.max = p.max; input.step = p.step; input.value = state.values[p.key];
+            var rng = el('input'); rng.type = 'range'; rng.min = p.min; rng.max = p.max; rng.step = p.step; rng.value = state.values[p.key];
+            rng.oninput = function () { input.value = rng.value; input.onchange(); };
+            input.oninput = function () { rng.value = input.value; };
+            ctl.appendChild(rng);
+        }
+        input.id = 'lt-in-' + p.key;
+        input.onchange = function () {
+            state.values[p.key] = p.kind === 'bool' ? input.checked : (p.kind === 'choice' ? input.value : Number(input.value));
+            markRecs();
+        };
+        ctl.appendChild(input); row.appendChild(ctl);
+        var tags = el('div', ''); tags.style.cssText = 'display:flex;gap:.3rem;align-items:center;flex-wrap:wrap;justify-content:flex-end;';
+        tags.appendChild(el('span', 'lt-badge ' + (p.scope === 'reload' ? 'reload' : ''), p.scope === 'reload' ? T.reload : T.immediate));
+        if (p.customised) tags.appendChild(el('span', 'lt-badge custom', T.custom));
+        var chip = el('button', 'lt-chip'); chip.type = 'button'; chip.id = 'lt-chip-' + p.key; chip.hidden = true; tags.appendChild(chip);
+        row.appendChild(tags);
+        var info = el('div', 'lt-info'); info.hidden = true;
+        info.appendChild(el('div', '', p.effect));
+        var tbl = el('table');
+        [[T.vramL, p.tradeoff.vram], [T.speedL, p.tradeoff.speed], [T.qualL, p.tradeoff.quality], [T.detL, p.tradeoff.determinism]].forEach(function (r) {
+            var tr = el('tr'); tr.appendChild(el('td', '', r[0])); tr.appendChild(el('td', '', r[1])); tbl.appendChild(tr);
+        });
+        info.appendChild(tbl); row.appendChild(info);
+        tg.onclick = function () { info.hidden = !info.hidden; };
+        return row;
+    }
+
+    function setValue(key, v) {
+        state.values[key] = v; var i = $('lt-in-' + key); if (!i) return;
+        if (i.type === 'checkbox') i.checked = !!v; else i.value = v;
+        var r = i.parentNode.querySelector('input[type=range]'); if (r) r.value = v;
+    }
+
+    function markRecs() {
+        (state.cat ? state.cat.params : []).forEach(function (p) { var c = $('lt-chip-' + p.key); if (c) c.hidden = true; });
+        state.recs.forEach(function (r) {
+            var c = $('lt-chip-' + r.key); if (!c || !r.differs || state.values[r.key] === r.recommended) return;
+            c.hidden = false; c.textContent = '→ ' + r.recommended; c.onclick = function () { setValue(r.key, r.recommended); markRecs(); };
+        });
+    }
+
+    window.ltRuntime = function () {
+        apiFetch('/api/v1/admin/llm-tuning/runtime').then(function (r) { return r.json(); }).then(function (d) {
+            var box = $('lt-runtime'); box.innerHTML = '';
+            if (!d.reachable) { box.textContent = T.offline + (d.error ? ' (' + d.error + ')' : ''); return; }
+            var top = el('div', '', T.version + ': ' + d.version + ' · ' + d.url); box.appendChild(top);
+            if (!d.loaded.length) box.appendChild(el('div', '', T.nothing));
+            d.loaded.forEach(function (m) {
+                box.appendChild(el('div', '', '● ' + m.name + ' — ' + (m.size / 1073741824).toFixed(1) + ' GB, ' +
+                    (m.gpu_share === null ? '' : Math.round(m.gpu_share * 100) + ' % ' + T.gpu) + (m.context_length ? ', ctx ' + m.context_length : '') +
+                    (m.expires_at ? ', ' + m.expires_at.replace('T', ' ').slice(0, 19) : '')));
+            });
+            var o = d.observed;
+            if (o && o.n) {
+                var s = el('div', 'lt-stats'); s.style.marginTop = '.4rem';
+                [[o.n, T.samples], [o.prompt_p95, T.prompt95], [o.output_p95, T.out95], [o.length_stops, T.cut], [o.truncated_prompts, T.trunc],
+                 [o.tokens_per_s, T.speed], [o.reloads, T.reloads]].forEach(function (x) {
+                    var sp = el('span'); var b = el('b', '', String(x[0])); sp.appendChild(b); sp.appendChild(document.createTextNode(' ' + x[1])); s.appendChild(sp);
+                });
+                box.appendChild(s);
+            } else box.appendChild(el('div', '', T.nostats));
+        });
+    };
+
+    window.ltRecommend = function () {
+        apiFetch('/api/v1/admin/llm-tuning/recommendations' + q(model()) + (model() ? '&' : '?') + 'kv_type=' + $('lt-kv').value)
+            .then(function (r) { return r.json(); }).then(function (d) {
+                var host = $('lt-recs'); host.innerHTML = ''; state.recs = d.ok ? d.items : [];
+                if (!d.ok) { host.textContent = d.error || 'error'; return; }
+                var hw = d.inputs.hardware; $('lt-hw-src').textContent = hw.vram_gb ? ('VRAM ' + hw.vram_gb + ' GB · ' + T.vram_hw + ': ' + hw.source) : '';
+                $('lt-apply-all').disabled = !d.items.some(function (i) { return i.differs; });
+                if (!d.items.length) host.appendChild(el('div', '', T.none));
+                d.items.forEach(function (it) {
+                    var row = el('div', 'lt-rec'); row.appendChild(el('span', 'lt-sev ' + it.severity, it.severity));
+                    var body = el('div', ''); body.style.flex = '1';
+                    var title = el('div', '', it.key + ': ' + it.current + (it.differs ? ' → ' + it.recommended : '')); title.style.fontWeight = '600';
+                    body.appendChild(title); body.appendChild(el('div', '', it.reason));
+                    if (it.impact) { var im = el('div', '', it.impact); im.style.color = 'var(--text-muted)'; body.appendChild(im); }
+                    row.appendChild(body);
+                    if (it.differs) { var b = el('button', 'btn btn-secondary btn-small', T.apply); b.type = 'button'; b.onclick = function () { ltApplyRecs(it.key); }; row.appendChild(b); }
+                    host.appendChild(row);
+                });
+                var srv = $('lt-server'); srv.innerHTML = '';
+                d.server_advice.forEach(function (a) {
+                    var line = el('div', ''); line.style.margin = '.25rem 0';
+                    var c = el('code', '', a.command); line.appendChild(c); line.appendChild(document.createTextNode(' — ' + a.effect + (a.priority === 'recommended' ? ' ★' : '')));
+                    srv.appendChild(line);
+                });
+                markRecs();
+            });
+    };
+
+    window.ltApplyRecs = function (key) {
+        post('/api/v1/admin/llm-tuning/apply-recommendations', {model: model(), keys: key}).then(function (d) {
+            if (!d.ok) { say(d.error, true); return; }
+            say(d.reload_required.length ? T.saved_reload + ' ' + d.reload_required.join(', ') : T.saved); ltRefresh();
+        });
+    };
+
+    window.ltSave = function () {
+        post('/api/v1/admin/llm-tuning', {model: model(), values: JSON.stringify(state.values)}).then(function (d) {
+            if (!d.ok) { say(d.error, true); return; }
+            say(d.reload_required.length ? T.saved_reload + ' ' + d.reload_required.join(', ') : T.saved); ltRefresh();
+        });
+    };
+
+    window.ltReset = function () {
+        if (!confirm(T.confirmReset)) return;
+        post('/api/v1/admin/llm-tuning', {model: model(), values: '{}', reset: '1'}).then(function (d) { say(d.ok ? T.saved : d.error, !d.ok); ltRefresh(); });
+    };
+
+    window.ltAction = function (what) {
+        say('…'); post('/api/v1/admin/llm-tuning/' + what, {model: model()}).then(function (d) {
+            say(d.ok ? (what === 'warm' ? T.loaded + ' (' + d.seconds + ' s)' : 'OK') : d.error, !d.ok); ltRuntime();
+        });
+    };
+
+    window.ltSaveHw = function () {
+        post('/api/v1/admin/llm-tuning/hardware', {vram_gb: $('lt-vram').value, ram_gb: $('lt-ram').value}).then(function (d) {
+            say(d.ok ? T.saved : d.error, !d.ok); ltRecommend();
+        });
+    };
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if (!$('llm-tuning')) return;
+        var mi = document.querySelector('input[name=ollama_model]');
+        if (mi) mi.addEventListener('change', ltRefresh);
+        ltRefresh();
+    });
+})();
+</script>
+{% endblock %}

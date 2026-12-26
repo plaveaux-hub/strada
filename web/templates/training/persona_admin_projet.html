@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STRADA Training — Project Admin Guide</title>
+<link href="/static/vendor/inter/inter.css" rel="stylesheet">
+<style>
+:root {
+  --accent: #34d399;
+  --bg: #0c0d12; --surface: #14161e; --surface-2: #1a1d28;
+  --border: #282d3e; --text: #e4e6ed; --text-muted: #8b90a0; --text-faint: #6e7390;
+  --radius: 12px; --persona-color: #34d399;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+.topbar { display:flex; align-items:center; justify-content:space-between; padding:0.75rem 2rem; border-bottom:1px solid var(--border); background:var(--surface); position:sticky; top:0; z-index:10; }
+.back { color:var(--text-muted); text-decoration:none; font-size:0.82rem; display:flex; align-items:center; gap:0.35rem; }
+.back:hover { color:var(--text); }
+.topbar-title { font-size:0.85rem; font-weight:600; color:var(--text-muted); }
+.persona-pill { background:rgba(52,211,153,.15); color:var(--persona-color); border:1px solid rgba(52,211,153,.25); border-radius:20px; font-size:0.75rem; font-weight:700; padding:0.25rem 0.75rem; text-transform:uppercase; letter-spacing:0.05em; }
+.hero { padding:3rem 2rem 2rem; max-width:800px; margin:0 auto; border-bottom:1px solid var(--border); }
+.hero-label { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--persona-color); margin-bottom:0.5rem; }
+.hero h1 { font-size:1.8rem; font-weight:800; letter-spacing:-0.02em; margin-bottom:0.5rem; }
+.hero-meta { font-size:0.85rem; color:var(--text-muted); display:flex; gap:1.5rem; flex-wrap:wrap; margin-bottom:1rem; }
+.hero-desc { font-size:0.92rem; color:var(--text-muted); line-height:1.65; max-width:640px; }
+.content { max-width:800px; margin:0 auto; padding:2rem; }
+.step { display:flex; gap:1.25rem; margin-bottom:2rem; padding-bottom:2rem; border-bottom:1px solid var(--border); }
+.step:last-child { border-bottom:none; }
+.step-num { width:36px; height:36px; border-radius:50%; flex-shrink:0; background:rgba(52,211,153,.12); border:1.5px solid rgba(52,211,153,.3); display:flex; align-items:center; justify-content:center; font-size:0.82rem; font-weight:800; color:var(--persona-color); }
+.step-body { flex:1; min-width:0; }
+.step-title { font-size:1rem; font-weight:700; margin-bottom:0.4rem; }
+.step-desc { font-size:0.87rem; color:var(--text-muted); line-height:1.6; margin-bottom:0.6rem; }
+.step-path { display:inline-flex; align-items:center; gap:0.3rem; background:var(--surface-2); border:1px solid var(--border); border-radius:6px; padding:0.3rem 0.7rem; font-size:0.78rem; font-family:monospace; color:var(--text-muted); }
+.step-note { margin-top:0.6rem; padding:0.6rem 0.85rem; background:rgba(52,211,153,.06); border-left:2px solid var(--persona-color); border-radius:0 6px 6px 0; font-size:0.82rem; color:var(--text-muted); line-height:1.5; }
+.step-note strong { color:var(--text); }
+.step-actions { margin-top:0.75rem; display:flex; flex-wrap:wrap; gap:0.5rem; }
+.action-tag { background:var(--surface-2); border:1px solid var(--border); border-radius:5px; padding:0.2rem 0.6rem; font-size:0.75rem; color:var(--text-muted); }
+.action-tag.do { border-color:rgba(52,211,153,.3); color:#34d399; background:rgba(52,211,153,.06); }
+.action-tag.see { border-color:rgba(79,140,255,.3); color:#4f8cff; background:rgba(79,140,255,.06); }
+.section-header { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-faint); margin:2rem 0 1.25rem; padding-top:0.5rem; border-top:1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/training" class="back">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 2L4 7l5 5"/></svg>
+    {{ _("All guides") }}
+  </a>
+  <span class="topbar-title">STRADA Training</span>
+  <span class="persona-pill">{{ _("Project Admin") }}</span>
+</div>
+
+<div class="hero">
+  <div class="hero-label">{{ _("Persona — Project Administrator") }}</div>
+  <h1>{{ _("Marie Dupont") }}</h1>
+  <div class="hero-meta">
+    <span>{{ _("Login:") }} <strong style="color:var(--persona-color);font-family:monospace">{{ _("admin.projet / Training2026!") }}</strong></span>
+    <span>{{ _("~35 min") }}</span>
+    <span>{{ _("10 steps") }}</span>
+  </div>
+  <p class="hero-desc">{{ _("You are Marie, the project administrator for the Datacom Group assessment. Your role is to define the analytical perimeter of the project: which Business Targets, Critical Capabilities and Data Capabilities are in scope, how the matrices are structured, and who can contribute. You delegate signal analysis to the analyst.") }}</p>
+</div>
+
+<div class="content">
+
+  <div class="section-header">{{ _("Project scope definition") }}</div>
+
+  <div class="step">
+    <div class="step-num">1</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Review the project structure") }}</div>
+      <div class="step-desc">Log in as <code>admin.projet</code> and open the <em>{{ _("Datacom Group") }}</em> {{ _("project. On the dashboard, review the project description, version label, and summary KPIs. Familiarise yourself with the sidebar navigation — this is your workspace for the duration of this guide.") }}</div>
+      <div class="step-path">{{ _("Projects → Datacom Group → Dashboard") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Dashboard KPI ribbon") }}</span>
+        <span class="action-tag see">{{ _("Sidebar structure") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">2</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Explore activated Data Capabilities") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Data Capabilities") }}</strong> {{ _("in the sidebar. These are the DOM Data Capabilities activated for this project — the analytical scope of the assessment. The training project has 9 DCs active across the four macro-processes: GOVERN, MANAGE, BUILD and RUN.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Data Capabilities") }}</div>
+      <div class="step-note"><strong>DOM principle:</strong> {{ _("Only activated DCs can receive signals and score proposals. A DC not activated here is invisible to the AI pipeline. Activating a DC is a deliberate analytical decision by the project admin.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("View active DC list grouped by macro-process") }}</span>
+        <span class="action-tag do">{{ _("Try activating one additional DC") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">3</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Review the Business Targets hierarchy") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Business Targets (BT)") }}</strong>{{ _(". The project has 3 BTs pre-loaded. Explore the detail of one — name, description, roadmap status. BTs define the strategic ambitions the organisation wants to achieve; they anchor the entire matrix chain.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Business Targets") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">BT list and roadmap status</span>
+        <span class="action-tag do">{{ _("Edit one BT description to personalise it") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("Matrix configuration") }}</div>
+
+  <div class="step">
+    <div class="step-num">4</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Open the BT→CC Impact Matrix") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Matrices → BT → CC") }}</strong>{{ _(". This IMP matrix maps each Business Target to Critical Capabilities. Review the pre-seeded impact levels (Critical, Highly Significant…). The colour coding signals strategic weight — red cells drive the SDRI most.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Matrices → BT→CC") }}</div>
+      <div class="step-note"><strong>{{ _("Scoring rule:") }}</strong> {{ _("Only Critical and Highly Significant impacts propagate upward through the score aggregation. Setting too many cells as Critical dilutes the SDRI signal — calibrate conservatively.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Impact matrix layout") }}</span>
+        <span class="action-tag do">{{ _("Change one cell impact level") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">5</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Explore the DC→RE Fulfilment Matrix") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Matrices → DC→RE") }}</strong>. This IDF matrix maps Data Capabilities to Realizations (programmes, initiatives, MVPs). The fulfilment score (0–100%) reflects how much each RE contributes to the DC objective. Review the 3 pre-seeded links.</div>
+      <div class="step-path">{{ _("Sidebar → Matrices → DC→RE") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">DC column / RE row layout</span>
+        <span class="action-tag see">{{ _("Fulfilment colour gradient") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">6</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Review the DC-DC Propagation Matrix") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Matrices → DC→DC") }}</strong>{{ _(". This matrix captures interdependencies between Data Capabilities — if one DC degrades, which others are at risk? These edges feed the NetworkX graph engine used by the AI pipeline to contextualise signal detection.") }}</div>
+      <div class="step-path">{{ _("Sidebar → Matrices → DC→DC") }}</div>
+      <div class="step-note"><strong>ARCH-01:</strong> DC-DC edges are loaded into a NetworkX DiGraph at each corpus run. Upstream and downstream DCs appear in the detection prompt to guide AI anchoring.</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Propagation graph visualisation") }}</span>
+        <span class="action-tag do">{{ _("Add one DC-DC relation (validate or delete afterwards)") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-header">{{ _("Team and governance") }}</div>
+
+  <div class="step">
+    <div class="step-num">7</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Review and manage project members") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Settings → Members") }}</strong>{{ _(". As project admin, you can add or remove members, change their project roles, and assign granular DC-level scopes (view / propose / edit). Verify that the analyst and reader are correctly configured.") }}</div>
+      <div class="step-path">{{ _("Project → Settings → Members") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Member list with roles") }}</span>
+        <span class="action-tag do">{{ _("Try scoping the analyst to 2 specific DCs") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">8</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Create a Collection Run") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>{{ _("Documents → Corpus") }}</strong>{{ _('. A CollectionRun is a named analytical period (baseline or incremental). The training project has one closed baseline run. Try creating a new incremental run labelled "Q1 2026 — Incremental" — this defines the temporal context for the next corpus analysis.') }}</div>
+      <div class="step-path">{{ _("Sidebar → Documents → Corpus") }}</div>
+      <div class="step-note"><strong>{{ _("Temporal principle:") }}</strong> {{ _("Each corpus run produces a snapshot of signals and matrix scores. Comparing runs reveals how the organisation's data capabilities evolve over time — this is the TIF (Temporal Intelligence Framework).") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Create new incremental CollectionRun") }}</span>
+        <span class="action-tag see">{{ _("Baseline vs incremental difference") }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">9</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Review the SDRI strategic risk index") }}</div>
+      <div class="step-desc">{{ _("Navigate to") }} <strong>SDRI</strong> {{ _("in the sidebar. The Strategic Data Risk Index aggregates signal intensity, the DC commitments that are not met, and IMP weights into a composite risk score. As project admin, you validate that the score reflects the true risk posture before sharing with ExCom.") }}</div>
+      <div class="step-path">{{ _("Sidebar → SDRI") }}</div>
+      <div class="step-actions">
+        <span class="action-tag see">{{ _("Global score gauge") }}</span>
+        <span class="action-tag see">{{ _("Top 5 exposed DCs") }}</span>
+        <span class="action-tag see">PPSD dimension breakdown</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">10</div>
+    <div class="step-body">
+      <div class="step-title">{{ _("Switch on the continuous intake") }}</div>
+      <div class="step-desc">{{ _("Once the baseline is done, connect the mailbox or the ticket tool and switch on the continuous intake. Every night a flux run reads what arrived since; each signal goes to the holder of its capability, so assign every capability to one holder first. The Admin Workspace shows the signals waiting per holder with the age of the oldest; Arrivals flags a channel quiet for longer than usual.") }}</div>
+      <div class="step-path">{{ _("Project Settings → E-mail → Continuous intake") }}</div>
+      <div class="step-note">{{ _("Capabilities without a holder gather under To assign, and their alerts go to the project admins.") }}</div>
+      <div class="step-actions">
+        <span class="action-tag do">{{ _("Switch on the intake") }}</span>
+        <span class="action-tag see">{{ _("Signals waiting per holder") }}</span>
+        <span class="action-tag see">{{ _("Silent channels on Arrivals") }}</span>
+      </div>
+    </div>
+  </div>
+
+
+</div>
+</body>
+</html>

@@ -1,0 +1,1491 @@
+{% extends "base.html" %}
+{% block title %}{{ term.term }} — Business Glossary — STRADA{% endblock %}
+{% block extra_css %}
+<script nonce="{{ csp_nonce() }}" src="/static/vendor/d3/d3.min.js"></script>
+{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/glossary/">{{ _("Business Glossary") }}</a> / <strong>{{ term.term }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="term-detail">
+    <div class="term-header">
+        <div class="term-title-row">
+            <div>
+                <h1>{{ term.term }}
+                    {% if term.abbreviation %}
+                    <span class="term-abbr">({{ term.abbreviation }})</span>
+                    {% endif %}
+                </h1>
+                <div class="term-meta">
+                    <span class="status-pill status-{{ term.status }}">{{ term.status }}</span>
+                    {% if term.domain %}
+                    <span class="domain-badge">{{ term.domain }}</span>
+                    {% endif %}
+                    {% for tag in tags %}
+                    <span class="tag-badge">{{ tag }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="term-actions">
+                {% if can_edit %}
+                <button class="ai-btn" data-on-click='[["call","openWikipediaLookup",[],0]]' title="{{ _('Wikipedia lookup (AI)') }}" aria-label="{{ _('Wikipedia lookup') }}">
+                <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+                {{ _("Wikipedia") }}
+            </button>
+                <button data-on-click='[["call","openAddDefinitionModal",[],0]]' class="btn btn-secondary">{{ _("🌐 Add Translation") }}</button>
+                {% if last_project_id %}
+                <button class="ai-btn" data-on-click='[["call","autoTranslateTerm",[],0]]' id="auto-translate-btn" title="{{ _('Auto-translate into all languages (AI)') }}" aria-label="{{ _('Auto-translate') }}">
+                <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+                {{ _("Auto-translate") }}
+            </button>
+                {% endif %}
+                <a href="/glossary/term/{{ term.id }}/edit?lang={{ lang }}" class="btn btn-secondary">{{ _("✏️ Edit") }}</a>
+                {% endif %}
+                <button data-on-click='[["call","openTermGraph",[],0]]' class="btn btn-secondary">{{ _("🕸️ Graph") }}</button>
+                {% if last_project_id %}
+                <button class="ai-btn" data-on-click='[["call","detectRelations",[],0]]' id="detect-relations-btn" title="{{ _('Detect semantic relations (AI)') }}" aria-label="{{ _('Detect Relations') }}">
+                <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+                {{ _("Detect Relations") }}
+            </button>
+                {% endif %}
+                {% if term.status == 'draft' and can_validate %}
+                <form method="POST" action="/glossary/term/{{ term.id }}/validate" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-success">{{ _("✓ Validate") }}</button>
+                </form>
+                {% endif %}
+                {% if term.status == 'validated' and can_validate %}
+                <form method="POST" action="/glossary/term/{{ term.id }}/archive" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-secondary" data-on-click='[["confirm","Archive this term?"]]'>{{ _("📦 Archive") }}</button>
+                </form>
+                {% endif %}
+                <a href="/glossary/term/{{ term.id }}/history" class="btn btn-secondary">{{ _("📜 History") }}</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Language tabs -->
+    <div class="lang-tabs">
+        {% for l in languages %}
+        <a href="?lang={{ l }}" class="lang-tab {% if lang == l %}active{% endif %}">
+            {{ l|upper }}
+            {% if l in definitions_by_lang %}<span class="dot"></span>{% endif %}
+        </a>
+        {% endfor %}
+    </div>
+
+    <!-- Definition -->
+    <div class="definition-card">
+        {% if definition %}
+        <div class="definition-main">
+            <h3>{{ _('Definition (%(lang)s)', lang=lang|upper) }}
+                {% if definition.auto_translated %}
+                <span class="auto-translated-badge" title="AI-generated translation — {{ definition.translation_model or 'AI' }}">{{ _("🤖 AI") }}</span>
+                {% endif %}
+            </h3>
+            <div class="rich-content">{{ definition.definition|rich_html }}</div>
+        </div>
+        {% if definition.example %}
+        <div class="definition-section">
+            <h4>{{ _("Example") }}</h4>
+            <div class="rich-content example">{{ definition.example|rich_html }}</div>
+        </div>
+        {% endif %}
+        {% if definition.source %}
+        <div class="definition-source"><strong>{{ _("Source:") }}</strong> {{ definition.source }}</div>
+        {% endif %}
+        {% else %}
+        <div class="empty-definition">
+            <p>{{ _("No definition available in %(lang)s.", lang=lang|upper) }}</p>
+            {% if can_edit %}
+            <button data-on-click='[["call","openAddDefinitionModal",[{{ (((lang)|string))|tojson }}],0]]' class="btn btn-primary">{{ _("+ Add Definition in %(lang)s", lang=lang|upper) }}</button>
+            {% if last_project_id and lang != 'en' %}
+            <button class="ai-btn" data-on-click='[["call","autoTranslateTerm",[{{ (((lang)|string))|tojson }}],0]]' title="{{ _('Auto-translate from EN (AI)') }}" aria-label="{{ _('Auto-translate from EN') }}" style="margin-left:0.5rem;">
+            <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+            {{ _("Auto-translate from EN") }}
+        </button>
+            {% endif %}
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="term-sidebar-grid">
+        <!-- Aliases / Synonyms -->
+        <div class="term-sidebar-card">
+            <h3>{{ _("Aliases / Synonyms") }} <span class="count">{{ aliases|length }}</span></h3>
+            {% if aliases %}
+            <ul class="alias-list">
+                {% for a in aliases %}
+                <li>
+                    <span>{{ a.term }}{% if a.abbreviation %} ({{ a.abbreviation }}){% endif %}</span>
+                    {% if can_edit %}
+                    <form method="POST" action="/glossary/term/{{ term.id }}/remove-alias/{{ a.id }}" style="display:inline;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="remove-btn" data-on-click='[["confirm","Remove this alias?"]]' aria-label="{{ _('Remove') }}">×</button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-muted text-sm">{{ _("No aliases defined.") }}</p>
+            {% endif %}
+            {% if can_edit %}
+            <form method="POST" action="/glossary/term/{{ term.id }}/add-alias" class="add-alias-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                <input type="text" name="alias_term" placeholder="{{ _('Add alias...') }}" required>
+                <button type="submit" class="btn btn-sm btn-primary">+</button>
+            </form>
+            {% endif %}
+        </div>
+
+        <!-- Semantic Relations -->
+        <div class="term-sidebar-card term-relations-card">
+            <h3>{{ _("Semantic Relations") }} <span class="count">{{ relations|length }}</span></h3>
+            
+            {% if relations %}
+            <div class="relations-grouped">
+                {% for rel_type, rel_list in relations_grouped.items() %}
+                <div class="relation-group">
+                    <h4 class="relation-type-header">{{ rel_type|replace('_', ' ')|title }}</h4>
+                    <ul class="relation-list">
+                        {% for r in rel_list %}
+                        <li>
+                            {% if r.direction == 'outgoing' %}
+                            <span class="rel-arrow">→</span>
+                            <a href="/glossary/term/{{ r.target_term_id }}">{{ r.target_term.term }}</a>
+                            {% else %}
+                            <a href="/glossary/term/{{ r.source_term_id }}">{{ r.source_term.term }}</a>
+                            <span class="rel-arrow">→</span>
+                            {% endif %}
+                            {% if can_edit %}
+                            <form method="POST" action="/glossary/term/{{ term.id }}/remove-relation/{{ r.id }}" style="display:inline;margin-left:auto;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                                <button type="submit" class="remove-btn" data-on-click='[["confirm","Remove this relation?"]]' aria-label="{{ _('Remove') }}">×</button>
+                            </form>
+                            {% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-muted text-sm">{{ _("No relations defined.") }}</p>
+            {% endif %}
+            
+            {% if can_edit %}
+            <button data-on-click='[["call","openAddRelationModal",[],0]]' class="btn btn-sm btn-secondary mt-sm" style="width:100%;">{{ _("+ Add Relation") }}</button>
+            {% endif %}
+        </div>
+
+        <!-- Metadata -->
+        <div class="term-sidebar-card">
+            <h3>{{ _("Details") }}</h3>
+            <dl class="meta-list">
+                <dt>{{ _("Type") }}</dt>
+                <dd>{{ term.term_type|title }}</dd>
+                <dt>{{ _("Owner") }}</dt>
+                <dd>{{ term.owner.display_name if term.owner else '—' }}</dd>
+                <dt>{{ _("Created") }}</dt>
+                <dd>{{ term.created_at.strftime('%Y-%m-%d') if term.created_at else '—' }}</dd>
+                <dt>{{ _("Updated") }}</dt>
+                <dd>{{ term.updated_at.strftime('%Y-%m-%d') if term.updated_at else '—' }}</dd>
+                {% if term.validated_at %}
+                <dt>{{ _("Validated") }}</dt>
+                <dd>{{ term.validated_at.strftime('%Y-%m-%d') }}</dd>
+                {% endif %}
+                {# R-SEM-7: Governance fields #}
+                <dt style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">{{ _("Status") }}</dt>
+                <dd>
+                    <span class="status-pill status-{{ term.status }}" style="font-size:12px;">{{ term.status }}</span>
+                    {% if term.status == 'draft' and can_edit %}
+                    <form method="POST" action="/glossary/term/{{ term.id }}/validate" style="display:inline;margin-left:6px;">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn btn-xs btn-success" style="padding:1px 7px;font-size:12px;">{{ _("✓ Validate") }}</button>
+                    </form>
+                    {% endif %}
+                </dd>
+                {% if term.status == 'draft' %}
+                <dt>{{ _("Pending review") }}</dt>
+                <dd style="color:var(--warning,#f59e0b);font-size:12px;">
+                    {{ _("⚠ Not injected in LLM prompts until validated") }}
+                </dd>
+                {% endif %}
+                <dt>{{ _("LLM readiness") }}</dt>
+                <dd style="font-size:12px;">
+                    {% set llm_score = 0 %}
+                    {% if term.status == 'validated' %}{% set llm_score = llm_score + 1 %}{% endif %}
+                    {% if term.definitions %}{% set llm_score = llm_score + 1 %}{% endif %}
+                    {% if term.abbreviation %}{% set llm_score = llm_score + 1 %}{% endif %}
+                    <span style="color:{% if llm_score >= 3 %}#34d399{% elif llm_score >= 2 %}#f59e0b{% else %}#ef4444{% endif %};">
+                        {% if llm_score >= 3 %}● Ready{% elif llm_score >= 2 %}◑ Partial{% else %}○ Not ready{% endif %}
+                    </span>
+                    <span style="color:var(--text-faint);margin-left:4px;">({{ llm_score }}/3)</span>
+                </dd>
+            </dl>
+            <div class="available-langs mt-sm">
+                <dt class="text-muted text-sm">{{ _("Definitions available:") }}</dt>
+                <dd class="lang-badges">
+                    {% for l in languages %}
+                    <span class="lang-badge {% if l in definitions_by_lang %}active{% endif %}">{{ l|upper }}</span>
+                    {% endfor %}
+                </dd>
+            </div>
+        </div>
+    </div>
+
+    <!-- Comments -->
+    <div class="comments-section" id="comments">
+        <h2>{{ _("Comments") }} <span class="count">{{ comment_count }}</span></h2>
+        {% for c in term.comments if not c.parent_comment_id %}
+        <div class="comment {% if c.comment_type == 'suggestion' %}comment-suggestion{% elif c.comment_type == 'question' %}comment-question{% endif %}">
+            <div class="comment-header">
+                <strong>{{ c.author.display_name if c.author else 'Unknown' }}</strong>
+                <span class="comment-type">{{ c.comment_type }}</span>
+                <span class="comment-date">{{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+            </div>
+            <div class="comment-body">{{ c.content }}</div>
+        </div>
+        {% endfor %}
+        
+        <form method="POST" action="/glossary/term/{{ term.id }}/comment" class="add-comment-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <select name="comment_type" class="form-control" style="width:auto;margin-bottom:0.5rem;">
+                <option value="comment">{{ _("💬 Comment") }}</option>
+                <option value="suggestion">{{ _("💡 Suggestion") }}</option>
+                <option value="question">{{ _("❓ Question") }}</option>
+            </select>
+            <textarea name="content" rows="3" placeholder="{{ _('Add a comment...') }}" required class="form-control"></textarea>
+            <button type="submit" class="btn btn-primary mt-sm">{{ _("Post") }}</button>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Add Definition -->
+<div id="add-definition-modal" class="modal hidden">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>{{ _("Add Translation") }}</h3>
+            <button data-on-click='[["call","closeModal",["add-definition-modal"],0]]' class="modal-close" aria-label="{{ _('Close') }}">×</button>
+        </div>
+        <form method="POST" action="/glossary/term/{{ term.id }}/add-definition">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>{{ _("Language") }}</label>
+                    <select name="language" id="def-language" class="form-control" required>
+                        {% for l in languages %}
+                        {% if l not in definitions_by_lang %}
+                        <option value="{{ l }}">{{ l|upper }} - {{ {'en':'English','fr':'Français','nl':'Nederlands','de':'Deutsch','es':'Español','it':'Italiano','pt':'Português'}[l] }}</option>
+                        {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>{{ _("Definition *") }}</label>
+                    <textarea name="definition" rows="3" required class="form-control" placeholder="{{ _('Definition in selected language...') }}"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group form-group-grow">
+                        <label>{{ _("Example") }}</label>
+                        <input type="text" name="example" class="form-control" placeholder="{{ _('Usage example...') }}">
+                    </div>
+                    <div class="form-group">
+                        <label>{{ _("Source") }}</label>
+                        <input type="text" name="source" class="form-control" placeholder="{{ _('e.g., ISO 8000') }}">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" data-on-click='[["call","closeModal",["add-definition-modal"],0]]' class="btn btn-secondary">{{ _("Cancel") }}</button>
+                <button type="submit" class="btn btn-primary">{{ _("Add Definition") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Add Relation -->
+<div id="add-relation-modal" class="modal hidden">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>{{ _("Add Semantic Relation") }}</h3>
+            <button data-on-click='[["call","closeModal",["add-relation-modal"],0]]' class="modal-close" aria-label="{{ _('Close') }}">×</button>
+        </div>
+        <form method="POST" action="/glossary/term/{{ term.id }}/add-relation" id="add-relation-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>{{ _("Relation Type") }}</label>
+                    <select name="relation_type" class="form-control" required>
+                        <optgroup label="Hierarchical">
+                            <option value="broader">{{ _("broader — more generic term") }}</option>
+                            <option value="narrower">{{ _("narrower — more specific term") }}</option>
+                        </optgroup>
+                        <optgroup label="Associative">
+                            <option value="related">{{ _("related — associated concept") }}</option>
+                            <option value="synonym">{{ _("synonym — equivalent term") }}</option>
+                        </optgroup>
+                        <optgroup label="Abbreviation">
+                            <option value="abbreviation_of">{{ _("abbreviation of — is the acronym for") }}</option>
+                            <option value="has_abbreviation">{{ _("has abbreviation — has acronym") }}</option>
+                        </optgroup>
+                        <optgroup label="Composition">
+                            <option value="part_of">{{ _("part of — is a component of") }}</option>
+                            <option value="has_part">{{ _("has part — contains") }}</option>
+                        </optgroup>
+                        <optgroup label="Reference">
+                            <option value="defined_by">{{ _("defined by — defined in standard/norm") }}</option>
+                            <option value="defines">{{ _("defines — provides definition for") }}</option>
+                        </optgroup>
+                        <optgroup label="Usage">
+                            <option value="used_in">{{ _("used in — used in context/process") }}</option>
+                            <option value="uses">{{ _("uses — utilizes") }}</option>
+                        </optgroup>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>{{ _("Target Term") }}</label>
+                    <div class="term-search-wrapper">
+                        <input type="text" id="target-term-search" class="form-control" placeholder="{{ _('Search for a term...') }}" autocomplete="off">
+                        <input type="hidden" name="target_term_id" id="target-term-id" required>
+                        <div id="term-suggestions" class="suggestions-dropdown hidden"></div>
+                    </div>
+                    <p class="text-sm text-muted mt-xs">{{ _("Start typing to search existing terms") }}</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" data-on-click='[["call","closeModal",["add-relation-modal"],0]]' class="btn btn-secondary">{{ _("Cancel") }}</button>
+                <button type="submit" class="btn btn-primary">{{ _("Add Relation") }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Wikipedia Lookup -->
+<div id="wikipedia-modal" class="modal hidden">
+    <div class="modal-content" style="max-width:700px;">
+        <div class="modal-header">
+            <h3>{{ _("🔍 Wikipedia Lookup —") }} <span id="wiki-term-name">{{ term.term }}</span></h3>
+            <button data-on-click='[["call","closeModal",["wikipedia-modal"],0]]' class="modal-close" aria-label="{{ _('Close') }}">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="wiki-controls">
+                <div class="form-row" style="align-items:flex-end;">
+                    <div class="form-group form-group-grow">
+                        <label>{{ _("Search term") }}</label>
+                        <input type="text" id="wiki-search-term" class="form-control" value="{{ term.term }}">
+                    </div>
+                    <div class="form-group">
+                        <label>{{ _("Language") }}</label>
+                        <select id="wiki-lang" class="form-control">
+                            {% for l in languages %}
+                            <option value="{{ l }}" {% if lang == l %}selected{% endif %}>{{ l|upper }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <button data-on-click='[["call","doWikipediaSearch",[],0]]' class="btn btn-primary" id="wiki-search-btn">{{ _("Search") }}</button>
+                    </div>
+                </div>
+            </div>
+            <!-- Cross-scope matches -->
+            <div id="wiki-cross-scope" class="wiki-cross-scope hidden">
+                <div class="cross-scope-header">{{ _("📋 This term exists in other scopes") }}</div>
+                <div id="wiki-cross-scope-list"></div>
+            </div>
+            <div id="wiki-loading" class="wiki-status hidden">
+                <span class="spinner"></span> {{ _("Searching Wikipedia…") }}
+            </div>
+            <div id="wiki-error" class="wiki-status wiki-error hidden"></div>
+            <div id="wiki-empty" class="wiki-status hidden">
+                {{ _("No definitions found on Wikipedia for this term in this language.") }}
+            </div>
+            <div id="wiki-results" class="wiki-results hidden"></div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" data-on-click='[["call","closeModal",["wikipedia-modal"],0]]' class="btn btn-secondary">{{ _("Cancel") }}</button>
+            <button type="button" data-on-click='[["call","importWikipediaDefinition",[],0]]' class="btn btn-primary" id="wiki-import-btn" disabled>{{ _("Import Selected") }}</button>
+        </div>
+    </div>
+</div>
+
+<style>
+.term-detail { max-width:1000px; }
+.term-header { margin-bottom:1.5rem; }
+.term-title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; }
+.term-header h1 { margin-bottom:0.5rem; }
+.term-header .term-abbr { color:var(--text-muted); font-weight:400; }
+.term-meta { display:flex; gap:0.5rem; flex-wrap:wrap; }
+.term-actions { display:flex; gap:0.3rem; flex-wrap:wrap; }
+.status-pill { padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem; text-transform:uppercase; }
+.status-pill.status-draft { background:rgba(251,191,36,0.15); color:var(--warning); }
+.status-pill.status-validated { background:rgba(52,211,153,0.15); color:var(--success); }
+.status-pill.status-archived { background:var(--surface-2); color:var(--text-faint); }
+.domain-badge { background:var(--govern-bg); color:var(--govern); padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem; }
+.tag-badge { background:var(--surface-2); color:var(--text-muted); padding:0.15rem 0.5rem; border-radius:10px; font-size:0.75rem; }
+
+.lang-tabs { display:flex; gap:0.3rem; margin-bottom:1rem; flex-wrap:wrap; }
+.lang-tab { padding:0.4rem 0.8rem; border-radius:var(--radius-sm); font-size:0.8rem; text-decoration:none; color:var(--text-muted); }
+.lang-tab:hover { background:var(--surface-2); }
+.lang-tab.active { background:var(--surface-3); color:var(--text); font-weight:500; }
+.lang-tab .dot { width:6px; height:6px; background:var(--success); border-radius:50%; display:inline-block; margin-left:4px; vertical-align:middle; }
+
+.definition-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1.5rem; margin-bottom:1.5rem; }
+.definition-main h3 { margin-bottom:0.5rem; font-size:0.9rem; color:var(--text-muted); }
+.definition-main p { font-size:1rem; line-height:1.6; }
+.definition-section { margin-top:1.25rem; padding-top:1rem; border-top:1px solid var(--border); }
+.definition-section h4 { font-size:0.82rem; color:var(--text-muted); margin-bottom:0.4rem; }
+.definition-source { margin-top:1rem; font-size:0.8rem; color:var(--text-faint); }
+.example { font-style:italic; background:var(--surface-2); padding:0.75rem; border-radius:var(--radius-sm); }
+.empty-definition { text-align:center; padding:2rem; color:var(--text-muted); }
+.auto-translated-badge { display:inline-block; font-size:0.75rem; font-weight:600; padding:0.15rem 0.4rem; border-radius:4px; background:var(--surface-3); color:var(--text-muted); border:1px solid var(--border); margin-left:0.5rem; vertical-align:middle; cursor:help; }
+.term-sidebar-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:1rem; margin-bottom:2rem; }
+.term-sidebar-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1rem; }
+.term-sidebar-card h3 { font-size:0.9rem; margin-bottom:0.75rem; display:flex; justify-content:space-between; align-items:center; }
+.term-sidebar-card .count { background:var(--surface-2); padding:0.1rem 0.5rem; border-radius:10px; font-size:0.75rem; font-weight:normal; }
+
+.alias-list, .relation-list { list-style:none; padding:0; margin:0; }
+.alias-list li, .relation-list li { display:flex; align-items:center; gap:0.4rem; padding:0.4rem 0; border-bottom:1px solid var(--border); font-size:0.85rem; }
+.alias-list li:last-child, .relation-list li:last-child { border-bottom:none; }
+.remove-btn { background:none; border:none; color:var(--text-faint); cursor:pointer; font-size:1.1rem; padding:0 0.3rem; }
+.remove-btn:hover { color:var(--danger); }
+
+.relation-group { margin-bottom:0.75rem; }
+.relation-type-header { font-size:0.75rem; color:var(--primary-light); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:0.3rem; padding:0.2rem 0.4rem; background:var(--surface-2); border-radius:4px; }
+.rel-arrow { color:var(--text-faint); font-size:0.8rem; }
+
+.add-alias-form { display:flex; gap:0.3rem; margin-top:0.75rem; }
+.add-alias-form input { flex:1; padding:0.35rem 0.5rem; font-size:0.82rem; }
+
+.meta-list { display:grid; grid-template-columns:auto 1fr; gap:0.3rem 0.75rem; font-size:0.82rem; }
+.meta-list dt { color:var(--text-muted); }
+.meta-list dd { margin:0; }
+
+.lang-badges { display:flex; gap:0.25rem; flex-wrap:wrap; margin-top:0.25rem; }
+.lang-badge { font-size:0.75rem; padding:0.15rem 0.4rem; border-radius:4px; background:var(--surface-2); color:var(--text-faint); }
+.lang-badge.active { background:var(--success); color:#fff; }
+
+.comments-section { margin-top:1rem; }
+.comments-section h2 { font-size:1.1rem; margin-bottom:1rem; display:flex; align-items:center; gap:0.5rem; }
+.comment { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1rem; margin-bottom:0.75rem; }
+.comment-suggestion { border-left:3px solid var(--warning); }
+.comment-question { border-left:3px solid var(--primary-light); }
+.comment-header { display:flex; gap:0.5rem; align-items:center; margin-bottom:0.5rem; font-size:0.82rem; }
+.comment-type { background:var(--surface-2); padding:0.1rem 0.4rem; border-radius:6px; font-size:0.75rem; }
+.comment-date { color:var(--text-faint); }
+.comment-body { font-size:0.9rem; line-height:1.5; }
+.add-comment-form { margin-top:1.5rem; }
+
+/* Modals */
+.modal { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:500; }
+.modal.hidden { display:none; }
+.modal-content { background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-lg); width:90%; max-width:500px; max-height:90vh; overflow-y:auto; }
+.modal-header { display:flex; justify-content:space-between; align-items:center; padding:1rem 1.25rem; border-bottom:1px solid var(--border); }
+.modal-header h3 { margin:0; font-size:1.1rem; }
+.modal-close { background:none; border:none; font-size:1.5rem; color:var(--text-muted); cursor:pointer; }
+.modal-close:hover { color:var(--text); }
+.modal-body { padding:1.25rem; }
+.modal-footer { padding:1rem 1.25rem; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:0.5rem; }
+
+.form-group { margin-bottom:1rem; }
+.form-group label { display:block; font-size:0.82rem; font-weight:500; margin-bottom:0.3rem; color:var(--text-muted); }
+.form-row { display:flex; gap:1rem; }
+.form-group-grow { flex:1; }
+
+.term-search-wrapper { position:relative; }
+.suggestions-dropdown { position:absolute; top:100%; left:0; right:0; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm); max-height:200px; overflow-y:auto; z-index:550; box-shadow:var(--shadow-md); }
+.suggestions-dropdown.hidden { display:none; }
+.suggestion-item { padding:0.5rem 0.75rem; cursor:pointer; font-size:0.85rem; border-bottom:1px solid var(--border); }
+.suggestion-item:last-child { border-bottom:none; }
+.suggestion-item:hover { background:var(--surface-2); }
+.suggestion-item .term-type { font-size:0.75rem; color:var(--text-faint); margin-left:0.5rem; }
+
+.btn-success { background:var(--success); color:#fff; }
+.btn-success:hover { filter:brightness(1.1); }
+.mt-xs { margin-top:0.25rem; }
+.mt-sm { margin-top:0.5rem; }
+
+/* Wikipedia Lookup */
+.wiki-controls { margin-bottom:1rem; }
+.wiki-status { text-align:center; padding:1.5rem; color:var(--text-muted); font-size:0.9rem; }
+.wiki-status.hidden { display:none; }
+.wiki-error { color:var(--danger); }
+.wiki-results.hidden { display:none; }
+
+.wiki-result-item { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1rem; margin-bottom:0.75rem; cursor:pointer; transition:border-color 0.15s, box-shadow 0.15s; }
+.wiki-result-item:hover { border-color:var(--primary-light); }
+.wiki-result-item.selected { border-color:var(--primary); box-shadow:0 0 0 2px rgba(99,102,241,0.25); }
+.wiki-result-header { display:flex; align-items:flex-start; gap:0.75rem; margin-bottom:0.5rem; }
+.wiki-result-check { margin-top:0.15rem; width:18px; height:18px; accent-color:var(--primary); flex-shrink:0; }
+.wiki-result-title { font-weight:600; font-size:0.95rem; }
+.wiki-result-desc { font-size:0.78rem; color:var(--text-muted); margin-top:0.15rem; }
+.wiki-result-extract { font-size:0.85rem; line-height:1.55; color:var(--text); max-height:120px; overflow-y:auto; margin-top:0.5rem; padding:0.6rem; background:var(--surface-2); border-radius:var(--radius-sm); }
+.wiki-result-footer { display:flex; justify-content:space-between; align-items:center; margin-top:0.5rem; font-size:0.75rem; color:var(--text-faint); }
+.wiki-result-footer a { color:var(--primary-light); text-decoration:none; }
+.wiki-result-footer a:hover { text-decoration:underline; }
+
+.spinner { display:inline-block; width:16px; height:16px; border:2px solid var(--border); border-top-color:var(--primary); border-radius:50%; animation:spin 0.6s linear infinite; vertical-align:middle; margin-right:0.4rem; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* Cross-scope matches */
+.wiki-cross-scope { margin-bottom:1rem; }
+.wiki-cross-scope.hidden { display:none; }
+.cross-scope-header { font-size:0.85rem; font-weight:600; color:var(--warning); margin-bottom:0.5rem; }
+.cross-scope-item { display:flex; align-items:flex-start; justify-content:space-between; gap:0.5rem; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.6rem 0.75rem; margin-bottom:0.4rem; }
+.cross-scope-info { flex:1; }
+.cross-scope-scope { font-size:0.75rem; color:var(--primary-light); font-weight:500; }
+.cross-scope-def { font-size:0.8rem; color:var(--text-muted); margin-top:0.2rem; line-height:1.4; }
+.cross-scope-import { flex-shrink:0; }
+</style>
+
+<script nonce="{{ csp_nonce() }}">
+Object.assign((window.__T = window.__T || {}), {{ {"Import copy": _("Import copy"), "View on Wikipedia \u2197": _("View on Wikipedia \u2197")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+Object.assign((window.__T = window.__T || {}), {{ {"Please select a target term from the search results.": _("Please select a target term from the search results."), "No definition to import.": _("No definition to import."), "Importing\u2026": _("Importing\u2026"), "Import Selected": _("Import Selected"), "Usage detection requires a project context. Open this term from a project view.": _("Usage detection requires a project context. Open this term from a project view."), "Usage detection requires a project context. Open the glossary from a project first.": _("Usage detection requires a project context. Open the glossary from a project first."), "Detect Relations": _("Detect Relations"), "Error detecting relations": _("Error detecting relations"), "All languages already translated": _("All languages already translated")} | tojson }}); window._t = window._t || function(k) { return window.__T[k] || k; };
+
+function openAddDefinitionModal(lang) {
+    document.getElementById('add-definition-modal').classList.remove('hidden');
+    if (lang) {
+        const sel = document.getElementById('def-language');
+        if (sel) sel.value = lang;
+    }
+}
+
+function openAddRelationModal() {
+    document.getElementById('add-relation-modal').classList.remove('hidden');
+    document.getElementById('target-term-search').value = '';
+    document.getElementById('target-term-id').value = '';
+}
+
+function closeModal(id) {
+    document.getElementById(id).classList.add('hidden');
+}
+
+// Close modal on backdrop click
+document.querySelectorAll('.modal').forEach(modal => {
+    modal.addEventListener('click', function(e) {
+        if (e.target === this) closeModal(this.id);
+    });
+});
+
+// Term search for relations
+const searchInput = document.getElementById('target-term-search');
+const suggestions = document.getElementById('term-suggestions');
+const targetIdInput = document.getElementById('target-term-id');
+
+if (searchInput) {
+    const _projectDomains = {{ (project_domains or [])|tojson }};
+    const _domainsParam = _projectDomains.length > 0 ? '&domains=' + encodeURIComponent(_projectDomains.join(',')) : '';
+    let debounce;
+    searchInput.addEventListener('input', function() {
+        clearTimeout(debounce);
+        const q = this.value.trim();
+        if (q.length < 2) {
+            suggestions.classList.add('hidden');
+            return;
+        }
+        debounce = setTimeout(() => {
+            apiFetch('/glossary/api/search?q=' + encodeURIComponent(q) + '&limit=10' + _domainsParam)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.results || data.results.length === 0) {
+                        suggestions.innerHTML = '<div class="suggestion-item" style="color:var(--text-muted);">No terms found</div>';
+                        suggestions.classList.remove('hidden');
+                        return;
+                    }
+                    const currentTermId = {{ term.id }};
+                    const filtered = data.results.filter(t => t.id !== currentTermId);
+                    if (filtered.length === 0) {
+                        suggestions.innerHTML = '<div class="suggestion-item" style="color:var(--text-muted);">No other terms found</div>';
+                    } else {
+                        suggestions.innerHTML = filtered
+                            .map(t => `<div class="suggestion-item" data-id="${Number(t.id)}" data-term="${escapeHtml(t.term || '')}">${escapeHtml(t.term || '')}${t.abbreviation ? ' (' + escapeHtml(t.abbreviation) + ')' : ''}<span class="term-type">${escapeHtml(t.term_type || '')}</span></div>`)
+                            .join('');
+                    }
+                    suggestions.classList.remove('hidden');
+                })
+                .catch(() => {
+                    suggestions.classList.add('hidden');
+                });
+        }, 200);
+    });
+    
+    suggestions.addEventListener('click', function(e) {
+        const item = e.target.closest('.suggestion-item');
+        if (item && item.dataset.id) {
+            searchInput.value = item.dataset.term;
+            targetIdInput.value = item.dataset.id;
+            suggestions.classList.add('hidden');
+        }
+    });
+    
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('.term-search-wrapper')) {
+            suggestions.classList.add('hidden');
+        }
+    });
+}
+
+// Form validation
+document.getElementById('add-relation-form')?.addEventListener('submit', function(e) {
+    if (!targetIdInput.value) {
+        e.preventDefault();
+        alert(_t('Please select a target term from the search results.'));
+        searchInput.focus();
+    }
+});
+
+// ── Wikipedia Lookup ──
+
+const TERM_ID = {{ term.id }};
+let wikiSelectedIndex = null;
+let wikiResults = [];
+
+function openWikipediaLookup() {
+    document.getElementById('wikipedia-modal').classList.remove('hidden');
+    document.getElementById('wiki-search-term').value = '{{ term.term }}';
+    document.getElementById('wiki-lang').value = '{{ lang }}';
+    wikiSelectedIndex = null;
+    wikiResults = [];
+    document.getElementById('wiki-results').classList.add('hidden');
+    document.getElementById('wiki-error').classList.add('hidden');
+    document.getElementById('wiki-empty').classList.add('hidden');
+    document.getElementById('wiki-import-btn').disabled = true;
+    document.getElementById('wiki-cross-scope').classList.add('hidden');
+    // Cross-scope check first, then auto-search Wikipedia
+    doCrossScopeCheck();
+    doWikipediaSearch();
+}
+
+function doCrossScopeCheck() {
+    const termName = {{ term.term | tojson }}.trim();
+    const lang = document.getElementById('wiki-lang').value;
+    const excludeParam = `&exclude_domains=${encodeURIComponent({{ (term.domain or "") | tojson }})}`;
+
+    apiFetch(`/api/v1/glossary/cross-domain-search?term=${encodeURIComponent(termName)}&lang=${lang}${excludeParam}`)
+        .then(r => r.json())
+        .then(data => {
+            const results = data.data || [];
+            const container = document.getElementById('wiki-cross-scope');
+            const list = document.getElementById('wiki-cross-scope-list');
+            if (results.length === 0) {
+                container.classList.add('hidden');
+                return;
+            }
+            list.innerHTML = results.map(r => `
+                <div class="cross-scope-item">
+                    <div class="cross-scope-info">
+                        <div class="cross-scope-scope">${escapeHtml(r.domain)}</div>
+                        <div class="cross-scope-def">${r.definition_preview ? escapeHtml(r.definition_preview) : '<em>No definition</em>'}</div>
+                    </div>
+                    <button class="btn btn-sm btn-secondary cross-scope-import" data-on-click="${dataOn([["call","importFromScope",[((r.term_id)),String(r.domain)],0]])}">${_t('Import copy')}</button>
+                </div>
+            `).join('');
+            container.classList.remove('hidden');
+        })
+        .catch(() => {});
+}
+
+function importFromScope(sourcTermId, scopeName) {
+    if (!confirm(`Import a copy of this definition from "${scopeName}"? The copy will be independent.`)) return;
+    // Fetch the source term's full definition and POST it
+    const lang = document.getElementById('wiki-lang').value;
+    apiFetch(`/api/v1/glossary/terms/${sourcTermId}?lang=${lang}`)
+        .then(r => r.json())
+        .then(data => {
+            const termData = data.data;
+            const def = termData.definitions?.[lang] || Object.values(termData.definitions || {})[0];
+            if (!def) { alert(_t('No definition to import.')); return; }
+
+            const formData = new FormData();
+            formData.append('language', lang);
+            formData.append('definition', def.definition || def.text || '');
+            formData.append('source', `Imported from scope: ${scopeName}`);
+
+            return apiFetch(`/glossary/term/${TERM_ID}/import-wikipedia`, {
+                method: 'POST', body: formData, redirect: 'follow',
+            });
+        })
+        .then(resp => {
+            if (resp && resp.redirected) window.location.href = resp.url;
+            else if (resp && resp.ok) window.location.reload();
+        })
+        .catch(err => alert('Error importing: ' + err.message));
+}
+
+function doWikipediaSearch() {
+    const searchTerm = document.getElementById('wiki-search-term').value.trim();
+    const lang = document.getElementById('wiki-lang').value;
+    if (!searchTerm) return;
+
+    const loading = document.getElementById('wiki-loading');
+    const errorDiv = document.getElementById('wiki-error');
+    const emptyDiv = document.getElementById('wiki-empty');
+    const resultsDiv = document.getElementById('wiki-results');
+    const searchBtn = document.getElementById('wiki-search-btn');
+
+    // Reset state
+    loading.classList.remove('hidden');
+    errorDiv.classList.add('hidden');
+    emptyDiv.classList.add('hidden');
+    resultsDiv.classList.add('hidden');
+    searchBtn.disabled = true;
+    wikiSelectedIndex = null;
+    wikiResults = [];
+    document.getElementById('wiki-import-btn').disabled = true;
+
+    apiFetch(`/api/v1/glossary/terms/${TERM_ID}/wikipedia-lookup?lang=${encodeURIComponent(lang)}&limit=5&q=${encodeURIComponent(searchTerm)}`)
+        .then(r => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.json();
+        })
+        .then(data => {
+            loading.classList.add('hidden');
+            searchBtn.disabled = false;
+            wikiResults = data.data || [];
+
+            if (wikiResults.length === 0) {
+                emptyDiv.classList.remove('hidden');
+                return;
+            }
+
+            resultsDiv.innerHTML = wikiResults.map((def, idx) => `
+                <div class="wiki-result-item" data-idx="${idx}" data-on-click="${dataOn([["call","selectWikiResult",[((idx))],0]])}">
+                    <div class="wiki-result-header">
+                        <input type="checkbox" class="wiki-result-check" id="wiki-check-${idx}"
+                               ${idx === 0 ? '' : ''} data-on-change="${dataOn([["call","selectWikiResult",[((idx))],0]])}">
+                        <div>
+                            <div class="wiki-result-title">${escapeHtml(def.title)}</div>
+                            ${def.description ? `<div class="wiki-result-desc">${escapeHtml(def.description)}</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="wiki-result-extract">${escapeHtml(def.extract)}</div>
+                    <div class="wiki-result-footer">
+                        <span>${escapeHtml(def.source)}</span>
+                        <a href="${escapeHtml(def.url)}" target="_blank" rel="noopener">${_t('View on Wikipedia ↗')}</a>
+                    </div>
+                </div>
+            `).join('');
+            resultsDiv.classList.remove('hidden');
+        })
+        .catch(err => {
+            loading.classList.add('hidden');
+            searchBtn.disabled = false;
+            errorDiv.textContent = 'Error searching Wikipedia: ' + err.message;
+            errorDiv.classList.remove('hidden');
+        });
+}
+
+function selectWikiResult(idx) {
+    // Deselect previous
+    document.querySelectorAll('.wiki-result-item').forEach(el => {
+        el.classList.remove('selected');
+        const cb = el.querySelector('.wiki-result-check');
+        if (cb) cb.checked = false;
+    });
+
+    // If clicking same, deselect
+    if (wikiSelectedIndex === idx) {
+        wikiSelectedIndex = null;
+        document.getElementById('wiki-import-btn').disabled = true;
+        return;
+    }
+
+    // Select new
+    wikiSelectedIndex = idx;
+    const item = document.querySelector(`.wiki-result-item[data-idx="${idx}"]`);
+    if (item) {
+        item.classList.add('selected');
+        const cb = item.querySelector('.wiki-result-check');
+        if (cb) cb.checked = true;
+    }
+    document.getElementById('wiki-import-btn').disabled = false;
+}
+
+function importWikipediaDefinition() {
+    if (wikiSelectedIndex === null || !wikiResults[wikiSelectedIndex]) return;
+
+    const def = wikiResults[wikiSelectedIndex];
+    const lang = document.getElementById('wiki-lang').value;
+    const importBtn = document.getElementById('wiki-import-btn');
+    importBtn.disabled = true;
+    importBtn.textContent = _t('Importing…');
+
+    // Build form data and POST to import-wikipedia endpoint (supports upsert)
+    const formData = new FormData();
+    formData.append('language', lang);
+    formData.append('definition', def.extract);
+    formData.append('definition', def.extract);
+    formData.append('source', def.source + ' — ' + def.url);
+
+    apiFetch(`/glossary/term/${TERM_ID}/import-wikipedia`, {
+        method: 'POST',
+        body: formData,
+        redirect: 'follow',
+    })
+    .then(resp => {
+        if (resp.redirected) {
+            window.location.href = resp.url;
+        } else if (resp.ok) {
+            window.location.reload();
+        } else {
+            throw new Error(`HTTP ${resp.status}`);
+        }
+    })
+    .catch(err => {
+        importBtn.disabled = false;
+        importBtn.textContent = _t('Import Selected');
+        alert('Error importing definition: ' + err.message);
+    });
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+
+// ── Enhanced Term Relationship Graph (Semantic Usage Graph) ──
+const GRAPH_CONFIG = {
+    centerId: {{ term.id }},
+    centerTerm: {{ term.term|tojson }},
+    projectId: {{ last_project_id|tojson if last_project_id else 'null' }},
+    apiBase: '/api/v1/glossary',
+
+    // Category visual encoding
+    categories: {
+        hierarchical: { color: '#3B6FE8', dash: null,      label: 'Hierarchical' },
+        equivalence:  { color: '#C47B0C', dash: '6,3',     label: 'Equivalence'  },
+        associative:  { color: '#9498AE', dash: '3,3',     label: 'Associative'  },
+        usage:        { color: '#0F9B7E', dash: null,      label: 'Usage (auto)' },
+        evidence:     { color: '#818cf8', dash: '8,3,2,3', label: 'Document'     },
+    },
+    activeCategories: new Set(['hierarchical', 'equivalence', 'associative', 'usage', 'evidence']),
+    showAuto: true,
+    depth: 1,
+    currentCenter: {{ term.id }},  // tracks which term the graph is centered on
+    history: [],                    // navigation history for back button
+};
+
+let graphSim = null;
+
+function openTermGraph() {
+    GRAPH_CONFIG.currentCenter = GRAPH_CONFIG.centerId;
+    GRAPH_CONFIG.history = [];
+    const titleEl = document.getElementById('graph-modal-title');
+    if (titleEl) titleEl.textContent = `${GRAPH_CONFIG.centerTerm} — Relationship Graph`;
+    document.getElementById('term-graph-modal').classList.remove('hidden');
+    loadTermGraph();
+}
+function closeTermGraph() {
+    document.getElementById('term-graph-modal').classList.add('hidden');
+    if (graphSim) { graphSim.stop(); graphSim = null; }
+}
+
+function loadTermGraph() {
+    const container = document.getElementById('term-graph-container');
+    container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);">Loading…</div>';
+
+    const center = GRAPH_CONFIG.currentCenter;
+    const cats = [...GRAPH_CONFIG.activeCategories].join(',');
+    let url;
+    if (GRAPH_CONFIG.projectId) {
+        url = `${GRAPH_CONFIG.apiBase}/projects/${GRAPH_CONFIG.projectId}/graph?center_term_id=${center}&depth=${GRAPH_CONFIG.depth}&include_auto=${GRAPH_CONFIG.showAuto}&categories=${cats}`;
+    } else {
+        url = `/glossary/term/${center}/graph-data?depth=${GRAPH_CONFIG.depth}`;
+    }
+
+    // Update depth buttons visual state
+    document.querySelectorAll('[data-graph-depth]').forEach(b => {
+        b.classList.toggle('btn-active', parseInt(b.dataset.graphDepth) === GRAPH_CONFIG.depth);
+    });
+
+    // Update back button visibility
+    const backBtn = document.getElementById('graph-back-btn');
+    if (backBtn) backBtn.style.display = GRAPH_CONFIG.history.length > 0 ? 'inline-flex' : 'none';
+
+    apiFetch(url)
+        .then(r => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.json();
+        })
+        .then(resp => {
+            const data = resp.data || resp;
+            // Normalise node IDs: project graph returns "term_42" strings, legacy returns ints.
+            // Convert all to int so D3 forceLink can match source/target consistently.
+            const nodes = (data.nodes || []).map(n => ({
+                ...n,
+                id: typeof n.id === 'string' && n.id.startsWith('term_')
+                    ? parseInt(n.id.replace('term_', ''), 10)
+                    : n.id
+            }));
+            const links = (data.links || []).map(l => ({
+                ...l,
+                source: typeof l.source === 'string' && String(l.source).startsWith('term_')
+                    ? parseInt(String(l.source).replace('term_', ''), 10)
+                    : l.source,
+                target: typeof l.target === 'string' && String(l.target).startsWith('term_')
+                    ? parseInt(String(l.target).replace('term_', ''), 10)
+                    : l.target,
+            }));
+            if (nodes.length <= 1 && GRAPH_CONFIG.projectId) {
+                // Project-scoped graph returned empty — may be a domain mismatch.
+                // Fallback to legacy endpoint which has no domain restriction.
+                console.log('Project graph empty, falling back to legacy…');
+                return apiFetch(`/glossary/term/${center}/graph-data?depth=${GRAPH_CONFIG.depth}`)
+                    .then(r2 => r2.ok ? r2.json() : Promise.reject('fallback failed'))
+                    .then(legacyData => {
+                        const ln = legacyData.nodes || [];
+                        const ll = legacyData.links || [];
+                        if (ln.length <= 1) {
+                            container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);">No connected terms found.</div>';
+                            return;
+                        }
+                        const nd1 = _normaliseGraphData(ln, ll); renderEnhancedGraph(nd1);
+                    });
+            }
+            if (nodes.length <= 1) {
+                container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);">No connected terms found.</div>';
+                return;
+            }
+            renderEnhancedGraph({ nodes, links, stats: data.stats });
+        })
+        .catch(err => {
+            console.error('Graph load error:', err);
+            if (GRAPH_CONFIG.projectId) {
+                console.log('Falling back to legacy graph endpoint…');
+                apiFetch(`/glossary/term/${center}/graph-data?depth=${GRAPH_CONFIG.depth}`)
+                    .then(r => r.ok ? r.json() : Promise.reject('fallback failed'))
+                    .then(data => {
+                        const nodes = data.nodes || [];
+                        const links = data.links || [];
+                        if (nodes.length <= 1) {
+                            container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);">No connected terms found.</div>';
+                            return;
+                        }
+                        const nd2 = _normaliseGraphData(nodes, links); renderEnhancedGraph(nd2);
+                    })
+                    .catch(() => {
+                        container.innerHTML = '<div style="color:var(--danger);text-align:center;padding:2rem;">Error loading graph</div>';
+                    });
+            } else {
+                container.innerHTML = '<div style="color:var(--danger);text-align:center;padding:2rem;">Error loading graph</div>';
+            }
+        });
+}
+
+function _normaliseGraphData(nodes, links) {
+    const nn = (nodes || []).map(n => ({
+        ...n,
+        id: typeof n.id === 'string' && n.id.startsWith('term_')
+            ? parseInt(n.id.replace('term_', ''), 10) : n.id
+    }));
+    const ll = (links || []).map(l => ({
+        ...l,
+        source: typeof l.source === 'string' && String(l.source).startsWith('term_')
+            ? parseInt(String(l.source).replace('term_', ''), 10) : l.source,
+        target: typeof l.target === 'string' && String(l.target).startsWith('term_')
+            ? parseInt(String(l.target).replace('term_', ''), 10) : l.target,
+    }));
+    return { nodes: nn, links: ll };
+}
+
+function renderEnhancedGraph(data) {
+    const container = document.getElementById('term-graph-container');
+    container.innerHTML = '';
+    // Defer render one frame so the modal animation completes and
+    // the container has its actual dimensions (fixes clientWidth/Height = 0).
+    requestAnimationFrame(() => _doRenderGraph(data, container));
+}
+function _doRenderGraph(data, container) {
+    let width = container.clientWidth;
+    let height = container.clientHeight;
+    // Fallback dimensions if the container still has no size (hidden parent)
+    if (!width)  width  = container.closest('.dialog')?.clientWidth  || 800;
+    if (!height) height = container.closest('.dialog')?.clientHeight || 500;
+    const cfg = GRAPH_CONFIG;
+
+    // Build set of valid node IDs and filter links to prevent D3 "node not found" errors
+    const nodeIds = new Set(data.nodes.map(n => n.id));
+    data.links = data.links.filter(l => {
+        const src = (typeof l.source === 'object') ? l.source.id : l.source;
+        const tgt = (typeof l.target === 'object') ? l.target.id : l.target;
+        return nodeIds.has(src) && nodeIds.has(tgt);
+    });
+
+    // Resolve node ID — project graph uses "term_42", legacy uses int
+    const resolveId = d => (typeof d.id === 'string' && d.id.startsWith('term_'))
+        ? parseInt(d.id.replace('term_', ''))
+        : d.id;
+
+    const svg = d3.select(container).append('svg')
+        .attr('width', width).attr('height', height)
+        .style('background', 'transparent');
+
+    // Arrow marker definitions per category
+    const defs = svg.append('defs');
+    for (const [cat, style] of Object.entries(cfg.categories)) {
+        defs.append('marker')
+            .attr('id', `arrow-${cat}`)
+            .attr('viewBox', '0 -4 8 8')
+            .attr('refX', 22).attr('refY', 0)
+            .attr('markerWidth', 6).attr('markerHeight', 6)
+            .attr('orient', 'auto')
+            .append('path')
+            .attr('d', 'M0,-4L8,0L0,4')
+            .attr('fill', style.color);
+    }
+    // Default arrow for legacy graph
+    defs.append('marker')
+        .attr('id', 'arrow-default')
+        .attr('viewBox', '0 -4 8 8')
+        .attr('refX', 22).attr('refY', 0)
+        .attr('markerWidth', 6).attr('markerHeight', 6)
+        .attr('orient', 'auto')
+        .append('path')
+        .attr('d', 'M0,-4L8,0L0,4')
+        .attr('fill', '#8b90a0');
+
+    const g = svg.append('g');
+    svg.call(d3.zoom().scaleExtent([0.3, 3]).on('zoom', e => g.attr('transform', e.transform)));
+
+    // Force simulation
+    graphSim = d3.forceSimulation(data.nodes)
+        .force('link', d3.forceLink(data.links).id(d => d.id).distance(d => {
+            return d.category === 'evidence' ? 160 : 130;
+        }))
+        .force('charge', d3.forceManyBody().strength(-600))
+        .force('center', d3.forceCenter(width / 2, height / 2))
+        .force('collision', d3.forceCollide().radius(40));
+
+    // ── Edges ──
+    const linkG = g.append('g').attr('class', 'graph-links')
+        .selectAll('g').data(data.links).join('g');
+
+    linkG.append('line')
+        .attr('stroke', d => {
+            const cat = d.category || 'associative';
+            return (cfg.categories[cat] || cfg.categories.associative).color;
+        })
+        .attr('stroke-width', d => d.category === 'evidence' ? 1.5 : (d.source_type === 'manual' ? 2 : 1.2))
+        .attr('stroke-dasharray', d => {
+            const cat = d.category || 'associative';
+            return (cfg.categories[cat] || cfg.categories.associative).dash;
+        })
+        .attr('marker-end', d => {
+            const cat = d.category || 'associative';
+            // Show arrows for directed relations
+            const directed = ['hierarchical', 'usage', 'evidence'];
+            return directed.includes(cat) ? `url(#arrow-${cat})` : null;
+        })
+        .attr('opacity', d => {
+            if (d.needs_rescan) return 0.4;
+            if (d.confidence && d.confidence < 0.8) return 0.5;
+            return 0.8;
+        });
+
+    // Edge labels — shown on hover only
+    const linkLabel = linkG.append('text')
+        .text(d => {
+            const t = d.relation_type || d.type || '';
+            return t.replace(/_/g, ' ');
+        })
+        .attr('font-size', '9px')
+        .attr('fill', d => {
+            const cat = d.category || 'associative';
+            return (cfg.categories[cat] || cfg.categories.associative).color;
+        })
+        .attr('text-anchor', 'middle')
+        .attr('dy', -6)
+        .attr('font-weight', '500')
+        .style('opacity', 0)
+        .style('pointer-events', 'none');
+
+    // Show label on edge hover
+    linkG.on('mouseenter', function() {
+        d3.select(this).select('text').transition().duration(150).style('opacity', 1);
+        d3.select(this).select('line').attr('stroke-width', 3);
+    }).on('mouseleave', function(e, d) {
+        d3.select(this).select('text').transition().duration(300).style('opacity', 0);
+        d3.select(this).select('line').attr('stroke-width',
+            d.category === 'evidence' ? 1.5 : (d.source_type === 'manual' ? 2 : 1.2));
+    });
+
+    // ── Nodes ──
+    const node = g.append('g').attr('class', 'graph-nodes')
+        .selectAll('g').data(data.nodes).join('g')
+        .call(d3.drag().on('start', ds).on('drag', dr).on('end', de));
+
+    // Document nodes: rounded rect
+    node.filter(d => d.type === 'document').append('rect')
+        .attr('x', -14).attr('y', -10)
+        .attr('width', 28).attr('height', 20)
+        .attr('rx', 4).attr('ry', 4)
+        .attr('fill', '#c084fc')
+        .attr('stroke', 'var(--surface)').attr('stroke-width', 2);
+
+    // Term nodes: circle
+    node.filter(d => d.type !== 'document').append('circle')
+        .attr('r', d => {
+            const nid = resolveId(d);
+            return nid === cfg.currentCenter ? 16 : 11;
+        })
+        .attr('fill', d => {
+            const nid = resolveId(d);
+            if (nid === cfg.currentCenter) return 'var(--strada-accent)';
+            if (d.status === 'validated') return 'var(--c-cc)';
+            if (d.status === 'draft') return 'var(--c-dc)';
+            return 'var(--text3)';
+        })
+        .attr('stroke', 'rgba(255,255,255,0.8)')
+        .attr('stroke-width', 2);
+
+    // Labels
+    node.append('text')
+        .text(d => {
+            const label = d.label || d.term || d.id;
+            return label.length > 22 ? label.slice(0, 22) + '…' : label;
+        })
+        .attr('x', d => d.type === 'document' ? 18 : 18)
+        .attr('y', 4)
+        .attr('font-size', d => {
+            const nid = resolveId(d);
+            return nid === cfg.currentCenter ? '12px' : '11px';
+        })
+        .attr('fill', 'var(--text)')
+        .attr('font-weight', d => {
+            const nid = resolveId(d);
+            return nid === cfg.currentCenter ? '600' : '400';
+        });
+
+    // Tooltip on hover
+    const tooltip = d3.select(container).append('div')
+        .style('position', 'absolute')
+        .style('background', 'var(--glass)')
+        .style('backdrop-filter', 'var(--glass-blur)')
+        .style('-webkit-backdrop-filter', 'var(--glass-blur)')
+        .style('border', '0.5px solid var(--border)')
+        .style('border-radius', '10px')
+        .style('padding', '9px 13px')
+        .style('font-size', '11px')
+        .style('color', 'var(--text)')
+        .style('pointer-events', 'none')
+        .style('opacity', 0)
+        .style('max-width', '240px')
+        .style('z-index', '600')
+        .style('box-shadow', '0 8px 24px rgba(0,0,0,0.12)');
+
+    node.on('mouseenter', function(event, d) {
+        let html = '';
+        if (d.type === 'document') {
+            html = `<strong>📄 ${escHtml(d.label || d.id)}</strong><br>`;
+            html += `<span style="color:var(--text-muted)">${escHtml(d.document_type || 'document')}</span>`;
+            if (d.mention_count) html += `<br>${d.mention_count} mention(s)`;
+        } else {
+            html = `<strong>${escHtml(d.label || d.term)}</strong><br>`;
+            html += `<span class="status-pill status-${escAttr(d.status)}" style="font-size:12px">${escHtml(d.status)}</span>`;
+            if (d.domain) html += ` <span style="color:var(--text-muted)">${escHtml(d.domain)}</span>`;
+        }
+        tooltip.html(html)
+            .style('left', (event.offsetX + 14) + 'px')
+            .style('top', (event.offsetY - 10) + 'px')
+            .transition().duration(150).style('opacity', 1);
+    }).on('mouseleave', function() {
+        tooltip.transition().duration(200).style('opacity', 0);
+    });
+
+    // Click: re-center graph on clicked term (navigate within graph)
+    node.style('cursor', 'pointer').on('click', (e, d) => {
+        const nid = resolveId(d);
+        if (d.type === 'document') return;
+
+        const currentCenter = GRAPH_CONFIG.currentCenter;
+        if (nid !== currentCenter) {
+            // Push current center to history for back navigation
+            GRAPH_CONFIG.history.push(currentCenter);
+            GRAPH_CONFIG.currentCenter = nid;
+            // Update modal title
+            const titleEl = document.getElementById('graph-modal-title');
+            if (titleEl) titleEl.textContent = `${d.label || d.term || d.id} — Relationship Graph`;
+            loadTermGraph();
+        }
+    });
+
+    // Double-click: open term detail page
+    node.on('dblclick', (e, d) => {
+        const nid = resolveId(d);
+        if (d.type === 'document') return;
+        window.location = '/glossary/term/' + nid;
+    });
+
+    // ── Tick ──
+    graphSim.on('tick', () => {
+        linkG.select('line')
+            .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+            .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+        linkG.select('text')
+            .attr('x', d => (d.source.x + d.target.x) / 2)
+            .attr('y', d => (d.source.y + d.target.y) / 2);
+        node.attr('transform', d => `translate(${d.x},${d.y})`);
+    });
+
+    // Drag handlers
+    function ds(e) { if (!e.active) graphSim.alphaTarget(0.3).restart(); e.subject.fx = e.subject.x; e.subject.fy = e.subject.y; }
+    function dr(e) { e.subject.fx = e.x; e.subject.fy = e.y; }
+    function de(e) { if (!e.active) graphSim.alphaTarget(0); e.subject.fx = null; e.subject.fy = null; }
+
+    // ── Stats bar ──
+    if (data.stats) {
+        const statsDiv = document.getElementById('graph-stats');
+        if (statsDiv) {
+            statsDiv.innerHTML = `${data.stats.terms || data.nodes.length} terms · ${data.stats.documents || 0} docs · ${data.stats.relations || data.links.length} relations`;
+        }
+    }
+}
+
+// ── Legend toggle handlers ──
+function toggleGraphCategory(cat) {
+    const cfg = GRAPH_CONFIG;
+    if (cfg.activeCategories.has(cat)) {
+        cfg.activeCategories.delete(cat);
+    } else {
+        cfg.activeCategories.add(cat);
+    }
+    // Update button state
+    const btn = document.querySelector(`[data-graph-cat="${cat}"]`);
+    if (btn) btn.classList.toggle('btn-active', cfg.activeCategories.has(cat));
+    loadTermGraph();
+}
+
+function toggleGraphAuto() {
+    GRAPH_CONFIG.showAuto = !GRAPH_CONFIG.showAuto;
+    const btn = document.getElementById('graph-toggle-auto');
+    if (btn) btn.classList.toggle('btn-active', GRAPH_CONFIG.showAuto);
+    loadTermGraph();
+}
+
+function setGraphDepth(d) {
+    GRAPH_CONFIG.depth = d;
+    loadTermGraph();
+}
+
+function graphGoBack() {
+    if (GRAPH_CONFIG.history.length === 0) return;
+    GRAPH_CONFIG.currentCenter = GRAPH_CONFIG.history.pop();
+    // Update title — we don't have the label handy, so reload will show it
+    const titleEl = document.getElementById('graph-modal-title');
+    if (titleEl && GRAPH_CONFIG.currentCenter === GRAPH_CONFIG.centerId) {
+        titleEl.textContent = `${GRAPH_CONFIG.centerTerm} — Relationship Graph`;
+    }
+    loadTermGraph();
+}
+
+function graphGoHome() {
+    if (GRAPH_CONFIG.currentCenter === GRAPH_CONFIG.centerId) return;
+    GRAPH_CONFIG.history = [];
+    GRAPH_CONFIG.currentCenter = GRAPH_CONFIG.centerId;
+    const titleEl = document.getElementById('graph-modal-title');
+    if (titleEl) titleEl.textContent = `${GRAPH_CONFIG.centerTerm} — Relationship Graph`;
+    loadTermGraph();
+}
+
+function scanDefinitions() {
+    if (!GRAPH_CONFIG.projectId) {
+        alert(_t('Usage detection requires a project context. Open this term from a project view.'));
+        return;
+    }
+    const btn = document.getElementById('graph-scan-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Scanning…'; }
+
+    apiFetch(`${GRAPH_CONFIG.apiBase}/projects/${GRAPH_CONFIG.projectId}/scan-definitions`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ dry_run: false }),
+    })
+    .then(r => r.json())
+    .then(resp => {
+        const d = resp.data || {};
+        const applied = d.applied ? d.applied.applied : 0;
+        if (btn) { btn.disabled = false; btn.textContent = 'Scan'; }
+        if (typeof showToast === 'function') {
+            showToast(`Scan complete: ${d.stats?.candidates_found || 0} found, ${applied} applied`, 'success');
+        }
+        loadTermGraph();
+    })
+    .catch(() => {
+        if (btn) { btn.disabled = false; btn.textContent = 'Scan'; }
+    });
+}
+
+// Standalone detect relations (called from term detail button, outside graph modal)
+function detectRelations() {
+    const pid = GRAPH_CONFIG.projectId;
+    if (!pid) {
+        alert(_t('Usage detection requires a project context. Open the glossary from a project first.'));
+        return;
+    }
+    const btn = document.getElementById('detect-relations-btn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Detecting…'; }
+
+    apiFetch(`${GRAPH_CONFIG.apiBase}/projects/${pid}/scan-definitions`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ dry_run: false }),
+    })
+    .then(r => r.json())
+    .then(resp => {
+        const d = resp.data || {};
+        const found = d.stats?.candidates_found || 0;
+        const applied = d.applied ? d.applied.applied : 0;
+        const skipped = d.applied ? d.applied.skipped_existing : 0;
+        if (btn) { btn.disabled = false; btn.innerHTML = _t('Detect Relations'); }
+        if (typeof showToast === 'function') {
+            showToast(`${found} cross-references found, ${applied} new relations created, ${skipped} already existed`, 'success');
+        } else {
+            alert(`${found} cross-references found, ${applied} new relations created, ${skipped} already existed`);
+        }
+        // Reload the page to refresh relations section
+        if (applied > 0) {
+            setTimeout(() => location.reload(), 1500);
+        }
+    })
+    .catch(err => {
+        console.error('Detect relations error:', err);
+        if (btn) { btn.disabled = false; btn.innerHTML = _t('Detect Relations'); }
+        if (typeof showToast === 'function') {
+            showToast(_t('Error detecting relations'), 'error');
+        }
+    });
+}
+
+document.getElementById('term-graph-modal')?.addEventListener('click', function(e) {
+    if (e.target === this) closeTermGraph();
+});
+
+// Track this term visit for the recent trail
+try {
+    const RECENT_KEY = 'strada_recent_terms';
+    const MAX_RECENT = 10;
+    let recent = JSON.parse(sessionStorage.getItem(RECENT_KEY) || '[]');
+    recent = recent.filter(t => t.id !== {{ term.id }});
+    recent.unshift({ id: {{ term.id }}, name: {{ term.term|tojson }}, status: '{{ term.status }}' });
+    if (recent.length > MAX_RECENT) recent = recent.slice(0, MAX_RECENT);
+    sessionStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+} catch(e) {}
+
+// ── Auto-translate term ────────────────────────────────────────────────────
+
+const PROJECT_ID_FOR_TRANS = {{ last_project_id|tojson if last_project_id else 'null' }};
+const SUPPORTED_LANGS = ["fr", "nl", "de", "es", "it", "pt"];
+
+async function autoTranslateTerm(targetLang) {
+    if (!PROJECT_ID_FOR_TRANS) return;
+
+    // Determine target: specific lang if passed, otherwise all missing
+    const langs = targetLang ? [targetLang] : SUPPORTED_LANGS;
+
+    const btn = document.getElementById('auto-translate-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Translating…'; }
+
+    try {
+        const r = await apiFetch(`/api/v1/glossary/projects/${PROJECT_ID_FOR_TRANS}/translations/translate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target_langs: langs, dry_run: false }),
+        });
+        const json = await r.json();
+        const data = json.data;
+
+        if (data.error) {
+            if (typeof showToast === 'function') showToast('Error: ' + data.error, 'error');
+            return;
+        }
+
+        // Count what was actually translated for this term
+        let translated = 0;
+        for (const stats of Object.values(data.per_lang || {})) {
+            translated += stats.translated || 0;
+        }
+
+        if (translated > 0) {
+            if (typeof showToast === 'function') showToast(`${translated} translation(s) saved ✓`, 'success');
+            // Reload to show new language tabs and definition
+            setTimeout(() => location.reload(), 800);
+        } else {
+            if (typeof showToast === 'function') showToast(_t('All languages already translated'), 'info');
+        }
+
+    } catch(e) {
+        if (typeof showToast === 'function') showToast('Translation failed: ' + e.message, 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Auto-translate'; }
+    }
+}
+</script>
+
+<!-- Term Graph Modal (Enhanced — Liquid Glass) -->
+<div id="term-graph-modal" class="dialog-overlay hidden" data-on-click='[["when_self",[["call","closeTermGraph",[],0]]]]'>
+    <div class="dialog" style="width:88vw;max-width:1200px;height:82vh;display:flex;flex-direction:column;overflow:hidden;">
+        <div class="dialog-header" style="flex-shrink:0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <h3 id="graph-modal-title" style="margin:0;font-size:1rem;font-weight:700;">{{ _("%(term)s — Relationship Graph", term=term.term) }}</h3>
+            <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                <span id="graph-stats" style="font-size:12px;color:var(--text-muted);"></span>
+                <button data-on-click='[["call","closeTermGraph",[],0]]' class="dialog-close" aria-label="{{ _('Close') }}">✕</button>
+            </div>
+        </div>
+
+        <!-- Graph Toolbar -->
+        <div style="display:flex;gap:0.4rem;padding:0.4rem 1rem;border-bottom:0.5px solid var(--border);flex-wrap:wrap;align-items:center;font-size:12px;flex-shrink:0;background:rgba(255,255,255,.3);">
+            <button id="graph-back-btn" data-on-click='[["call","graphGoBack",[],0]]' class="btn btn-small btn-ghost" style="display:none;" title="{{ _('Go back') }}">{{ _("← Back") }}</button>
+            <button data-on-click='[["call","graphGoHome",[],0]]' class="btn btn-small btn-ghost" title="Re-center on {{ term.term }}">⌂</button>
+            <span style="border-left:1px solid var(--border);height:20px;margin:0 0.2rem;"></span>
+            <span style="color:var(--text-muted);margin-right:0.2rem;">{{ _("Depth:") }}</span>
+            <button data-graph-depth="1" class="btn btn-small btn-active" data-on-click='[["call","setGraphDepth",[1],0]]'>1</button>
+            <button data-graph-depth="2" class="btn btn-small" data-on-click='[["call","setGraphDepth",[2],0]]'>2</button>
+            <button data-graph-depth="3" class="btn btn-small" data-on-click='[["call","setGraphDepth",[3],0]]'>3</button>
+            <span style="border-left:1px solid var(--border);height:20px;margin:0 0.2rem;"></span>
+            <span style="color:var(--text-muted);margin-right:0.2rem;">{{ _("Show:") }}</span>
+            <button data-graph-cat="hierarchical" class="btn btn-small btn-active" data-on-click='[["call","toggleGraphCategory",["hierarchical"],0]]' style="border-left:3px solid #3B6FE8;">{{ _("Hierarchical") }}</button>
+            <button data-graph-cat="equivalence" class="btn btn-small btn-active" data-on-click='[["call","toggleGraphCategory",["equivalence"],0]]' style="border-left:3px solid #C47B0C;">{{ _("Equivalence") }}</button>
+            <button data-graph-cat="associative" class="btn btn-small btn-active" data-on-click='[["call","toggleGraphCategory",["associative"],0]]' style="border-left:3px solid #9498AE;">{{ _("Associative") }}</button>
+            <button data-graph-cat="usage" class="btn btn-small btn-active" data-on-click='[["call","toggleGraphCategory",["usage"],0]]' style="border-left:3px solid #0F9B7E;">{{ _("Usage") }}</button>
+            <button data-graph-cat="evidence" class="btn btn-small btn-active" data-on-click='[["call","toggleGraphCategory",["evidence"],0]]' style="border-left:3px solid #818cf8;">{{ _("Documents") }}</button>
+            <span style="border-left:1px solid var(--border);height:20px;margin:0 0.3rem;"></span>
+            <button id="graph-toggle-auto" class="btn btn-small btn-active" data-on-click='[["call","toggleGraphAuto",[],0]]'>{{ _("Auto-detected") }}</button>
+            <span style="flex:1;"></span>
+            <button id="graph-scan-btn" class="ai-btn-sm" data-on-click='[["call","scanDefinitions",[],0]]' title="{{ _('Scan definitions for cross-references (AI)') }}" aria-label="{{ _('Scan definitions') }}">
+                <svg width="14" height="14" viewBox="0 0 26 26" style="display:block;flex-shrink:0" aria-hidden="true"><text x="12" y="20" text-anchor="middle" font-family="'Inter','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="900" fill="currentColor">aı</text><circle cx="19.5" cy="7" r="2.8" fill="#FAC775"/></svg>
+            </button>
+        </div>
+
+        <!-- Graph container + legend -->
+        <div style="position:relative;flex:1;min-height:0;overflow:hidden;">
+            <div id="term-graph-container" style="width:100%;height:100%;position:relative;overflow:hidden;"></div>
+            <div style="position:absolute;bottom:12px;right:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;opacity:0.9;">
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                    <span><span style="display:inline-block;width:16px;height:2px;background:#3B6FE8;vertical-align:middle;"></span> {{ _("hierarchical") }}</span>
+                    <span><span style="display:inline-block;width:16px;height:2px;background:#C47B0C;vertical-align:middle;border-bottom:1px dashed #C47B0C;"></span> {{ _("equivalence") }}</span>
+                    <span><span style="display:inline-block;width:16px;height:2px;background:#9498AE;vertical-align:middle;border-bottom:1px dotted #9498AE;"></span> {{ _("associative") }}</span>
+                    <span><span style="display:inline-block;width:16px;height:2px;background:#0F9B7E;vertical-align:middle;"></span> {{ _("usage") }}</span>
+                    <span><span style="display:inline-block;width:16px;height:2px;background:#818cf8;vertical-align:middle;border-bottom:1px dashed #818cf8;"></span> {{ _("document") }}</span>
+                </div>
+                <div style="display:flex;gap:12px;margin-top:4px;">
+                    <span>{{ _("● center") }}</span>
+                    <span style="color:var(--success);">{{ _("● validated") }}</span>
+                    <span style="color:var(--warning);">{{ _("● draft") }}</span>
+                    <span style="color:#c084fc;">{{ _("▬ doc") }}</span>
+                    <span style="color:var(--text-faint);">{{ _("click=explore · dblclick=open") }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

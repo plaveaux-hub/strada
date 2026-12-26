@@ -1,0 +1,6 @@
+# STRADA — optional dependencies. Each one switches on a feature; without it STRADA falls back quietly.
+# Install:  pip install -r requirements-optional.txt
+langdetect>=1.0.9                # language of a document when its metadata does not say
+rapidfuzz>=3.0                   # faster fuzzy matching in passage segmentation (difflib otherwise)
+pypdf>=4.0                       # PDF metadata hints (author, dates) before full parsing
+ldap3>=2.9                       # stakeholder import from an LDAP / Active Directory

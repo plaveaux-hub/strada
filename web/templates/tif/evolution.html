@@ -1,0 +1,323 @@
+{# user_project_role and is_writer available in context #}
+{% extends "base.html" %}
+{% block title %}DOM Evolution — {{ project.name }}{% endblock %}
+
+{% block extra_css %}<style>
+.evo-selector { display:flex;align-items:center;gap:1rem;padding:1rem 1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:1.5rem;flex-wrap:wrap; }
+.evo-arrow { font-size:1.5rem;color:var(--text-muted); }
+.delta-badge { display:inline-block;font-size:0.75rem;font-weight:700;padding:0.1rem 0.4rem;border-radius:4px; }
+.db-new     { background:rgba(52,211,153,0.12);color:#34d399;border:1px solid rgba(52,211,153,0.3); }
+.db-removed { background:rgba(239,68,68,0.12); color:#ef4444;border:1px solid rgba(239,68,68,0.3); }
+.db-changed { background:rgba(245,158,66,0.12);color:#f59e42;border:1px solid rgba(245,158,66,0.3); }
+.db-same    { background:var(--surface-2);color:var(--text-muted);border:1px solid var(--border); }
+.evo-section { margin-bottom:2rem; }
+.evo-section h2 { font-size:0.95rem;font-weight:700;margin-bottom:0.75rem;padding-bottom:0.4rem;border-bottom:1px solid var(--border); }
+.level-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0.75rem;margin-bottom:1rem; }
+.level-card { background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:0.85rem 1rem; }
+.level-card-title { font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);margin-bottom:0.6rem; }
+.level-stat { display:flex;align-items:baseline;gap:0.4rem;margin-bottom:0.2rem; }
+.level-stat-num { font-size:1.4rem;font-weight:800; }
+.level-stat-label { font-size:0.75rem;color:var(--text-muted); }
+.signal-compare { display:grid;grid-template-columns:1fr 1fr;gap:1rem; }
+.sig-col { background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1rem; }
+.sig-col-title { font-size:0.8rem;font-weight:700;margin-bottom:0.75rem;padding-bottom:0.4rem;border-bottom:1px solid var(--border); }
+.bar-row { display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem; }
+.bar-label { font-size:0.75rem;color:var(--text-muted);width:80px; }
+.bar-track { flex:1;height:8px;border-radius:4px;background:var(--border);overflow:hidden; }
+.bar-fill { height:100%;border-radius:4px;transition:width 0.6s ease; }
+.bar-val { font-size:0.75rem;font-weight:600;width:35px;text-align:right; }
+.matrix-delta-table td { font-size:0.78rem; }
+</style>{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> / 
+    <button class="ann-trigger-btn" data-on-click='[["call","openAnnotationDrawer",["tif",{{ (((project.id)|string))|tojson }}],0]]' title="{{ _('Annotate') }}" style="font-size:.78rem;">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3h8M2 6h6M2 9h4"/></svg>
+        {{ _("Annotate") }}
+        <span class="ann-trigger-count" data-count="0"></span>
+    </button>
+<strong>{{ _("DOM Evolution") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ _("DOM Evolution") }}</h1>
+        <p class="page-subtitle">{{ _("Inter-period Comparison — catalogue, matrices, signals") }}</p>
+    </div>
+</div>
+
+{# ── Period selector ── #}
+<div class="evo-selector">
+    <div style="flex:1;min-width:180px;">
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.3rem;text-transform:uppercase;letter-spacing:0.06em;">{{ _("Reference Period") }}</div>
+        <select id="sel-from" class="map-select" style="width:100%;" data-on-change='[["call","reloadEvolution",[],0]]'>
+            {% for cr in collection_runs %}
+            <option value="{{ cr.id }}" {% if run_a and cr.id == run_a.id %}selected{% endif %}>
+                {{ cr.period_label }}{% if cr.is_baseline %} ★{% endif %}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="evo-arrow">→</div>
+    <div style="flex:1;min-width:180px;">
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.3rem;text-transform:uppercase;letter-spacing:0.06em;">{{ _("Analysis Period") }}</div>
+        <select id="sel-to" class="map-select" style="width:100%;" data-on-change='[["call","reloadEvolution",[],0]]'>
+            {% for cr in collection_runs %}
+            <option value="{{ cr.id }}" {% if run_b and cr.id == run_b.id %}selected{% endif %}>
+                {{ cr.period_label }}{% if cr.is_baseline %} ★{% endif %}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div style="padding-top:1.1rem;">
+        <button class="btn btn-primary btn-small" data-on-click='[["call","snapshotCurrentPeriod",[],0]]' id="snapshot-btn" title="{{ _('Take a snapshot of the current period') }}">
+            {{ _("📸 Snapshot scores") }}
+        </button>
+    </div>
+    {% if run_a and run_b %}
+    <div style="font-size:0.75rem;color:var(--text-muted);padding-top:1.1rem;white-space:nowrap;">
+        {{ _("Comparison :") }} <strong style="color:var(--text);">{{ run_a.period_label }}</strong>
+        → <strong style="color:var(--strada-accent);">{{ run_b.period_label }}</strong>
+    </div>
+    {% endif %}
+</div>
+
+{% if not run_a or not run_b or run_a.id == run_b.id %}
+<div class="empty-state" style="padding:3rem;">
+    <div class="empty-state-icon">📊</div>
+    <div class="empty-state-title">{{ _("Select two different periods") }}</div>
+    <div class="empty-state-body">{{ _("Comparison requires at least two analytical periods.") }}</div>
+</div>
+{% else %}
+
+{# ── Catalogue delta ── #}
+<div class="evo-section">
+    <h2>{{ _("📂 Catalogue Evolution") }}</h2>
+    <div class="level-grid">
+        {% set level_labels = {
+            'business_target': 'Business Targets',
+            'critical_capability': 'Critical Capabilities',
+            'business_process': 'Business Processes',
+            'realization': 'Realizations'
+        } %}
+        {% for level in LEVELS %}
+        {% set delta = node_deltas.get(level, {}) %}
+        {% set counts = delta.get('counts', {}) %}
+        <div class="level-card">
+            <div class="level-card-title">{{ level_labels.get(level, level) }}</div>
+            <div class="level-stat">
+                <span class="level-stat-num" style="color:#34d399;">+{{ counts.get('new',0) }}</span>
+                <span class="level-stat-label">{{ _("new") }}</span>
+            </div>
+            <div class="level-stat">
+                <span class="level-stat-num" style="color:#ef4444;">-{{ counts.get('removed',0) }}</span>
+                <span class="level-stat-label">{{ _("removed") }}</span>
+            </div>
+            <div class="level-stat">
+                <span class="level-stat-num" style="color:var(--text-muted);">{{ counts.get('unchanged',0) }}</span>
+                <span class="level-stat-label">{{ _("unchanged") }}</span>
+            </div>
+            {% if counts.get('new',0) > 0 %}
+            <details style="margin-top:0.5rem;">
+                <summary style="font-size:0.75rem;color:var(--text-muted);cursor:pointer;">{{ _("View %(get_new_0)s new", get_new_0=counts.get('new',0)) }}</summary>
+                <ul style="margin:0.4rem 0 0;padding-left:1rem;font-size:0.75rem;color:var(--text-muted);">
+                    {% for n in delta.get('new',[])[:10] %}
+                    <li style="margin-bottom:0.15rem;">{{ n.name }}&nbsp;<span class="delta-badge db-new">{{ _("new") }}</span></li>
+                    {% endfor %}
+                    {% if delta.get('new',[])|length > 10 %}<li style="color:var(--text-faint);">{{ _("… and %(get_new)s more", get_new=delta.get('new',[])|length - 10) }}</li>{% endif %}
+                </ul>
+            </details>
+            {% endif %}
+            {% if counts.get('removed',0) > 0 %}
+            <details style="margin-top:0.25rem;">
+                <summary style="font-size:0.75rem;color:var(--text-muted);cursor:pointer;">{{ _("View %(get_removed_0)s removed", get_removed_0=counts.get('removed',0)) }}</summary>
+                <ul style="margin:0.4rem 0 0;padding-left:1rem;font-size:0.75rem;color:var(--text-muted);">
+                    {% for n in delta.get('removed',[])[:10] %}
+                    <li style="margin-bottom:0.15rem;">{{ n.name }}&nbsp;<span class="delta-badge db-removed">{{ _("removed") }}</span></li>
+                    {% endfor %}
+                </ul>
+            </details>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+{# ── Score matrix delta ── #}
+<div class="evo-section">
+    <h2>{{ _("▦ Matrix Score Evolution") }}</h2>
+    {% if score_delta_by_matrix %}
+    <div class="level-grid" style="margin-bottom:1rem;">
+        {% set matrix_labels = {'bt_cc':'BT → CC','cc_bp':'CC → BP','bp_dc':'BP → DC','dc_re':'DC → RE'} %}
+        {% for mt, counts in score_delta_by_matrix.items() %}
+        <div class="level-card">
+            <div class="level-card-title">{{ matrix_labels.get(mt, mt) }}</div>
+            <div class="level-stat"><span class="level-stat-num" style="color:#34d399;">+{{ counts.get('new',0) }}</span><span class="level-stat-label">{{ _("new cells") }}</span></div>
+            <div class="level-stat"><span class="level-stat-num" style="color:#f59e42;">~{{ counts.get('changed',0) }}</span><span class="level-stat-label">{{ _("modified") }}</span></div>
+            <div class="level-stat"><span class="level-stat-num" style="color:#ef4444;">-{{ counts.get('removed',0) }}</span><span class="level-stat-label">{{ _("removed") }}</span></div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if score_deltas %}
+    <details>
+        <summary style="font-size:0.82rem;font-weight:600;cursor:pointer;color:var(--text-muted);margin-bottom:0.5rem;">
+            {{ _("View details of %(score_deltas)s changed cells", score_deltas=score_deltas|length) }}
+        </summary>
+        <div style="overflow-x:auto;">
+        <table class="data-table matrix-delta-table">
+            <thead><tr>
+                <th>{{ _("Matrix") }}</th><th>{{ _("Source") }}</th><th>{{ _("Target") }}</th><th>Δ</th>
+                <th>{{ _("Impact before") }}</th><th>{{ _("Impact after") }}</th>
+                <th>{{ _("Level before") }}</th><th>{{ _("Level after") }}</th>
+            </tr></thead>
+            <tbody>
+            {% for d in score_deltas[:50] %}
+            <tr>
+                <td><span style="font-size:0.75rem;padding:0.1rem 0.35rem;border-radius:3px;background:var(--surface-2);border:1px solid var(--border);">{{ d.matrix_type }}</span></td>
+                <td class="cell-muted">{{ d.source_id }}</td>
+                <td class="cell-muted">{{ d.target_id }}</td>
+                <td><span class="delta-badge {% if d.delta_status=='new' %}db-new{% elif d.delta_status=='changed' %}db-changed{% else %}db-removed{% endif %}">{{ d.delta_status }}</span></td>
+                <td class="cell-muted">{{ d.previous_impact or '—' }}</td>
+                <td><strong>{{ d.impact or '—' }}</strong></td>
+                <td class="cell-muted">{{ (d.previous_current or '—') | replace('_', ' ') }}{% if d.previous_target %} → {{ d.previous_target | replace('_', ' ') }}{% endif %}</td>
+                <td><strong>{{ (d.current_level or '—') | replace('_', ' ') }}{% if d.target_level %} → {{ d.target_level | replace('_', ' ') }}{% endif %}</strong></td>
+            </tr>
+            {% endfor %}
+            {% if score_deltas|length > 50 %}<tr><td colspan="8" class="cell-muted" style="text-align:center;">{{ _("… and %(score_deltas)s more cells", score_deltas=score_deltas|length - 50) }}</td></tr>{% endif %}
+            </tbody>
+        </table>
+        </div>
+    </details>
+    {% endif %}
+
+    {% elif run_a and run_b %}
+    <div style="padding:1rem;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:0.82rem;color:var(--text-muted);">
+        {{ _("No score snapshot available for these two periods.") }}
+        {{ _("Close the period") }} "{{ run_b.period_label }}" {{ _("to take an automatic snapshot,") }}
+        {{ _("or use the") }} <strong>📸 {{ _("Snapshot scores") }}</strong> {{ _("button above.") }}
+    </div>
+    {% endif %}
+</div>
+
+{# ── Signal comparison ── #}
+{% if signal_summary %}
+<div class="evo-section">
+    <h2>{{ _("🔔 Signal Evolution") }}</h2>
+    <div class="signal-compare">
+        {% for label, stats in signal_summary.items() %}
+        <div class="sig-col">
+            <div class="sig-col-title" style="color:{% if loop.first %}var(--text-muted){% else %}var(--strada-accent){% endif %};">
+                {% if loop.first %}{{ _('Reference — %(label)s', label=label) }}{% else %}{{ _('Analysis Period — %(label)s', label=label) }}{% endif %}
+            </div>
+            <div style="font-size:1.8rem;font-weight:800;color:var(--text);margin-bottom:0.75rem;">
+                {{ stats.total }}
+                <span style="font-size:0.85rem;font-weight:500;color:var(--text-muted);">{{ _("Signals") }}</span>
+                <span style="font-size:0.75rem;color:var(--success);margin-left:0.3rem;">{{ _("%(validated)s validated", validated=stats.validated) }}</span>
+            </div>
+
+            <div style="font-size:0.75rem;font-weight:700;color:var(--text-muted);margin-bottom:0.4rem;text-transform:uppercase;letter-spacing:0.06em;">{{ _("Direction") }}</div>
+            {% set dir_max = [stats.by_direction.reinforcement, stats.by_direction.degradation, stats.by_direction.uncertain] | max %}
+            {% for dir_key, dir_label, dir_color in [
+                ('reinforcement', 'Reinforcement', '#34d399'),
+                ('degradation',   'Degradation',  '#ef4444'),
+                ('uncertain',     'Uncertain',    '#888'),
+            ] %}
+            <div class="bar-row">
+                <span class="bar-label">{{ dir_label }}</span>
+                <div class="bar-track">
+                    <div class="bar-fill" style="width:{% if dir_max > 0 %}{{ ((stats.by_direction[dir_key] / dir_max) * 100)|round(0)|int }}{% else %}0{% endif %}%;background:{{ dir_color }};"></div>
+                </div>
+                <span class="bar-val">{{ stats.by_direction[dir_key] }}</span>
+            </div>
+            {% endfor %}
+
+            <div style="font-size:0.75rem;font-weight:700;color:var(--text-muted);margin-top:0.75rem;margin-bottom:0.4rem;text-transform:uppercase;letter-spacing:0.06em;">{{ _("Dimension PPSD") }}</div>
+            {% set dim_max = [stats.by_dimension.people, stats.by_dimension.process, stats.by_dimension.system, stats.by_dimension.data] | max %}
+            {% for dim_key in ['people','process','system','data'] %}
+            <div class="bar-row">
+                <span class="bar-label">{{ dim_key|capitalize }}</span>
+                <div class="bar-track">
+                    <div class="bar-fill" style="width:{% if dim_max > 0 %}{{ ((stats.by_dimension[dim_key] / dim_max) * 100)|round(0)|int }}{% else %}0{% endif %}%;background:#4f8cff;opacity:{% if loop.first %}0.6{% else %}1{% endif %};"></div>
+                </div>
+                <span class="bar-val">{{ stats.by_dimension[dim_key] }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{# ── Summary ── #}
+<div class="evo-section">
+    <h2>📋 {{ _("Executive Summary") }}</h2>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1.25rem;">
+        <div style="font-size:0.82rem;color:var(--text);line-height:1.7;">
+            <strong>{{ _("Reference Period :") }}</strong> {{ run_a.period_label }}
+            &nbsp;→&nbsp;
+            <strong>{{ _("Analysis Period :") }}</strong> {{ run_b.period_label }}
+            <br>
+            {% set total_score_changes = score_deltas | length %}
+
+            <span style="color:#34d399;font-weight:700;">+{{ total_new }}</span> {{ _("new objects in the catalogue") }}
+            &nbsp;·&nbsp;
+            <span style="color:#ef4444;font-weight:700;">-{{ total_removed }}</span> {{ _("removed
+            &nbsp;·&nbsp;") }}
+            <span style="color:#f59e42;font-weight:700;">{{ total_score_changes }}</span> matrix score changes
+
+            {% for label, stats in signal_summary.items() %}
+            {% if not loop.first %}
+            <br>
+            <strong>{{ _("Signals") }} {{ run_b.period_label }} :</strong>
+            {{ _('%(total)s signals extracted (%(validated)s validated, %(reinforcements)s reinforcements, %(degradations)s degradations)', total=stats.total, validated=stats.validated, reinforcements=stats.by_direction.reinforcement, degradations=stats.by_direction.degradation) }}
+            {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+{% endif %}{# end if run_a and run_b #}
+
+<script nonce="{{ csp_nonce() }}">
+const _PID_EVO = {{ project.id }};
+
+function reloadEvolution() {
+    const from = document.getElementById('sel-from').value;
+    const to   = document.getElementById('sel-to').value;
+    window.location.href = `/projects/${_PID_EVO}/evolution?from=${from}&to=${to}`;
+}
+
+async function snapshotCurrentPeriod() {
+    const to = document.getElementById('sel-to').value;
+    if (!to) return;
+    const btn = document.getElementById('snapshot-btn');
+    btn.disabled = true; btn.textContent = '⏳ Snapshot…';
+    try {
+        const r = await apiFetch(`/api/v1/projects/${_PID_EVO}/collection-runs/${to}/close`, {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({snapshot_scores: true})
+        });
+        const d = await r.json();
+        if (d.error) { alert({{ _("Error") | tojson }} + ': ' + d.error); }
+        else {
+            btn.textContent = '✓ Snapshot taken';
+            setTimeout(() => reloadEvolution(), 1200);
+        }
+    } catch(e) { alert({{ _("Error") | tojson }} + ': ' + e); }
+    finally { btn.disabled = false; }
+}
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "tif" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

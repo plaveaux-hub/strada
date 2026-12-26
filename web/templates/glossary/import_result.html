@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Import Result — Business Glossary{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/glossary/">{{ _("Business Glossary") }}</a> / 
+    <a href="/glossary/import">{{ _("Import") }}</a> / 
+    <strong>{{ _("Result") }}</strong>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="result-page">
+    <h1>{{ _("Import Complete") }}</h1>
+    
+    <div class="result-summary">
+        <div class="result-card result-success">
+            <div class="result-number">{{ batch.imported_count }}</div>
+            <div class="result-label">{{ _("Imported") }}</div>
+        </div>
+        <div class="result-card result-info">
+            <div class="result-number">{{ batch.updated_count }}</div>
+            <div class="result-label">{{ _("Updated") }}</div>
+        </div>
+        <div class="result-card result-warning">
+            <div class="result-number">{{ batch.skipped_count }}</div>
+            <div class="result-label">{{ _("Skipped") }}</div>
+        </div>
+        <div class="result-card result-neutral">
+            <div class="result-number">{{ batch.total_rows }}</div>
+            <div class="result-label">{{ _("Total Rows") }}</div>
+        </div>
+    </div>
+    
+    <div class="result-details">
+        <p><strong>{{ _("File:") }}</strong> {{ batch.filename }}</p>
+        <p><strong>{{ _("Imported at:") }}</strong> {{ batch.completed_at.strftime('%Y-%m-%d %H:%M') if batch.completed_at else '—' }}</p>
+    </div>
+    
+    {% if conflicts %}
+    <div class="conflicts-section">
+        <h2>{{ _("Conflicts (%(conflicts)s)", conflicts=conflicts|length) }}</h2>
+        <p class="text-muted">{{ _("These rows were skipped due to conflicts:") }}</p>
+        <table class="data-table">
+            <thead>
+                <tr><th>{{ _("Row") }}</th><th>{{ _("Term") }}</th><th>{{ _("Reason") }}</th></tr>
+            </thead>
+            <tbody>
+                {% for c in conflicts %}
+                <tr>
+                    <td>{{ c.row }}</td>
+                    <td>{{ c.term }}</td>
+                    <td>{{ c.reason }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    
+    <div class="result-actions mt-lg">
+        <a href="/glossary/" class="btn btn-primary">{{ _("View Glossary") }}</a>
+        <a href="/glossary/import" class="btn btn-secondary">{{ _("Import More") }}</a>
+    </div>
+</div>
+
+<style>
+.result-page { max-width:700px; }
+.result-summary { display:grid; grid-template-columns:repeat(4, 1fr); gap:1rem; margin:1.5rem 0; }
+.result-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1.5rem; text-align:center; }
+.result-number { font-size:2rem; font-weight:700; }
+.result-label { font-size:0.85rem; color:var(--text-muted); margin-top:0.25rem; }
+.result-success .result-number { color:var(--success); }
+.result-info .result-number { color:var(--primary-light); }
+.result-warning .result-number { color:var(--warning); }
+.result-details { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); padding:1rem; margin-bottom:1.5rem; }
+.result-details p { margin:0.25rem 0; font-size:0.9rem; }
+.conflicts-section { margin-top:1.5rem; }
+.conflicts-section h2 { font-size:1.1rem; margin-bottom:0.5rem; }
+.result-actions { display:flex; gap:0.5rem; }
+</style>
+{% endblock %}

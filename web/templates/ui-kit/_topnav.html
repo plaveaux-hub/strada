@@ -1,0 +1,50 @@
+{#
+    ui-kit/_topnav.html — Top navigation bar
+
+    Required context:
+        - current_user: User object (or None)
+        - request: FastAPI Request
+
+    CSS classes: .topnav, .nav-brand, .nav-links, .nav-user, .theme-toggle
+#}
+<nav class="topnav">
+    <div class="nav-brand">
+        <a href="/"><img src="/static/img/logo.png" alt="">{{ _("STRADA") }}</a>
+    </div>
+    <div class="nav-links">
+        <a href="/projects/"{% if request.url.path == '/projects/' %} class="active"{% endif %}>{{ _("Projects") }}</a>
+        <a href="/taxonomy"{% if '/taxonomy' in request.url.path %} class="active"{% endif %}>{{ _("DOM Taxonomy") }}</a>
+        <a href="/glossary/"{% if '/glossary' in request.url.path %} class="active"{% endif %}>{{ _("Glossary") }}</a>
+        {% if current_user and current_user.role == 'admin' %}
+        <a href="/workspace"{% if request.url.path == '/workspace' %} class="active"{% endif %}>{{ _("Admin Dashboard") }}</a>
+        <a href="/admin/settings"{% if '/settings' in request.url.path %} class="active"{% endif %}>{{ _("Settings") }}</a>
+        <a href="/document-types"{% if '/document-types' in request.url.path %} class="active"{% endif %}>{{ _("Doc Types") }}</a>
+        {% endif %}
+    </div>
+    {% if current_user %}
+    <div class="nav-user">
+        <button class="theme-toggle" id="strada-theme-toggle" title="{{ _('Switch theme') }}" aria-label="{{ _('Toggle theme') }}">
+            {{ '☀️' if current_user.theme == 'dark' else '🌙' }}
+        </button>
+        {% if unread_count is defined and unread_count > 0 %}
+        <a href="#" class="nav-notif-btn" id="strada-notif-btn" title="{{ unread_count }} unread notification(s)"
+           style="position:relative;display:inline-flex;align-items:center;padding:0.25rem 0.5rem;border-radius:6px;color:var(--text-muted);text-decoration:none;transition:background 0.15s;"
+           data-on-mouseover='[["style",null,"background","var(--surface-2)"]]' data-on-mouseout='[["style",null,"background",""]]'>
+            🔔
+            <span style="position:absolute;top:-4px;right:-4px;background:var(--danger,#ef4444);color:#fff;
+                         font-size:0.75rem;font-weight:700;min-width:16px;height:16px;border-radius:8px;
+                         display:flex;align-items:center;justify-content:center;padding:0 3px;">
+                {{ unread_count }}
+            </span>
+        </a>
+        {% endif %}
+        <a href="/profile" class="nav-user-name" title="{{ _('My Profile') }}">{{ current_user.display_name }}</a>
+        <span class="nav-user-role">({{ current_user.role }})</span>
+        <form method="post" action="/logout" class="nav-logout-form" style="display:inline;margin:0">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="nav-logout">{{ _("Sign Out") }}</button>
+        </form>
+    </div>
+    {% endif %}
+
+</nav>

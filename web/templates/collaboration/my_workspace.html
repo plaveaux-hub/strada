@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}{{ _("My work") }} — {{ project.name }} — STRADA{% endblock %}
+
+{% block breadcrumb %}
+<div class="breadcrumb">
+    <a href="/projects/">{{ _("Projects") }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <a href="/projects/{{ project.id }}">{{ project.name }}</a>
+    <span class="breadcrumb-separator">/</span>
+    <span>{{ _("My work") }}</span>
+</div>
+{% endblock %}
+
+{% block content %}
+{% from "analyst/_macros.html" import styles as aj_styles, milestone_strip %}
+{{ aj_styles() }}
+<style>
+.ws-grid       { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:1.5rem; align-items:start; }
+@media(max-width:900px){.ws-grid{grid-template-columns:1fr;}}
+.ws-card       { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-md); overflow:hidden; margin-bottom:1rem; }
+.ws-card-head  { padding:0.75rem 1rem; background:var(--surface-2); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+.ws-card-title { font-size:0.85rem; font-weight:600; color:var(--text); }
+.dc-item       { display:flex; align-items:center; gap:0.75rem; padding:0.75rem 1rem; border-bottom:1px solid var(--border); cursor:pointer; transition:background 0.1s; }
+.dc-item:last-child { border-bottom:none; }
+.dc-item:hover { background:var(--surface-2); }
+.stale-badge   { font-size:0.75rem; font-weight:700; padding:0.1rem 0.35rem; border-radius:4px; background:rgba(239,68,68,.15); color:#ef4444; flex-shrink:0; }
+.notif-item    { padding:0.7rem 1rem; border-bottom:1px solid var(--border); }
+.notif-item:last-child { border-bottom:none; }
+.signal-item   { padding:0.6rem 1rem; border-bottom:1px solid var(--border); font-size:0.82rem; }
+.signal-item:last-child { border-bottom:none; }
+.stat-pill     { display:inline-flex; align-items:center; padding:0.25rem 0.65rem; border-radius:20px; font-size:0.78rem; font-weight:600; background:var(--surface-2); border:1px solid var(--border); color:var(--text-muted); }
+</style>
+
+<!-- Header -->
+<div class="page-header" style="margin-bottom:1.5rem;">
+    <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+        <div>
+            <h1 style="font-size:1.4rem;font-weight:700;margin:0;">{{ _("My work") }}</h1>
+            <p style="color:var(--text-muted);font-size:0.85rem;margin:0.3rem 0 0;">
+                {{ project.name }} · {{ current_user.display_name }}
+            </p>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+            <span class="stat-pill">{{ total_assigned }} DC assigned{{ 's' if total_assigned > 1 else '' }}</span>
+            {% set stale_count = my_dcs | selectattr('is_stale') | list | length %}
+            {% if stale_count > 0 %}
+            <span class="stat-pill" style="background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.3);color:#ef4444;">
+                {{ _("⚠️ %(stale_count)s overdue", stale_count=stale_count) }}
+            </span>
+            {% endif %}
+            {% if notifications %}
+            <span class="stat-pill" style="background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.3);color:#f87171;">
+                {{ _("🔔 %(notifications)s unread", notifications=notifications|length) }}
+            </span>
+            {% endif %}
+            <a href="/projects/{{ project.id }}?overview=1" class="btn btn-secondary btn-sm">{{ _("Project overview") }}</a>
+            <a href="/projects/{{ project.id }}/value" class="btn btn-secondary btn-sm">{{ _("Value of the work") }}</a>
+            <a href="/projects/{{ project.id }}/evidence-map" class="btn btn-secondary btn-sm">{{ _("Evidence map") }}</a>
+            <a href="/projects/{{ project.id }}/dc-dashboard" class="btn btn-secondary btn-sm">{{ _("DC Dashboard") }}</a>
+        </div>
+    </div>
+</div>
+
+<div class="ws-grid">
+    <!-- Colonne principale -->
+    <div>
+
+        <!-- What waits for the analyst (R1 / R5) -->
+        {% if cdo_queue is defined and cdo_queue %}{% include "decisions/_cdo_queue.html" %}{% endif %}
+        {% if user_project_role not in ('viewer', 'readonly') %}{% include "analyst/_inbox.html" %}{% endif %}
+        <div class="aj-section" style="padding:0.7rem 0.9rem;">{{ milestone_strip(milestones) }}</div>
+
+        <!-- Pending annotations (v0.38) -->
+        {% if pending_annotations is defined and pending_annotations %}
+        <div class="ws-card" style="border-color:rgba(91,79,211,.3);">
+            <div class="ws-card-head" style="background:rgba(91,79,211,.05);">
+                <span class="ws-card-title" style="color:var(--strada-accent,#5B4FD3);">
+                    {{ _("💬 Pending Annotations — %(pending_annotations)s", pending_annotations=pending_annotations|length) }}
+                </span>
+            </div>
+            {% for ann in pending_annotations %}
+            <div class="signal-item" style="cursor:pointer;"
+                 data-on-click='[["call","openAnnotationDrawer",[{{ (((ann.object_type)|string))|tojson }},{{ (((ann.object_id)|string))|tojson }}],0]]'>
+                <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.2rem;">
+                    <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;padding:.1rem .4rem;border-radius:4px;
+                        {% if ann.annotation_type == 'question' %}background:rgba(232,145,15,.1);color:#E8920F;
+                        {% elif ann.annotation_type == 'message' %}background:rgba(15,155,126,.1);color:#0F9B7E;
+                        {% else %}background:rgba(91,79,211,.1);color:var(--strada-accent,#5B4FD3);{% endif %}">
+                        {{ ann.annotation_type|capitalize }}
+                    </span>
+                    <span style="font-size:0.75rem;color:var(--text-muted);">{{ ann.object_type }} · {{ ann.object_id }}</span>
+                    <span style="margin-left:auto;font-size:0.75rem;color:var(--text-muted);">{{ ann.created_at.strftime('%d/%m %H:%M') if ann.created_at else '' }}</span>
+                </div>
+                <div style="font-size:.8rem;color:var(--text);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    {{ ann.body[:120] }}{% if ann.body|length > 120 %}…{% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- My assigned DCs -->
+        <div class="ws-card">
+            <div class="ws-card-head">
+                <span class="ws-card-title">{{ _("📋 My Data Capabilities") }}</span>
+                <span style="font-size:0.75rem;color:var(--text-muted);">{{ total_assigned }} assigned{{ 's' if total_assigned > 1 else '' }}</span>
+            </div>
+            {% set do_colors = {
+                'not_started':            'var(--text-muted)',
+                'impact_assessed':        'var(--c-bt)',
+                'analysis_completed':     'var(--c-cc)',
+                'evidences_demonstrated': 'var(--c-bp)',
+                'plan_established':       'var(--c-dc)',
+                'plan_transmitted':       'var(--success,#22c55e)',
+            } %}
+            {% if my_dcs %}
+            {% for dc in my_dcs %}
+            {% set do_color = do_colors.get(dc.do_cycle_state, 'var(--text-muted)') %}
+            <div class="dc-item"
+                 data-on-click='[["nav",{{ ("/projects/" ~ ((project.id)|string) ~ "/dc-dashboard/" ~ ((dc.dc_anchor_id)|string))|tojson }}]]'>
+                <div style="width:4px;height:40px;border-radius:2px;background:{{ do_color }};flex-shrink:0;"></div>
+                <div style="flex:1;min-width:0;">
+                    <div style="font-weight:600;font-size:0.85rem;color:var(--text);
+                                white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                        {{ dc.dc_label }}
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.1rem;">{{ dc.dc_anchor_id }}</div>
+                </div>
+                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:0.3rem;flex-shrink:0;">
+                    {% if dc.is_stale %}
+                    <span class="stale-badge">{{ _("⚠️ Inactive >14d") }}</span>
+                    {% endif %}
+                    <span style="font-size:0.75rem;font-weight:600;padding:0.1rem 0.4rem;border-radius:4px;
+                                 background:{{ do_color }}1a;color:{{ do_color }};">
+                        {{ dc.do_cycle_state | replace('_', ' ') | title }}
+                    </span>
+                    <div style="display:flex;align-items:center;gap:0.4rem;">
+                        <div style="width:80px;height:5px;background:var(--surface-3);border-radius:3px;overflow:hidden;">
+                            <div style="height:100%;width:{{ dc.do_cycle_pct }}%;background:{{ do_color }};"></div>
+                        </div>
+                        <span style="font-size:0.75rem;color:var(--text-muted);">{{ dc.do_cycle_pct }}%</span>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div style="padding:2.5rem;text-align:center;color:var(--text-muted);">
+                <div style="font-size:2rem;margin-bottom:0.5rem;">📭</div>
+                <div style="font-size:0.85rem;">{{ _("No Data Capability is assigned to you on this project.") }}</div>
+                <div style="font-size:0.78rem;margin-top:0.3rem;">{{ _("A project admin can assign DCs from the Admin Workspace.") }}</div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Summary PPSD -->
+        {% if my_dcs %}
+        <div class="ws-card">
+            <div class="ws-card-head">
+                <span class="ws-card-title">{{ _("📊 PPSD Summary — My DCs") }}</span>
+            </div>
+            <div style="padding:1rem;">
+                {# commitment status of my DCs, per dimension #}
+                {% set ppsd_colors = {'met':'var(--success)','partially_met':'var(--warning)','not_met':'var(--danger)','unknown':'var(--text-muted)'} %}
+                {% set ppsd_labels = {'met': _('met'), 'partially_met': _('partially met'), 'not_met': _('not met')} %}
+                {% for dim in ['people','process','system','data'] %}
+                {% set counts_dim = namespace(met=0, partially_met=0, not_met=0, unknown=0) %}
+                {% for dc in my_dcs %}
+                    {% set val = dc.ppsd.get(dim, 'unknown') if dc.ppsd is defined else 'unknown' %}
+                    {% if val == 'met' %}{% set counts_dim.met = counts_dim.met + 1 %}
+                    {% elif val == 'partially_met' %}{% set counts_dim.partially_met = counts_dim.partially_met + 1 %}
+                    {% elif val == 'not_met' %}{% set counts_dim.not_met = counts_dim.not_met + 1 %}
+                    {% else %}{% set counts_dim.unknown = counts_dim.unknown + 1 %}{% endif %}
+                {% endfor %}
+                <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;">
+                    <span style="width:52px;font-size:0.78rem;color:var(--text-muted);text-transform:capitalize;">{{ dim }}</span>
+                    <div style="flex:1;display:flex;gap:0.3rem;flex-wrap:wrap;">
+                        {% for level, cnt in [('met', counts_dim.met), ('partially_met', counts_dim.partially_met), ('not_met', counts_dim.not_met)] %}
+                        {% if cnt > 0 %}
+                        <span style="font-size:0.75rem;padding:0.1rem 0.4rem;border-radius:4px;
+                                     background:{{ ppsd_colors[level] }}1a;color:{{ ppsd_colors[level] }};font-weight:600;">
+                            {{ cnt }} × {{ ppsd_labels[level] }}
+                        </span>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Colonne droite -->
+    <div style="min-width:0;">
+        <!-- Notifications -->
+        <div class="ws-card">
+            <div class="ws-card-head">
+                <span class="ws-card-title">{{ _("🔔 Notifications") }}</span>
+                {% if notifications %}
+                <button data-on-click='[["call","markAllRead",[],0]]' class="btn btn-secondary btn-sm"
+                        style="font-size:0.75rem;padding:0.2rem 0.5rem;">{{ _("Mark all read") }}</button>
+                {% endif %}
+            </div>
+            {% set notif_icons = {'dc_assigned':'📌','dc_modified':'✏️','signal_created':'📡','member_added':'👥','annotation_mention':'💬','reference_proposal':'⚑'} %}
+            <div id="notif-list">
+            {% if notifications %}
+                {% for n in notifications %}
+                <div class="notif-item notif-clickable"
+                     style="cursor:pointer;transition:background .15s;"
+                     data-on-mouseover='[["style",null,"background","var(--surface-2)"]]' 
+                     data-on-mouseout='[["style",null,"background",""]]'
+                     data-on-click='[["call","notifClick",[{{ (n.id)|tojson }},{{ (((n.type)|string))|tojson }},{{ (((n.object_type or '')|string))|tojson }},{{ (((n.object_id or '')|string))|tojson }}],0]]'>
+                    <div style="font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);">
+                        {{ notif_icons.get(n.type, '•') }} {{ n.type | replace('_', ' ') }}
+                    </div>
+                    <div style="color:var(--text);font-size:0.82rem;margin-top:0.1rem;word-break:break-word;">{{ n.message or '—' }}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.2rem;">
+                        {% if n.sender %}by {{ n.sender.display_name }} · {% endif %}
+                        {{ n.created_at.strftime('%d/%m %H:%M') }}
+                        {% if n.object_id and n.type == 'dc_assigned' %}
+                        · <span style="color:var(--primary-light);">{{ _("View DC →") }}</span>
+                        {% elif n.type == 'annotation_mention' %}
+                        · <span style="color:var(--strada-accent,#5B4FD3);">{{ _("Open conversation →") }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div style="padding:2rem;text-align:center;color:var(--text-muted);font-size:0.82rem;">
+                    {{ _("No unread notifications.") }}
+                </div>
+            {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}" src="/static/js/analyst.js"></script>
+<script nonce="{{ csp_nonce() }}">
+
+async function notifClick(notifId, type, objectType, objectId) {
+    const r = await apiFetch(`/notifications/${notifId}/open`, {method: 'POST'});
+    if (type === 'annotation_mention' && objectType && objectId) { openAnnotationDrawer(objectType, objectId); return; }
+    const d = r.ok ? await r.json() : {};
+    if (d.url) window.location.href = d.url;
+}
+async function markAllRead() {
+    const resp = await apiFetch('/projects/{{ project.id }}/my-workspace/mark-read', { method: 'POST' });
+    if (resp.ok) {
+        document.getElementById('notif-list').innerHTML =
+            '<div style="padding:2rem;text-align:center;color:var(--text-muted);font-size:0.82rem;">No unread notifications.</div>';
+        const badge = document.querySelector('.nav-notif-btn');
+        if (badge) badge.remove();
+    }
+}
+</script>
+
+{# ── Annotation drawer (v0.38) ── #}
+{% set ann_project_id       = project.id %}
+{% set ann_object_type      = "workspace" %}
+{% set ann_object_id        = project.id %}
+{% set ann_current_user_id  = current_user.id %}
+{% set ann_current_username = current_user.username %}
+{% include "ui-kit/_annotation_drawer.html" %}
+{% endblock %}

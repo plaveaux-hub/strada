@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% from "diagnosis/_macros.html" import styles, head, banners with context %}
+{% block title %}{{ _("Risks") }} — {{ project.name }}{% endblock %}
+{% block breadcrumb %}
+<div class="breadcrumb"><a href="/projects/">{{ _("Projects") }}</a> / <a href="/projects/{{ project.id }}">{{ project.name }}</a> /
+<a href="/projects/{{ project.id }}/diagnosis">{{ _("Diagnosis") }}</a> / <strong>{{ _("Risks") }}</strong></div>
+{% endblock %}
+{% block content %}
+{{ styles() }}
+<style>
+  .rk-grid { border-collapse:collapse; font-size:0.75rem; }
+  .rk-grid td, .rk-grid th { width:2.2rem; height:2rem; text-align:center; border:1px solid var(--border); }
+  .rk-band-low { background:rgba(148,163,184,0.15); } .rk-band-medium { background:rgba(217,119,6,0.14); }
+  .rk-band-high { background:rgba(220,38,38,0.12); } .rk-band-critical { background:rgba(220,38,38,0.25); }
+</style>
+{{ head(project, 'risks') }}
+{{ banners(error, notice) }}
+{% set bnames = {'low': _('Low'), 'medium': _('Medium'), 'high': _('High'), 'critical': _('Critical')} %}
+{% set natures = {'regulatory': _('Regulatory'), 'financial': _('Financial'), 'operational': _('Operational'), 'reputational': _('Reputational'), 'other': _('Other')} %}
+{% set statuses = {'open': _('Open'), 'treated': _('Treated'), 'accepted': _('Accepted'), 'closed': _('Closed')} %}
+{% set P = reg.params %}
+<div class="dg-grid">
+<section class="rd-card">
+  <h2>{{ _("Register") }}</h2>
+  <p class="rd-muted" style="margin-top:0;">{{ _("Probability × impact, 5 × 5. Every number has its formula; the AI sets none. An override keeps the computed value beside it and needs a why. Accepting a risk goes through a risk acceptance on the readiness page.") }}</p>
+  <p class="rd-muted">{{ _("Appetite threshold") }}: <strong>{{ P.appetite }}</strong> · {{ _("evidence window") }}: {{ P.evidence_window_months }} {{ _("months") }} · {{ _("open score total") }}: {{ reg.total_open }} <span title="{{ _('Inherited risks are not counted.') }}">ⓘ</span></p>
+  {% if can_write %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/risks/generate" class="dg-inline">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-primary" type="submit">{{ _("Refresh from the findings") }}</button>
+    <span class="rd-muted">{{ _("One risk per open finding of severity high or critical.") }}</span>
+  </form>
+  {% endif %}
+</section>
+<section class="rd-card">
+  <h2>{{ _("Heat map") }}</h2>
+  <table class="rk-grid" aria-label="{{ _('Open risks by probability and impact') }}">
+    {% for row in reg.grid %}{% set I = 5 - loop.index0 %}
+    <tr><th scope="row">I{{ I }}</th>
+      {% for n in row %}{% set Pv = loop.index %}{% set sc = Pv * I %}
+      {% set b = namespace(v='low') %}{% for lo, hi, name in P.bands %}{% if lo <= sc <= hi %}{% set b.v = name %}{% endif %}{% endfor %}
+      <td class="rk-band-{{ b.v }}" title="P{{ Pv }} × I{{ I }} = {{ sc }}">{{ n if n else '' }}</td>{% endfor %}</tr>
+    {% endfor %}
+    <tr><th></th>{% for Pv in range(1, 6) %}<th scope="col">P{{ Pv }}</th>{% endfor %}</tr>
+  </table>
+</section>
+</div>
+
+{% for it in reg["items"] %}{% set r = it.r %}{% set c = it.c %}
+<section class="rd-card" id="r{{ r.id }}">
+  <h2 style="font-size:1rem;">
+    <span class="dg-sev dg-sev-{{ it.band if it.band in ('low','medium','high','critical') else 'low' }}">{{ bnames.get(it.band, it.band) }} · {{ it.score }}</span>
+    {{ r.statement }}
+    <span class="dg-tag">{{ natures.get(r.nature, r.nature) }}</span><span class="dg-tag">{{ statuses.get(r.status, r.status) }}</span>
+    {% if it.above_appetite %}<span class="dg-tag" style="color:#B91C1C;border-color:#B91C1C;">{{ _("to treat or accept") }}</span>{% endif %}
+  </h2>
+  <p class="rd-muted" style="margin:0;">
+    {% if r.dc_anchor_id %}<a href="/projects/{{ project.id }}/readiness/dc/{{ r.dc_anchor_id }}">{{ labels.get(r.dc_anchor_id, r.dc_anchor_id) }}</a> · {% endif %}
+    P {{ it.P }}{% if r.probability_override %} ({{ _("computed") }} {{ r.probability }}){% endif %} ·
+    I {{ it.I }}{% if r.impact_override %} ({{ _("computed") }} {{ r.impact }}){% endif %}
+    {% if r.due_date %} · {{ _("due") }} {{ r.due_date }}{% endif %}
+    {% if r.override_why %}<br>✎ {{ r.override_why }}{% endif %}
+  </p>
+  <details class="dg-more"><summary>{{ _("Formula and components") }}</summary>
+    <p style="font-family:'DM Mono',monospace;font-size:0.75rem;">{{ c.formula }}</p>
+    <ul class="rd-muted" style="font-size:0.78rem;">
+      <li>P_gap = {{ c.P_gap }} ({{ c.levels_missing }} {{ _("level(s) missing") }})</li>
+      <li>{{ _('P_dependency = %(value)s', value=c.P_dependency) }}{% if c.dependency_findings %} — {{ c.dependency_findings | join(', ') }}{% endif %}</li>
+      <li>{{ _("P_pattern = %(P_pattern)s", P_pattern=c.P_pattern) }}</li>
+      <li>{{ _('P_evidence = %(value)s', value=c.P_evidence) }}{% if c.evidence %} — {{ c.evidence | join('; ') }}{% endif %} ({{ _("since") }} {{ c.evidence_since }})</li>
+      <li>{{ _('I_exposure = %(value)s', value=c.I_exposure) }}{% if c.exposure_path %} — {{ c.exposure_path | join(' → ') }}{% endif %}</li>
+      <li>{{ _("I_nature = %(I_nature)s", I_nature=c.I_nature) }}</li>
+    </ul>
+  </details>
+  {% if can_write %}
+  <div class="dg-inline" style="margin-top:0.4rem;">
+    <form method="post" action="/projects/{{ project.id }}/diagnosis/risks/{{ r.id }}/override" class="dg-inline">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <label>P <input type="number" name="probability" min="1" max="5" style="width:3.5rem;" value="{{ r.probability_override or '' }}"></label>
+      <label>I <input type="number" name="impact" min="1" max="5" style="width:3.5rem;" value="{{ r.impact_override or '' }}"></label>
+      <input type="text" name="why" placeholder="{{ _('Why (required for an override)') }}" value="{{ r.override_why or '' }}" style="width:16rem;">
+      <button class="btn btn-sm" type="submit">{{ _("Override") }}</button>
+    </form>
+    <form method="post" action="/projects/{{ project.id }}/diagnosis/risks/{{ r.id }}" class="dg-inline">
+      <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+      <select name="status" aria-label="{{ _('Status') }}">{% for s in RISK_STATUSES %}<option value="{{ s }}" {% if s == r.status %}selected{% endif %}>{{ statuses[s] }}</option>{% endfor %}</select>
+      <select name="acceptance_id" aria-label="{{ _('Risk acceptance') }}"><option value="">{{ _("No acceptance") }}</option>
+        {% for a in reg.acceptances %}<option value="{{ a.id }}" {% if a.id == r.acceptance_id %}selected{% endif %}>#{{ a.id }} · {{ labels.get(a.dc_anchor_id, a.dc_anchor_id) }} · {{ _("until") }} {{ a.valid_until }}</option>{% endfor %}</select>
+      <button class="btn btn-sm" type="submit">{{ _("Save") }}</button>
+    </form>
+  </div>
+  {% endif %}
+</section>
+{% else %}
+<section class="rd-card"><p class="rd-muted">{{ _("No risk yet. Run the diagnosis, then refresh the register from its findings, or add a risk.") }}</p></section>
+{% endfor %}
+
+{% if reg.inherited %}
+<section class="rd-card">
+  <h2>{{ _("Inherited risks") }}</h2>
+  <p class="rd-muted" style="margin-top:0;">{{ _("A risk on an enabler is listed on the capabilities that rely on it. It is not counted twice.") }}</p>
+  {% for dc, its in reg.inherited | dictsort %}
+  <div class="dg-row"><a href="/projects/{{ project.id }}/readiness/dc/{{ dc }}">{{ labels.get(dc, dc) }}</a> —
+    {% for it in its %}<a class="dg-tag" href="#r{{ it.r.id }}">{{ bnames.get(it.band, it.band) }} {{ it.score }} · {{ labels.get(it.r.dc_anchor_id, it.r.dc_anchor_id) }}</a>{% endfor %}</div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if can_write %}
+<section class="rd-card">
+  <h2>{{ _("Add a risk") }}</h2>
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/risks/new" class="rd-form dg-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Statement") }}<input type="text" name="statement" required></label>
+    <label>{{ _("Nature") }}<select name="nature">{% for n in RISK_NATURES %}<option value="{{ n }}">{{ natures[n] }}</option>{% endfor %}</select></label>
+    <label>{{ _("Capability (anchor id, optional)") }}<input type="text" name="dc_anchor_id"></label>
+    <label>{{ _("Due date (regulatory)") }}<input type="date" name="due_date"></label>
+    <button class="btn btn-primary" type="submit">{{ _("Add") }}</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="rd-card">
+  <h2>{{ _("Risk scale") }} <span class="dg-tag">v{{ scale.version }}</span></h2>
+  <p class="rd-muted" style="margin-top:0;">{{ _("Bands") }}: {% for lo, hi, name in P.bands %}{{ lo }}–{{ hi }} {{ bnames.get(name, name) }}{% if not loop.last %} · {% endif %}{% endfor %}
+  {% if scale.why %}<br>{{ _("Why this version") }}: {{ scale.why }}{% endif %}</p>
+  {% if is_admin %}
+  <form method="post" action="/projects/{{ project.id }}/diagnosis/risks/scale" class="rd-form dg-form">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+    <label>{{ _("Appetite threshold (score)") }}<input type="number" name="appetite" min="1" max="25" value="{{ P.appetite }}"></label>
+    <label>{{ _("Evidence window (months)") }}<input type="number" name="evidence_window_months" min="1" max="120" value="{{ P.evidence_window_months }}"></label>
+    <label>{{ _("Bands (from-to:name, comma-separated)") }}<input type="text" name="bands" value="{% for lo, hi, name in P.bands %}{{ lo }}-{{ hi }}:{{ name }}{% if not loop.last %},{% endif %}{% endfor %}"></label>
+    <label>{{ _("Why") }}<input type="text" name="why" required></label>
+    <button class="btn" type="submit">{{ _("Save a new version") }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
