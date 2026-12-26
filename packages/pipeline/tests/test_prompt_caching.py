@@ -10,6 +10,8 @@ Tests for FR-03-01 — Prompt caching on signal detection.
 
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 
 class TestBuildCachedPayload:
 
@@ -131,6 +133,7 @@ class TestUsageCounterCacheFields:
         assert snap["cache_hit_rate"] == 0.0
 
 
+@pytest.mark.usefixtures("anthropic_backend")
 class TestAnthropicPostCacheHeaders:
 
     @patch("core.pipeline._anthropic.os.environ", {"STRADA_LLM_BACKEND": "anthropic"})

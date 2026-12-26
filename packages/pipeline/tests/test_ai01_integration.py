@@ -18,6 +18,8 @@ No actual Anthropic API call is made.
 import json
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -117,6 +119,7 @@ def _mock_anthropic_response(prompt_capture: list):
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 
+@pytest.mark.usefixtures("anthropic_backend")
 class TestAI01SubgraphInjection:
 
     def test_dc_subgraph_present_in_prompt_when_edges_exist(self):

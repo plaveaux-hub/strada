@@ -15,6 +15,8 @@ Validates:
 import json
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -127,6 +129,7 @@ class TestBuildTensionsContext:
 
 # ── Tests: detect_node_signals integration ───────────────────────────────────
 
+@pytest.mark.usefixtures("anthropic_backend")
 class TestAI04Integration:
     def _make_passage(self):
         p = MagicMock()

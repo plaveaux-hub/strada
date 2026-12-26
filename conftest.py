@@ -68,6 +68,13 @@ def pytest_collection_modifyitems(config, items):
 
 # ── Shared fixtures ───────────────────────────────────────────────────────────
 
+@pytest.fixture
+def anthropic_backend(monkeypatch):
+    """The Anthropic branch of the dispatcher, whatever STRADA_LLM_BACKEND says (CI sets ``mock``, which answers
+    before any HTTP call). For tests that replace httpx.post and read the request."""
+    monkeypatch.setenv("STRADA_LLM_BACKEND", "anthropic")
+
+
 @pytest.fixture(scope="function")
 def in_memory_db():
     """

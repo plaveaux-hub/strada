@@ -16,6 +16,8 @@ Validates:
 
 from unittest.mock import patch, MagicMock
 
+import pytest
+
 from packages.documents.services.vector_index_service import (
     TFIDFBackend,
     KeywordBackend,
@@ -200,6 +202,7 @@ class TestRetrieveRelevantDCs:
 
 # ── Integration: detect_node_signals accepts RAG params ──────────────────────
 
+@pytest.mark.usefixtures("anthropic_backend")
 class TestDetectNodeSignalsRAGSignature:
     def test_accepts_glossary_index_and_dc_index(self):
         import inspect

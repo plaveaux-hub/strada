@@ -43,7 +43,8 @@ SPECS = {
 
 
 @pytest.fixture
-def w(client, db_session):
+def w(client, db_session, monkeypatch):
+    monkeypatch.setattr(acs, "_active_model", lambda db: None)      # lexical retrieval, with or without a local model
     db_session.expire_all()          # the app's start-up taxonomy sync may have removed nodes of earlier tests
     for dom_id, (label, sections) in SPECS.items():
         if db_session.query(DOMNode).filter(DOMNode.id == dom_id).first() is None:

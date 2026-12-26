@@ -43,7 +43,7 @@ def _findings():
     for path in files:
         if path.endswith(".min.js"):
             continue
-        rel = os.path.relpath(path, os.path.join(ROOT, "web/templates"))
+        rel = os.path.relpath(path, os.path.join(ROOT, "web/templates")).replace(os.sep, "/")
         src = open(path, encoding="utf-8", errors="ignore").read()
         for off, js in _scripts(path, src):
             for bm in re.finditer(r"`((?:[^`\\]|\\.)*)`", js, re.S):

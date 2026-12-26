@@ -1,6 +1,7 @@
 """Background ingestion and e-mails without wasted AI calls (1 Dec 2026)."""
 import io
 import json
+import threading
 import zipfile
 from email.message import EmailMessage
 
@@ -11,6 +12,18 @@ from packages.documents.services import ingestion_queue as iq
 from packages.documents.services import mail_triage_service as mts
 
 X = {"Accept": "application/json"}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _no_leftover_workers():
+    """Pool threads started by an earlier module wait for work up to 35 s and share the queue: they would take
+    documents away from the inline run of these tests."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(iq, "IDLE_EXIT_SECONDS", 0)
+        for t in [t for t in threading.enumerate() if t.name.startswith("strada-ingest-")]:
+            t.join(40)
+            assert not t.is_alive(), "an ingestion worker of an earlier test is still running"
+    yield
 
 
 @pytest.fixture(autouse=True)

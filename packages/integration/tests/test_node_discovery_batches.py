@@ -44,6 +44,13 @@ def world(monkeypatch):
                                    content=f"Our objective {d}-{i}: reduce costs by {i}% by 2030. " + "y" * 900))
     db.commit()
     monkeypatch.setattr("core.database.SessionLocal", S)
+
+    # Keywords only: a locally installed embedding model takes longer to load than these tests wait, and the job
+    # would then outlive the test and its fake LLM.
+    def no_model(*a, **k):
+        raise RuntimeError("no embedding model in this test")
+    monkeypatch.setattr("packages.settings.services.embedding_service.encode_documents", no_model)
+    nds._EMB_CACHE.clear()
     yield p.id
     db.close()
 

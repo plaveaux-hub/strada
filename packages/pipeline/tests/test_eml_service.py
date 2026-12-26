@@ -35,7 +35,7 @@ def _make_eml(subject="Test", body="Body text", from_="alice@test.com",
 
 def _write_eml(content: str) -> str:
     f = tempfile.NamedTemporaryFile(delete=False, suffix=".eml",
-                                    mode="w", encoding="utf-8")
+                                    mode="w", encoding="utf-8", newline="")   # keep the CRLF as written, on Windows too
     f.write(content)
     f.close()
     return f.name

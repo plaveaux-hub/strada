@@ -7,6 +7,12 @@
 - **Licence of the ontology.** The OWL file states AGPL-3.0-or-later, like STRADA (it said "Proprietary").
 - **Guides** carry version 1.00 RC1 (files renamed `_v100RC1`); "v0.75" stays where it says when a feature arrived.
 
+## 26 Dec 2026 — the test suite passes on Windows and with the CI settings
+- 14 tests failed for reasons of their own, not of the application: path separators and line endings on Windows (4), the CI setting
+  `STRADA_LLM_BACKEND=mock` answering before the HTTP call the test reads (7), a locally installed embedding model (3).
+  Two of these could send their synthetic text to the Anthropic API with a dummy key once their time was up.
+- Two more failed on GitHub only: ingestion workers left by an earlier test took documents from the inline run.
+
 # v0.75
 
 ## 25 Dec 2026 — the documentation follows the code

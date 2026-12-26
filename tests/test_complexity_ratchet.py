@@ -35,7 +35,7 @@ def measure() -> dict:
     out = {}
     for pattern in ("api/**/*.py", "core/**/*.py", "packages/**/*.py"):
         for path in glob.glob(os.path.join(ROOT, pattern), recursive=True):
-            rel = os.path.relpath(path, ROOT)
+            rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
             if "/tests/" in rel or os.path.basename(rel).startswith("test_"):
                 continue
             try:
