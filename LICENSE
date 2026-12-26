@@ -26,3 +26,22 @@ STRADA under the AGPL-3.0 license above.
 Any derivative work that modifies the DOM framework must clearly
 indicate the changes made and may not claim compatibility with the
 original DOM framework without written permission from the author.
+
+---
+
+Exception — The two DOM books
+
+The following files are NOT covered by the AGPL-3.0 license above:
+
+  Guides/DOM_Main_Book.pdf
+  Guides/DOM_Reference_Volume.pdf
+
+Copyright (C) 2026 Pascal Laveaux. All rights reserved.
+
+They may be downloaded and read from this repository. No part of them
+may be reproduced, distributed, translated or adapted, in any form or by
+any means, without the prior written permission of the author, except
+for short quotations with attribution and other uses permitted by law.
+
+The DOM ontology (data/dom-v2_1-complete.owl) is a separate work and
+remains under the AGPL-3.0 license.

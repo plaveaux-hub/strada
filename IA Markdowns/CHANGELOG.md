@@ -1,5 +1,9 @@
 # v1.00 RC1 — Release Candidate 1
 
+## 26 Dec 2026 — The two DOM books
+- `Guides/DOM_Main_Book.pdf` and `Guides/DOM_Reference_Volume.pdf`, aligned with ontology v2.3.4. All rights reserved, not under the AGPL
+  (see `LICENSE` and `README.md`).
+
 ## 26 Dec 2026 — DOM ontology v2.3.4 (m133)
 - MANAGE.L2.1.L3.4, MANAGE.L2.1.L3.5 and MANAGE.L2.2.L3.1 were each written twice in the ontology: one text kept for the 15 sections, approved by the author.
 - 43 unrealistic, contradictory or wrongly attributed figures corrected in 39 sheets, assessed at the author's request.

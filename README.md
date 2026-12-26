@@ -213,7 +213,7 @@ strada/
 ├── tools/            # AI activity monitor, Ollama probe
 ├── LLM_ModelFiles/   # Ollama Modelfile for the local model
 ├── tests/            # cross-cutting tests (ratchets, migrations, templates)
-├── Guides/           # user documentation (Word)
+├── Guides/           # user documentation (Word) and the two DOM books (PDF, all rights reserved)
 └── IA Markdowns/     # architecture, notes per area, code map, CHANGELOG, backlog
                       # start with CONTEXT-INDEX.md
 ```
@@ -221,6 +221,13 @@ strada/
 ## The DOM Framework
 
 STRADA implements the **Data Operating Model (DOM)** — a strategic governance methodology authored by Pascal Laveaux. The DOM provides a structured framework for CDOs to align data strategy with business objectives through a five-level capability chain, four assessment dimensions (Process / People / System / Data), and a full decision lifecycle (DOM-DL).
+
+Two books describe the framework:
+
+- [The Data Operating Model](Guides/DOM_Main_Book.pdf): the model, its reasoning and its use.
+- [Reference Volume](Guides/DOM_Reference_Volume.pdf): the full specification of the 4 macro-processes, 14 capabilities and 84 sub-capabilities.
+
+Both books are © 2026 Pascal Laveaux, **all rights reserved**. They are not covered by the AGPL: you may read them here, but not redistribute or adapt them without the author's written permission.
 
 ## Contributing
 
@@ -231,5 +238,7 @@ STRADA is open source under the GNU AGPL-3.0 license. Contributions are welcome 
 Copyright © 2024–2026 Pascal Laveaux.
 
 STRADA is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, version 3.
+
+The two DOM books in `Guides/` (`DOM_Main_Book.pdf`, `DOM_Reference_Volume.pdf`) are excluded from this license: all rights reserved.
 
 See [LICENSE](LICENSE) for the full license text.
