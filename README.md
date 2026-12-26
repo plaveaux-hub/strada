@@ -23,7 +23,7 @@ STRADA connects corporate strategy to data operations through a traceable chain 
 - **Quality Metrics Dashboard** — signal detection precision/recall, golden dataset, RAG retrieval quality, backend equivalence, longitudinal governance KPIs
 - **TIF — Temporal Intelligence Framework** — EWMA analytics, chain-of-thought projection agent, silent drift detection, signal revision history
 - **SDRI — Strategic Data Risk Index** — motivation-weighted composite score, Spotlight, inter-period history
-- **DOM Taxonomy** — 4 macro-processes (GOVERN / MANAGE / BUILD / RUN), 14 L2 capabilities, 84 L3 sub-capabilities, OWL v2.3.1
+- **DOM Taxonomy** — 4 macro-processes (GOVERN / MANAGE / BUILD / RUN), 14 L2 capabilities, 84 L3 sub-capabilities, OWL v2.3.4
 - **Data Citizenship Matrix** — RACI stakeholder × DC responsibility matrix
 - **Organisation Units** — hierarchical org tree with DC accountability links and AI discovery
 - **RE Ingestion** — staged Realization import with AI qualification, dispatch rules, analyst review
@@ -51,7 +51,7 @@ STRADA connects corporate strategy to data operations through a traceable chain 
 | DB migrations | 129 (idempotent, applied at start-up) |
 | Automated tests | 210 test files, about 2,500 tests |
 | Supported locales | EN / FR / DE / ES / IT / NL / PT |
-| DOM taxonomy | 4 macro-processes, 14 L2 capabilities, 84 L3 sub-capabilities (OWL v2.3.1) |
+| DOM taxonomy | 4 macro-processes, 14 L2 capabilities, 84 L3 sub-capabilities (OWL v2.3.4) |
 
 ## Quick Start
 

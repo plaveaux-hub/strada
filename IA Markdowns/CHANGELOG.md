@@ -1,5 +1,26 @@
 # v1.00 RC1 — Release Candidate 1
 
+## 26 Dec 2026 — DOM ontology v2.3.4 (m133)
+- MANAGE.L2.1.L3.4, MANAGE.L2.1.L3.5 and MANAGE.L2.2.L3.1 were each written twice in the ontology: one text kept for the 15 sections, approved by the author.
+- 43 unrealistic, contradictory or wrongly attributed figures corrected in 39 sheets, assessed at the author's request.
+- One success factor of RUN.L2.2.L3.3, hidden by a duplicate identifier, restored. No capability, relation or KPI added or removed.
+- **m133** refreshes an existing database from the ontology, as m131 does (`tests/test_m133_dom_taxonomy_v234.py`).
+
+## 26 Dec 2026 — DOM ontology v2.3.3 (m132)
+- Section 5 (Relationship to Other Macro-Processes) written for the 11 GOVERN L3 sheets that only named the four macro-processes.
+- Accents restored in 49 French labels. No capability added, removed or renamed. Texts approved by the author.
+- **m132** refreshes an existing database from the ontology, as m131 does (`tests/test_m132_dom_taxonomy_v233.py`).
+
+## 26 Dec 2026 — DOM ontology v2.3.2 (m131)
+- **Consistency release**: no capability added, removed or renamed; capability ids unchanged. 357 text or link corrections, approved by the author.
+- **Build / Run**: all production operation belongs to RUN.L2.3; BUILD designs, builds, delivers and evolves. The day-to-day operation of
+  the platforms sits in RUN.L2.3.L3.1. 35 operational KPIs stay on the BUILD sheets, marked "measured in production by RUN.L2.3".
+- L1 and L2 texts cite the AI capabilities of v2.2; governance is attributed to GOVERN; "maturity" no longer names a level;
+  macro-processes are called L1 in labels and texts (ids `L0.*` unchanged).
+- Fraud detection, scoring and customer-level recommendation belong to RUN.L2.2.L3.1. Stakeholders AI System Owner and Data Steward added (27).
+  No link points to an undeclared element any more (`tests/test_m131_dom_taxonomy_v232.py`).
+- **m131** refreshes labels, definitions and the 15-section texts of an existing database.
+
 ## 26 Dec 2026 — release candidate
 - **Version 1.00 RC1** (`1.0rc1` in `pyproject.toml`, the form Python packaging accepts). It closes the v0.75 line below.
 - **DOM ontology in the distribution.** `data/dom-v2_1-complete.owl` (content v2.3.1) ships in the release archive and in the

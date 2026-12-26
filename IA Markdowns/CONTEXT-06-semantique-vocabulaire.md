@@ -21,7 +21,7 @@
 | rejected, or none | 0.5 |
 
 - **Lexicon** — terms found in the documents and not in the glossary (`/projects/{id}/lexicon`): promote or ignore.
-- **DOM taxonomy** — `data/dom-v2_1-complete.owl` (the file keeps its name; its content is v2.3.1): 4 macro-processes,
+- **DOM taxonomy** — `data/dom-v2_1-complete.owl` (the file keeps its name; its content is v2.3.4): 4 macro-processes,
   14 capabilities, 84 sub-capabilities. Loaded at start by `core/taxonomy.py`, never modified by the application.
 
 ## Proposals to the DOM model

@@ -27,8 +27,8 @@ strada/
 ├── core/                 ORM models, authentication, AI pipeline (core/pipeline), taxonomy loader, i18n, CSP
 ├── packages/             functional modules, each with services/, often api/ (JSON) and tests/
 ├── web/templates, static Jinja2 pages, one stylesheet (static/css/style.css), a few scripts, local vendor files
-├── migrations/           129 numbered idempotent migrations (m001 → m130; m064 is not used)
-├── data/                 DOM taxonomy (OWL v2.3.1), DOM sections, anchor keywords, lexicon
+├── migrations/           132 numbered idempotent migrations (m001 → m133; m064 is not used)
+├── data/                 DOM taxonomy (OWL v2.3.4), DOM sections, anchor keywords, lexicon
 ├── locales/              gettext catalogues: en, fr, de, es, it, nl, pt
 ├── scripts/, tools/      maintenance, PostgreSQL move, quality gates, AI monitor, benches
 ├── tests/                cross-cutting tests: ratchets, migrations, templates, routing, documentation
