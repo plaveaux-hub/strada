@@ -26605,3 +26605,15 @@ msgstr "La página de la ejecución se actualiza en directo. Siga el contador de
 
 msgid "You are Sophie, a senior executive following the Datacom Group data transformation. Your access is read-only. You read the results: the ExCom view, where you land, the SDRI risk index, the validated signals and the state of the data capabilities."
 msgstr "Usted es Sophie, una alta directiva que sigue la transformación de datos de Datacom Group. Su acceso es de solo lectura. Lee los resultados: la vista ExCom, a la que llega, el índice de riesgo SDRI, las señales validadas y el estado de las capacidades de datos."
+
+msgid "— Choose an AI engine —"
+msgstr "— Elija un motor de IA —"
+
+msgid "Nothing was saved: choose Anthropic, Ollama or Mock."
+msgstr "No se guardó nada: elija Anthropic, Ollama o Mock."
+
+msgid "The AI is stopped."
+msgstr "La IA está detenida."
+
+msgid "Nothing was classified: the AI is not available. An administrator checks it in Settings → LLM Backend."
+msgstr "No se clasificó nada: la IA no está disponible. Un administrador la comprueba en Configuración → Backend LLM."

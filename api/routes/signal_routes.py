@@ -1166,8 +1166,10 @@ def generate_signal_score_proposal(
 
     # Call generate_score_proposal
     api_key = get_api_key(db)
-    if not api_key:
-        return JSONResponse({"ok": False, "error": "API key not configured"}, status_code=500)
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
+        return JSONResponse({"ok": False, "error": reason}, status_code=400)
 
     try:
         result = generate_score_proposal(
@@ -1294,9 +1296,14 @@ def rerun(
     db.commit()
     new_run_id = new_run.id
     api_key = get_api_key(db)
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)
+    if reason:                                        # say so on the run: it must not stay pending for ever
+        new_run.status, new_run.error_message = "failed", reason
+        db.commit()
     db.close()
 
-    if api_key:
+    if not reason:
         def _bg_rerun():
             from core.database import SessionLocal
             db2 = SessionLocal()

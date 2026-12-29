@@ -13,6 +13,7 @@ Rules:
   - Preserves proper nouns, acronyms, and technical terms untranslated
   - source language defaults to EN (TRANSLATION_SOURCE_LANGUAGE)
 """
+from core.errors import LLMBackendUnavailable
 from core.timeutil import utcnow
 
 import json
@@ -142,6 +143,10 @@ def translate_term_definitions(
         if translations is None:
             raise ValueError(f"Could not parse AI translation response: {raw[:200]}")
 
+    except LLMBackendUnavailable as e:
+        for lang in langs_to_translate:
+            result["errors"][lang] = str(e)
+        return result
     except Exception as e:
         err = f"API error: {str(e)[:80]}"
         for lang in langs_to_translate:

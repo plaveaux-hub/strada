@@ -143,11 +143,13 @@ def execute_run(
     except ModelPinMismatch as exc:
         return {"error": str(exc), "model_pin_mismatch": True}
 
-    if not api_key:
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
         run.status = "failed"
-        run.error_message = "API key not configured (set in Admin → Settings)"
-        db.flush()
-        return {"error": "No API key"}
+        run.error_message = reason
+        db.commit()                   # background callers close their session: a flush would be lost
+        return {"error": reason}
 
     try:
         from core.inference import execute_analysis_run

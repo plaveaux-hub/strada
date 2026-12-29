@@ -329,11 +329,13 @@ def execute_corpus_run(
     except ModelPinMismatch as exc:
         return {"error": str(exc), "model_pin_mismatch": True}
 
-    if not api_key:
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
         run.status = "failed"
-        run.error_message = "No API key configured"
-        db.flush()
-        return {"error": "No API key"}
+        run.error_message = reason
+        db.commit()                   # background callers close their session: a flush would be lost
+        return {"error": reason}
 
     doc_ids = safe_json_field(run.document_ids, default=[], expect_type=list)
     if not doc_ids:

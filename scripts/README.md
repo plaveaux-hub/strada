@@ -12,7 +12,7 @@ Scripts that write to the database say so: **stop STRADA first** and keep a copy
 | `fix_stuck_runs.py` | Mark analysis runs left "running" by a crash as failed | yes (asks first) |
 | `find_db.py` | Find the SQLite files under the STRADA folder and tell which one holds the data | no |
 | `repair_db.py` | SQLite integrity check, then dump / restore into a clean file | yes |
-| `clean_orphans.py` | Remove rows left without their parent by deletions made before 25 December 2026 | yes |
+| `clean_orphans.py` | Remove rows left without their parent by deletions made before 25 December 2026; detach the audit entries of deleted projects | yes |
 | `recover_wal.py` | Recover a database whose WAL file is corrupted (4 techniques, least destructive first) | yes |
 
 ## DOM taxonomy and content

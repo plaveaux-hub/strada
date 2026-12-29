@@ -9,6 +9,7 @@ logger = logging.getLogger("strada.org_units")
 from fastapi import APIRouter, Request, Depends
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy.orm import Session
+from core.errors import LLMBackendUnavailable
 from core.database import get_db
 from core.ai_json import safe_json_field
 from core.models import (
@@ -901,8 +902,10 @@ def discover_org_units(project_id: int, request: Request,
         return JSONResponse({"error": "Not authenticated"}, status_code=401)
 
     api_key = get_setting(db, "anthropic_api_key")
-    if not api_key:
-        return JSONResponse({"error": "No Anthropic API key configured"}, status_code=400)
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
+        return JSONResponse({"error": reason}, status_code=400)
 
     # Gather document passages (up to 80)
     passages = (
@@ -1001,6 +1004,8 @@ Return [] if nothing found."""
         suggestions = safe_json_field(raw, default=[], expect_type=list)
         if not isinstance(suggestions, list):
             suggestions = []
+    except LLMBackendUnavailable as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     except Exception as exc:
         logger.error("AI org unit discovery failed: %s", exc)
         return JSONResponse({"ok": False, "error": "AI call failed — check API key and model settings."}, status_code=500)

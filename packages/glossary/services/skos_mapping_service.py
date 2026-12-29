@@ -25,6 +25,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from core.pipeline._anthropic import llm_call
+from core.errors import LLMBackendUnavailable
 
 logger = logging.getLogger("strada.skos_mapping")
 
@@ -253,6 +254,8 @@ def _scaffold_batch(inputs: dict, batch: list, *, api_key: str, phase: int, db=N
     try:
         response = llm_call(payload, api_key=api_key, timeout=300.0, db=db)
         return response.get("content", [{}])[0].get("text", "")
+    except LLMBackendUnavailable as e:
+        raise RuntimeError(str(e)) from e
     except Exception as e:
         logger.error("SKOS scaffold LLM call failed: %s", e)
         raise RuntimeError("LLM call failed — check API key and connectivity")

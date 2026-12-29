@@ -113,8 +113,10 @@ def extract_for_signal(
                             detail="Signal must be validated before extraction")
 
     api_key = get_setting(db, "anthropic_api_key")
-    if not api_key:
-        raise HTTPException(status_code=400, detail="No Anthropic API key configured")
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
+        raise HTTPException(status_code=400, detail=reason)
 
     proposals = extract_stakeholders_from_signal(sig, api_key)
     created   = apply_stakeholder_extraction(db, signal=sig, stakeholders=proposals)

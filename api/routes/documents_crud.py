@@ -187,7 +187,7 @@ def _triage_single(db: Session, doc: ProjectDocument, file_path: str,
             parts.append("⚠ review metadata" if needs_review else f"type={doc.document_type}")
         else:
             error_msg = classification.get("error", "no API key") if classification else "no API key"
-            parts.append(f"classified skipped ({error_msg[:60]})")
+            parts.append(f"classified skipped ({error_msg[:160]})")
 
         return " · ".join(parts)
 

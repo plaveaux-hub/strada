@@ -490,12 +490,12 @@ def extract_dom_edges(project_id: int, request: Request,
         return JSONResponse({"error": "Forbidden — analyst or admin role required"}, status_code=403)
 
     from core.api_helpers import get_api_key
-    from core.pipeline._anthropic import BACKEND_ANTHROPIC, _get_backend_config
+    from core.pipeline._anthropic import unavailable_reason
     from packages.matrices.services.re_ai_service import _call_llm as _dc_llm
     from packages.readiness.services import relations_service as rs
-    if _get_backend_config(db).get("backend") == BACKEND_ANTHROPIC and not get_api_key(db):
-        return JSONResponse({"error": "No LLM configured: set an Anthropic key or a local Ollama backend."},
-                            status_code=400)
+    reason = unavailable_reason(db, get_api_key(db))
+    if reason:
+        return JSONResponse({"error": reason}, status_code=400)
 
     dom_dcs = _get_dom_dcs(db)
     dom_id_set = {n.id for n in dom_dcs}

@@ -59,7 +59,7 @@ STRADA connects corporate strategy to data operations through a traceable chain 
 
 - Python 3.11+
 - `data/dom-v2_1-complete.owl` — DOM taxonomy file (required)
-- LLM API key — required only for AI features (Anthropic backend default; Ollama runs offline)
+- LLM API key — required only for AI features (Anthropic backend; Ollama runs offline and needs none)
 
 ### Windows
 
@@ -103,7 +103,7 @@ Open **http://localhost:8000** — default login: `admin / strada2026`
 | `STRADA_PORT` | `8000` | Bind port |
 | `STRADA_LOG_DIR` | `logs/` | Directory for rotating log files |
 | `ANTHROPIC_API_KEY` | *(unset)* | API key for Anthropic backend |
-| `STRADA_LLM_BACKEND` | `anthropic` | LLM backend: `anthropic` / `ollama` / `mock` |
+| `STRADA_LLM_BACKEND` | *(unset)* | LLM backend: `anthropic` / `ollama` / `mock`; overrides the choice made in Settings → LLM Backend. With no choice, or an unknown name, STRADA makes no AI call |
 | `STRADA_ANTHROPIC_MODEL` | *(unset)* | Anthropic model; overrides the choice made in Settings → LLM Backend (`claude-sonnet-5-6` by default) |
 | `STRADA_OLLAMA_URL` | `localhost:11434` | Ollama server URL |
 | `STRADA_OLLAMA_MODEL` | `mistral` | Ollama model name (Settings → LLM overrides it; a 3–4 B instruct model such as `qwen3:4b-instruct-2507-q4_K_M` suits a 4 GB GPU) |

@@ -19461,3 +19461,15 @@ msgstr ""
 
 msgid "unfolded higher up"
 msgstr ""
+
+msgid "— Choose an AI engine —"
+msgstr ""
+
+msgid "Nothing was saved: choose Anthropic, Ollama or Mock."
+msgstr ""
+
+msgid "The AI is stopped."
+msgstr ""
+
+msgid "Nothing was classified: the AI is not available. An administrator checks it in Settings → LLM Backend."
+msgstr ""

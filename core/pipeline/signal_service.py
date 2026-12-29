@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from core.ai_json import safe_json_field
 from core.pipeline._utils import _clean_json, extract_json_value, salvage_truncated_array
 from core.pipeline._anthropic import build_cached_payload, llm_call
+from core.errors import LLMBackendUnavailable
 
 # R-LLM-8: short hash of the current NODE_DETECTION_SYSTEM_PROMPT.
 # Updated whenever the prompt changes — lets callers trace exactly which
@@ -555,6 +556,8 @@ def classify_chunk_metadata(
                 timeout=60.0,
             )
             raw = response.get("content", [{}])[0].get("text", "")
+        except LLMBackendUnavailable:
+            raise                     # an uncertain engine is not an empty answer
         except Exception as exc:
             logger.warning("classify_chunk_metadata batch failed: %s", exc)
             for item in batch_input:
@@ -1203,6 +1206,8 @@ def detect_node_signals(
 
         return signals if isinstance(signals, list) else []
 
+    except LLMBackendUnavailable:
+        raise                         # an uncertain engine is not an empty answer
     except Exception as e:
         logger.warning("Node signal detection failed for passage %s: %s", passage.id, e)
         return []
@@ -1415,8 +1420,8 @@ def _stamp_llm_provenance(signals: list, prompt_ver: str) -> None:
     try:
         from core.pipeline._anthropic import _get_backend_config, active_model
         _backend_cfg = _get_backend_config()
-        _backend_name = _backend_cfg.get("backend", "anthropic")
-        _model_id = active_model(_backend_cfg)
+        _backend_name = _backend_cfg.get("backend") or None
+        _model_id = active_model(_backend_cfg) or None
     except Exception:  # noqa: silent — unknown is recorded as unknown, never guessed
         _backend_name = None
         _model_id     = None

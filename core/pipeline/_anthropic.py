@@ -2,7 +2,7 @@
 _anthropic.py — v0.46: Multi-backend LLM support.
 
 Backends (controlled by AppSetting "llm.backend"):
-  anthropic  — Anthropic API (default, production)
+  anthropic  — Anthropic API (production)
   ollama     — Local Ollama server (http://localhost:11434)
   mock       — Static JSON response (zero-cost, CI/unit tests)
 
@@ -11,7 +11,8 @@ switch is transparent. Only the api_key parameter is ignored for
 ollama and mock backends.
 
 AppSettings keys:
-  llm.backend          : "anthropic" | "ollama" | "mock"  (default: anthropic)
+  llm.backend          : "anthropic" | "ollama" | "mock"  (no default: when it is missing, unreadable or unknown,
+                         no call is made — LLMBackendUnavailable)
   llm.ollama_url       : Ollama base URL  (default: http://localhost:11434)
   llm.anthropic_model  : Anthropic model id (default: claude-sonnet-5-6)
   llm.ollama_model     : Ollama model tag (default: mistral)
@@ -31,6 +32,8 @@ from collections import deque
 
 import httpx
 
+from core.errors import LLMBackendUnavailable
+
 logger = logging.getLogger("strada.inference")
 
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
@@ -44,16 +47,33 @@ _USAGE_SETTING_KEY = "anthropic_usage_counter"
 BACKEND_ANTHROPIC = "anthropic"
 BACKEND_OLLAMA    = "ollama"
 BACKEND_MOCK      = "mock"
+BACKENDS          = (BACKEND_ANTHROPIC, BACKEND_OLLAMA, BACKEND_MOCK)
 
 _DEFAULT_OLLAMA_URL   = "http://localhost:11434"
 _DEFAULT_OLLAMA_MODEL = "mistral"
+
+
+def _backend_problem(backend: str, from_env: bool, unreadable: bool) -> str:
+    """Why this backend value cannot be used ("" when it can)."""
+    if backend in BACKENDS:
+        return ""
+    if unreadable:
+        return ("STRADA cannot read which AI engine to use, so nothing was sent. "
+                "Check the database, then Settings → LLM Backend.")
+    if not backend:
+        return ("No AI engine is chosen, so nothing was sent. "
+                "An administrator chooses one in Settings → LLM Backend.")
+    # a value that does not look like a name may be a key pasted in the wrong place: it is not repeated
+    name = f" '{backend}'" if re.fullmatch(r"(?!sk-)[a-z0-9_.-]{1,20}", backend) else ""
+    where = "the STRADA_LLM_BACKEND environment variable" if from_env else "Settings → LLM Backend"
+    return f"Unknown AI engine{name} in {where}, so nothing was sent. Use anthropic, ollama or mock."
 
 
 def _get_backend_config(db=None) -> dict:
     """
     Read backend configuration from AppSetting or environment variables.
 
-    Priority: env var > AppSetting > default
+    Priority: env var > AppSetting. The models and the Ollama URL have a default, the backend has none.
 
     Env vars:
       STRADA_LLM_BACKEND      : anthropic | ollama | mock
@@ -61,13 +81,17 @@ def _get_backend_config(db=None) -> dict:
       STRADA_OLLAMA_URL        : http://localhost:11434
       STRADA_OLLAMA_MODEL      : mistral | llama3 | phi3 | …
 
-    Returns dict with keys: backend, anthropic_model, ollama_url, ollama_model
+    Returns dict with keys: backend, problem, anthropic_model, ollama_url, ollama_model
+
+    SECURITY: the backend is never guessed. When it is missing, unreadable or unknown, ``backend`` is "" and
+    ``problem`` says why; the dispatcher then refuses the call.
 
     Without ``db`` the settings are read through a short-lived session of their own, so every
     caller sees the backend the dispatcher actually uses (signal provenance used to be stamped
     "anthropic" on Ollama runs because it called this without a session).
     """
     backend     = os.environ.get("STRADA_LLM_BACKEND", "").strip().lower()
+    from_env, unreadable = bool(backend), False
     ollama_url  = os.environ.get("STRADA_OLLAMA_URL",  "")
     ollama_model = os.environ.get("STRADA_OLLAMA_MODEL", "")
     cloud_model  = os.environ.get("STRADA_ANTHROPIC_MODEL", "").strip()
@@ -80,20 +104,23 @@ def _get_backend_config(db=None) -> dict:
                 from core.database import SessionLocal
                 db = own = SessionLocal()
             if not backend:
-                backend      = (get_setting(db, "llm.backend", BACKEND_ANTHROPIC) or "").strip().lower()
+                backend      = (get_setting(db, "llm.backend", "") or "").strip().lower()
             if not ollama_url:
                 ollama_url   = get_setting(db, "llm.ollama_url",   _DEFAULT_OLLAMA_URL)
             if not ollama_model:
                 ollama_model = get_setting(db, "llm.ollama_model", _DEFAULT_OLLAMA_MODEL)
             if not cloud_model:
                 cloud_model  = (get_setting(db, "llm.anthropic_model", ANTHROPIC_MODEL) or "").strip()
-        except Exception as _exc:  # noqa: silent — intentional fallback
-            logging.getLogger(__name__).debug("ignored: %s", _exc)
+        except Exception as _exc:
+            unreadable = not backend
+            logger.log(logging.WARNING if unreadable else logging.DEBUG, "LLM settings could not be read: %s", _exc)
         finally:
             if own is not None:
                 own.close()
+    problem = _backend_problem(backend, from_env, unreadable)
     return {
-        "backend":      backend      or BACKEND_ANTHROPIC,
+        "backend":      "" if problem else backend,
+        "problem":      problem,
         "anthropic_model": cloud_model or ANTHROPIC_MODEL,
         "ollama_url":   ollama_url   or _DEFAULT_OLLAMA_URL,
         "ollama_model": ollama_model or _DEFAULT_OLLAMA_MODEL,
@@ -101,14 +128,29 @@ def _get_backend_config(db=None) -> dict:
 
 
 def active_model(cfg: dict | None = None) -> str:
-    """Name of the model the active backend uses — what provenance, pins and manifests record."""
+    """Name of the model the active backend uses — what provenance, pins and manifests record ("" when the backend
+    is uncertain)."""
     cfg = _get_backend_config() if cfg is None else cfg
-    backend = cfg.get("backend") or BACKEND_ANTHROPIC
+    backend = cfg.get("backend")
     if backend == BACKEND_OLLAMA:
         return cfg.get("ollama_model") or ""
     if backend == BACKEND_MOCK:
         return BACKEND_MOCK
-    return cfg.get("anthropic_model") or ANTHROPIC_MODEL
+    if backend == BACKEND_ANTHROPIC:
+        return cfg.get("anthropic_model") or ANTHROPIC_MODEL
+    return ""
+
+
+def unavailable_reason(db, api_key: str | None) -> str | None:
+    """Why no AI call can be made now, in words for the user, else None. Sends nothing.
+
+    An uncertain engine comes first; then the key, which only the Anthropic backend needs."""
+    cfg = _get_backend_config(db)
+    if cfg.get("problem"):
+        return cfg["problem"]
+    if cfg["backend"] == BACKEND_ANTHROPIC and not (api_key or "").strip():
+        return "No Anthropic API key configured. Set it in Settings → API Key."
+    return None
 
 
 # ── Per-run meter and replay sampling (V75-1 step 3) ─────────────────────────
@@ -311,12 +353,13 @@ def check_backend_ready(db, api_key: str | None) -> str | None:
     Ollama or the mock backend nothing leaves the machine (P0 invariant — every provider
     request goes through this module).
     """
+    reason = unavailable_reason(db, api_key)
+    if reason:
+        return reason
     cfg = _get_backend_config(db)
     if cfg["backend"] != BACKEND_ANTHROPIC:
         return None
     model = active_model(cfg)
-    if not api_key or not api_key.strip():
-        return "No Anthropic API key configured. Set it in Settings → API Key."
     try:
         probe = httpx.post(
             ANTHROPIC_API_URL,
@@ -721,15 +764,17 @@ def _anthropic_post_with_retry(
     (or env var STRADA_LLM_BACKEND).  No server restart needed.
 
     Backends:
-      anthropic  — Anthropic API (production, default)
+      anthropic  — Anthropic API (production)
       ollama     — Local Ollama server (development, zero cost)
       mock       — Static response  (CI / offline UI work)
 
-    All callers remain unchanged — signature is backward-compatible.
+    Raises LLMBackendUnavailable, before anything is sent, when the backend is missing, unreadable or unknown.
     """
     # Backend config: one resolver for the dispatcher and for signal provenance.
     _cfg = _get_backend_config()
     backend = _cfg["backend"]
+    if backend not in BACKENDS:
+        raise LLMBackendUnavailable(_cfg.get("problem") or _backend_problem(backend, False, False))
 
     # ── Dispatch ──────────────────────────────────────────────────────────────
     # For local backends (ollama), multiply timeout to account for GPU/CPU speed.
@@ -766,11 +811,12 @@ def _anthropic_post_with_retry(
         logger.info("LLM backend: OLLAMA  url=%s  model=%s", ollama_url, ollama_model)
         return _call_ollama(payload, ollama_url, ollama_model, timeout)
 
-    else:
-        # Default: Anthropic
+    elif backend == BACKEND_ANTHROPIC:            # only when it is the explicit choice, never as a fallback
         if not api_key:
             logger.error("Anthropic backend selected but no API key provided")
         return _call_anthropic(api_key, payload, timeout, max_retries, task_id)
+
+    raise LLMBackendUnavailable(_backend_problem(backend, False, False))
 
 
 # ── Unified LLM routing helper ────────────────────────────────────────────────
@@ -792,7 +838,8 @@ def llm_call(
     - Anthropic API (external) — when Anthropic backend is configured
 
     SECURITY: Documents are confidential. This function ensures they are NEVER
-    sent to an external API when the admin has configured a local backend.
+    sent to an external API when the admin has configured a local backend, and that nothing is
+    sent at all when STRADA is not sure of the backend (LLMBackendUnavailable).
 
     Args:
         payload  : Anthropic-format payload dict (model, messages, max_tokens, system)

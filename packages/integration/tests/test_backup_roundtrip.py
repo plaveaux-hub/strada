@@ -224,3 +224,78 @@ def test_the_consequences_of_a_decision_and_their_drifts_are_restored(client, db
     copy = db_session.query(DecisionCase).filter_by(project_id=res["project_id"], title="Signed").one()
     kept = db_session.query(ConsequenceProjection).filter_by(case_id=copy.id).one()
     assert kept.id != proj.id and db_session.query(DriftEvent).filter_by(projection_id=kept.id, case_id=copy.id).count() == 1
+
+
+def test_overwrite_with_a_fully_linked_decision(client, db_session, source):
+    """Validation, option, lever, projection, drift and task point at each other through tables without a project_id:
+    the overwrite deleted the validations while a projection still pointed at them (FOREIGN KEY constraint failed)."""
+    from core.models import (ConsequenceProjection, DecisionCase, DecisionOption, DriftEvent, ExecutionTask,
+                             OptionLeverAction, ValidationRecord)
+    from packages.core.services.backup_service import export_project, restore_project
+
+    def add(row):
+        db_session.add(row)
+        db_session.flush()
+        return row
+    case = add(DecisionCase(project_id=source, title="Linked", status="monitoring", created_by=1))
+    option = add(DecisionOption(case_id=case.id, title="Option", created_by=1))
+    action = add(OptionLeverAction(option_id=option.id, lever_name="people", action_label="Hire"))
+    record = add(ValidationRecord(case_id=case.id, selected_option_id=option.id, authority_level="CDO",
+                                  action="approved", reason="Agreed"))
+    proj = add(ConsequenceProjection(case_id=case.id, validation_record_id=record.id, is_active=True, created_by=1))
+    drift = add(DriftEvent(projection_id=proj.id, case_id=case.id, drift_type="execution"))
+    task = add(ExecutionTask(case_id=case.id, title="Task", option_id=option.id, option_lever_action_id=action.id,
+                             drift_event_id=drift.id))
+    case.downstream_action_id = task.id
+    db_session.commit()
+
+    raw = _rename(export_project(db_session, source, include_files=False)[0], "Linked copy")
+    db_session.execute(text("PRAGMA foreign_keys = ON"))
+    assert db_session.execute(text("PRAGMA foreign_keys")).scalar() == 1
+    first = restore_project(db_session, raw, restore_files=False, owner_id=1)
+    again = restore_project(db_session, raw, restore_files=False, owner_id=1, mode="overwrite")
+    assert again["project_id"] == first["project_id"]
+    db_session.expire_all()
+    copy = db_session.query(DecisionCase).filter_by(project_id=again["project_id"], title="Linked").one()
+    kept = db_session.query(ExecutionTask).filter_by(case_id=copy.id).one()
+    p = db_session.query(ConsequenceProjection).filter_by(case_id=copy.id).one()
+    v = db_session.query(ValidationRecord).filter_by(case_id=copy.id).one()
+    o = db_session.query(DecisionOption).filter_by(case_id=copy.id).one()
+    assert copy.downstream_action_id == kept.id and p.validation_record_id == v.id
+    assert v.selected_option_id == o.id == kept.option_id
+    assert db_session.get(OptionLeverAction, kept.option_lever_action_id).option_id == o.id
+    assert db_session.get(DriftEvent, kept.drift_event_id).projection_id == p.id
+    # the source project keeps its own links
+    assert db_session.get(ExecutionTask, task.id).option_id == option.id
+    assert db_session.get(ConsequenceProjection, proj.id).validation_record_id == record.id
+
+
+def test_rows_of_a_native_capability_are_restored(client, db_session, source):
+    """These tables accept an anchor or a native capability, never neither: the native has to come first."""
+    from core.models import DCNative, DCRELink, DCStateIndicator, ProjectNode
+    from packages.core.services.backup_service import export_project, restore_project
+    native = DCNative(project_id=source, name="Sensor quality")
+    realization = ProjectNode(project_id=source, level="realization", name="Sensors", status="validated")
+    db_session.add_all([native, realization])
+    db_session.commit()
+    db_session.add_all([DCRELink(project_id=source, native_id=native.id, re_node_id=realization.id, dc_action="evolution"),
+                        DCStateIndicator(project_id=source, native_id=native.id, dimension="ppsd", ppsd_sub="people",
+                                         current_level="basic")])
+    db_session.commit()
+    raw = _rename(export_project(db_session, source, include_files=False)[0], "Native copy")
+    res = restore_project(db_session, raw, restore_files=False, owner_id=1)
+    copy = db_session.query(DCNative).filter_by(project_id=res["project_id"], name="Sensor quality").one()
+    assert not [w for w in res["warnings"] if "not restored" in w]
+    for model in (DCRELink, DCStateIndicator):
+        assert db_session.query(model).filter_by(project_id=res["project_id"], native_id=copy.id).count() == 1
+
+
+def test_the_restore_form_of_the_projects_page_reaches_its_route(client, auth_client):
+    """A browser sends the token as a form field, not as a header: the CSRF check read the form before the route, which
+    then received no file and answered 422."""
+    token = client.cookies.get("csrf_token")
+    r = client.post("/projects/import-zip", data={"_csrf_token": token}, files={"file": ("b.zip", b"x", "application/zip")},
+                    follow_redirects=False)
+    assert r.status_code not in (403, 422)                       # refused for its content, not for a missing file
+    r = client.post("/projects/import-zip", data={"_csrf_token": "wrong"}, files={"file": ("b.zip", b"x")})
+    assert r.status_code == 403

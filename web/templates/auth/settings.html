@@ -262,13 +262,20 @@
                 </div>
             </div>
             <div class="stg-card-body">
+                {% if request.query_params.get('llm_msg') == 'invalid' %}
+                <div role="alert" style="padding:0.5rem 0.75rem;margin-bottom:0.75rem;border:1px solid var(--danger);border-radius:6px;font-size:0.8rem;color:var(--danger);">{{ _("Nothing was saved: choose Anthropic, Ollama or Mock.") }}</div>
+                {% endif %}
+                {% if llm_problem %}
+                <div role="alert" style="padding:0.5rem 0.75rem;margin-bottom:0.75rem;border:1px solid var(--danger);border-radius:6px;font-size:0.8rem;color:var(--danger);">⛔ {{ _("The AI is stopped.") }} {{ llm_problem }}</div>
+                {% endif %}
                 <form method="POST" action="/admin/settings/llm-backend">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
                 <div style="display:flex;flex-direction:column;gap:0.75rem;">
                     <div style="display:flex;gap:0.5rem;align-items:center;">
                         <label style="font-size:0.8rem;font-weight:600;min-width:80px;">{{ _("Backend") }}</label>
                         <select name="llm_backend" style="flex:1;padding:0.35rem 0.5rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:0.82rem;">
-                            <option value="anthropic" {% if llm_backend == 'anthropic' or not llm_backend %}selected{% endif %}>{{ _("🌐 Anthropic API (production)") }}</option>
+                            {% if not llm_backend %}<option value="" selected disabled>{{ _("— Choose an AI engine —") }}</option>{% endif %}
+                            <option value="anthropic" {% if llm_backend == 'anthropic' %}selected{% endif %}>{{ _("🌐 Anthropic API (production)") }}</option>
                             <option value="ollama"    {% if llm_backend == 'ollama' %}selected{% endif %}>{{ _("🦙 Ollama (local, zero cost)") }}</option>
                             <option value="mock"      {% if llm_backend == 'mock' %}selected{% endif %}>{{ _("🧪 Mock (offline / CI)") }}</option>
                         </select>
@@ -715,7 +722,7 @@
                             return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
                         });
                     }
-                    function llm(l) { return l ? esc(l.backend + " · " + l.model) : "—"; }
+                    function llm(l) { return l && l.backend ? esc(l.backend + " · " + l.model) : "—"; }
 
                     async function load() {
                         var msg = document.getElementById("pin-msg"), wrap = document.getElementById("pin-table-wrap");
@@ -723,7 +730,7 @@
                             var r = await apiFetch("/api/v1/admin/model-pins");
                             var d = await r.json();
                             if (!d.ok) throw new Error(d.error || "error");
-                            document.getElementById("pin-current").textContent = T.active + ": " + d.current_llm.backend + " · " + d.current_llm.model;
+                            document.getElementById("pin-current").textContent = T.active + ": " + (d.current_llm.backend ? d.current_llm.backend + " · " + d.current_llm.model : "—");
                             var rows = document.getElementById("pin-rows");
                             rows.innerHTML = "";
                             d.projects.forEach(function (p) {

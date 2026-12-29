@@ -634,8 +634,9 @@ def admin_settings(request: Request, db: Session = Depends(get_db)):
     embedding_active_id  = _emb_active(db)
 
     # LLM backend settings (v0.46)
-    llm_backend           = get_setting(db, "llm.backend",               "anthropic")
-    from core.pipeline._anthropic import active_model
+    llm_backend           = (get_setting(db, "llm.backend", "") or "").strip().lower()
+    from core.pipeline._anthropic import BACKENDS, _get_backend_config, active_model
+    llm_problem           = _get_backend_config(db).get("problem")
     anthropic_model       = get_setting(db, "llm.anthropic_model",       active_model({"backend": "anthropic"}))
     ollama_url            = get_setting(db, "llm.ollama_url",            "http://localhost:11434")
     ollama_model          = get_setting(db, "llm.ollama_model",          "mistral")
@@ -668,7 +669,8 @@ def admin_settings(request: Request, db: Session = Depends(get_db)):
          "active_tab": active_tab,
          "embedding_catalogue": embedding_catalogue,
          "embedding_active_id": embedding_active_id,
-         "llm_backend":           llm_backend,
+         "llm_backend":           llm_backend if llm_backend in BACKENDS else "",
+         "llm_problem":           llm_problem,
          "anthropic_model":       anthropic_model,
          "ollama_url":            ollama_url,
          "ollama_model":          ollama_model,
@@ -700,7 +702,7 @@ def update_api_key(
 @router.post("/admin/settings/llm-backend")
 def update_llm_backend(
     request: Request,
-    llm_backend:           str   = Form("anthropic"),
+    llm_backend:           str   = Form(""),
     anthropic_model:       str   = Form(""),
     ollama_url:            str   = Form("http://localhost:11434"),
     ollama_model:          str   = Form("mistral"),
@@ -712,10 +714,10 @@ def update_llm_backend(
     if not current or current.role != "admin":
         return RedirectResponse(url="/", status_code=303)
 
-    allowed_backends = {"anthropic", "ollama", "mock"}
+    from core.pipeline._anthropic import BACKENDS
     backend = llm_backend.strip().lower()
-    if backend not in allowed_backends:
-        backend = "anthropic"
+    if backend not in BACKENDS:                       # never replaced by another engine: nothing is saved
+        return RedirectResponse(url="/admin/settings?tab=admin&llm_msg=invalid", status_code=303)
 
     try:
         factor = max(1.0, min(10.0, float(ollama_timeout_factor)))

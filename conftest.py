@@ -22,6 +22,8 @@ os.environ.setdefault("STRADA_NER_BACKEND", "off")        # F-08: tests never lo
 # dispatcher reading llm.backend, background tasks) would otherwise follow the live settings — e.g. route
 # every "Anthropic" test to Ollama once the user switched to a local model.
 os.environ.setdefault("STRADA_DB_URL", "sqlite:///:memory:")
+# The AI engine has no default: like CI, the tests choose the mock; a test about another engine sets it itself.
+os.environ.setdefault("STRADA_LLM_BACKEND", "mock")
 
 
 # ── Optional dependency markers ──────────────────────────────────────────────

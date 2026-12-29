@@ -33,7 +33,7 @@ services:
       STRADA_DB_URL:          postgresql://strada:${POSTGRES_PASSWORD:-strada_dev_2026}@db:5432/strada
       STRADA_ADMIN_PASSWORD:  ${STRADA_ADMIN_PASSWORD:-changeme}
       STRADA_INSECURE_COOKIES: ${STRADA_INSECURE_COOKIES:-1}   # 1 for plain http://localhost; remove behind HTTPS
-      STRADA_LLM_BACKEND:     ${STRADA_LLM_BACKEND:-anthropic}
+      STRADA_LLM_BACKEND:     ${STRADA_LLM_BACKEND:-}   # empty: the choice made in Settings → LLM Backend
       ANTHROPIC_API_KEY:      ${ANTHROPIC_API_KEY:-}
       STRADA_OLLAMA_URL:      ${STRADA_OLLAMA_URL:-http://host.docker.internal:11434}
     extra_hosts:

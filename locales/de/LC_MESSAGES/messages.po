@@ -26658,3 +26658,15 @@ msgstr "Die Seite des Laufs aktualisiert sich live. Beobachten Sie den Passagenz
 
 msgid "You are Sophie, a senior executive following the Datacom Group data transformation. Your access is read-only. You read the results: the ExCom view, where you land, the SDRI risk index, the validated signals and the state of the data capabilities."
 msgstr "Sie sind Sophie, eine Führungskraft, die die Datentransformation der Datacom Group verfolgt. Sie haben nur Lesezugriff. Sie lesen die Ergebnisse: die ExCom-Ansicht, auf der Sie landen, den Risikoindex SDRI, die validierten Signale und den Stand der Datenfähigkeiten."
+
+msgid "— Choose an AI engine —"
+msgstr "— KI-Engine wählen —"
+
+msgid "Nothing was saved: choose Anthropic, Ollama or Mock."
+msgstr "Nichts wurde gespeichert: Wählen Sie Anthropic, Ollama oder Mock."
+
+msgid "The AI is stopped."
+msgstr "Die KI ist angehalten."
+
+msgid "Nothing was classified: the AI is not available. An administrator checks it in Settings → LLM Backend."
+msgstr "Nichts wurde klassifiziert: Die KI ist nicht verfügbar. Ein Administrator prüft sie unter Einstellungen → LLM-Backend."

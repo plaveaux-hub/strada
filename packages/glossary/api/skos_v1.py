@@ -100,10 +100,11 @@ def scaffold(
     phase=1 (default): full coverage, all active DCs.
     phase=2+: spotlight — supply dc_ids to restrict scope.
     """
-    from core.pipeline._anthropic import BACKEND_ANTHROPIC, _get_backend_config
+    from core.pipeline._anthropic import unavailable_reason
     api_key = _get_api_key(db)
-    if not api_key and _get_backend_config(db).get("backend") == BACKEND_ANTHROPIC:   # a local Ollama needs no key
-        return _error("NO_API_KEY", "No LLM configured: set an Anthropic key or a local Ollama backend.", 400)
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
+        return _error("LLM_UNAVAILABLE", reason, 400)
 
     result = skos_mapping_service.generate_scaffold(
         db,

@@ -113,10 +113,10 @@ def get_pin(db, project_id: int) -> Optional[dict]:
 
 
 def current_llm(db) -> dict:
-    """Identity of the LLM the application would use right now."""
-    from core.pipeline._anthropic import BACKEND_ANTHROPIC, _get_backend_config, active_model
+    """Identity of the LLM the application would use right now; both values are "" when STRADA is not sure."""
+    from core.pipeline._anthropic import _get_backend_config, active_model
     cfg = _get_backend_config(db)
-    return {"backend": cfg.get("backend") or BACKEND_ANTHROPIC, "model": active_model(cfg)}
+    return {"backend": cfg.get("backend") or "", "model": active_model(cfg)}
 
 
 def _global_embedding_model(db) -> str:
@@ -175,13 +175,17 @@ def ensure_pin(db, project_id: int) -> dict:
       from the global default, so the pin matches the vectors that really exist.
     * Pin present, project still pristine → refresh it from the current defaults.
     * Pin present, project holds data → returned untouched.
+    * AI engine uncertain → the LLM stays unpinned (None) and is pinned once an engine is chosen.
     """
     pin = _load(db, project_id)
+    current = current_llm(db)
+    llm = current if current["backend"] else None
     if pin is not None and not is_pristine(db, project_id):
-        return pin
-
-    embedding = _indexed_model(db, project_id) or _global_embedding_model(db)
-    llm = current_llm(db)
+        if pin.get("llm") or llm is None:
+            return pin
+        embedding = pin["embedding_model"]
+    else:
+        embedding = _indexed_model(db, project_id) or _global_embedding_model(db)
     if pin is not None and pin.get("embedding_model") == embedding and pin.get("llm") == llm:
         return pin
 
@@ -195,7 +199,7 @@ def ensure_pin(db, project_id: int) -> dict:
         _save(own, project_id, new_pin)
         own.commit()
     logger.info("model_pin: project %s pinned to embedding=%s llm=%s",
-                project_id, embedding, _label(llm))
+                project_id, embedding, _label(llm or {}))
     return new_pin
 
 
@@ -233,7 +237,8 @@ def guard(db, project_id: int) -> dict:
 
     Pins the project on first use and raises :class:`ModelPinMismatch` when the active
     LLM differs from the pinned one. Infrastructure failures of the pin bookkeeping itself
-    are logged and never block processing.
+    are logged and never block processing. When the AI engine is uncertain there is nothing to compare: parsing and
+    embedding stay possible, and every LLM call is refused by the dispatcher.
     """
     try:
         pin = ensure_pin(db, project_id)
@@ -241,7 +246,7 @@ def guard(db, project_id: int) -> dict:
     except Exception as exc:
         logger.warning("model_pin: guard skipped for project %s: %s", project_id, exc)
         return {}
-    if pin.get("llm") != current:
+    if current["backend"] and pin.get("llm") != current:
         raise ModelPinMismatch(project_id, pin["llm"], current)
     return pin
 
@@ -261,13 +266,17 @@ def unlock_llm(db, project_id: int, *, user=None, reason: str = "") -> dict:
         raise LookupError("This project has not been processed yet: nothing is pinned.")
 
     current = current_llm(db)
-    if pin["llm"] == current:
+    if not current["backend"]:
+        from core.pipeline._anthropic import _get_backend_config
+        raise ValueError(_get_backend_config(db).get("problem") or "No AI engine is chosen.")
+    if pin.get("llm") == current:
         return pin
+    before = pin.get("llm") or {}
 
     history = list(pin.get("llm_history", []))
     history.append({
-        "backend": pin["llm"].get("backend"),
-        "model": pin["llm"].get("model"),
+        "backend": before.get("backend"),
+        "model": before.get("model"),
         "replaced_at": _now_iso(),
         "replaced_by": getattr(user, "email", None) or getattr(user, "username", None),
         "reason": reason[:500],
@@ -279,7 +288,7 @@ def unlock_llm(db, project_id: int, *, user=None, reason: str = "") -> dict:
         from core.auth import log_action
         log_action(
             db, user, "updated",
-            f"Unlocked LLM of project {project_id}: {_label(pin['llm'])} → {_label(current)} ({reason[:200]})",
+            f"Unlocked LLM of project {project_id}: {_label(before)} → {_label(current)} ({reason[:200]})",
             entity_type="project", entity_id=str(project_id), project_id=project_id,
         )
     return new_pin
@@ -302,7 +311,7 @@ def describe_all(db) -> list[dict]:
             "embedding_model": (pin or {}).get("embedding_model"),
             "llm": (pin or {}).get("llm"),
             "pinned_at": (pin or {}).get("pinned_at"),
-            "llm_matches": (pin is None) or pin.get("llm") == current,
+            "llm_matches": not (pin or {}).get("llm") or pin["llm"] == current,
             "llm_history": (pin or {}).get("llm_history", []),
         })
     return rows

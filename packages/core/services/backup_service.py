@@ -724,15 +724,25 @@ def delete_unmodelled_rows(db: Session, project_id: int, schema: _Schema, everyt
             db.execute(text(f'DELETE FROM "{name}" WHERE project_id = :pid'), {"pid": project_id})
 
 
-def _release_references(db: Session, project_id: int, schema: _Schema) -> None:
+def _release_references(db: Session, project_id: int, schema: _Schema, data: dict) -> None:
     """Clear every optional reference to the project's rows (audit entries to a proposal, a signal to its tension, a
-    tension to its parent): they form cycles, so no order of deletes alone satisfies the foreign keys."""
+    tension to its parent): they form cycles, so no order of deletes alone satisfies the foreign keys. ``data`` is what
+    _collect found: it names the rows of the tables without a project_id (a decision's options, validations, tasks)."""
     from core.cascade import ForeignKeyMap
     for parent, refs in ForeignKeyMap(db).children.items():
-        if parent not in schema.owned or "project_id" not in schema.cols.get(parent, []):
+        if parent not in schema.owned:
             continue
+        by_project = "project_id" in schema.cols.get(parent, [])
         for child, col, nullable, parent_col in refs:
-            if nullable:
+            if not nullable:
+                continue
+            if not by_project:
+                keys = [r[parent_col] for r in data.get(parent, []) if r.get(parent_col) is not None]
+                for part in _chunks(keys):
+                    ph = ", ".join(f":v{i}" for i in range(len(part)))
+                    db.execute(text(f'UPDATE "{child}" SET "{col}" = NULL WHERE "{col}" IN ({ph})'),
+                               {f"v{i}": v for i, v in enumerate(part)})
+            else:
                 db.execute(text(f'UPDATE "{child}" SET "{col}" = NULL WHERE "{col}" IN '
                                 f'(SELECT "{parent_col}" FROM "{parent}" WHERE project_id = :pid)'), {"pid": project_id})
 
@@ -742,7 +752,7 @@ def _delete_project_data(db: Session, project_id: int, schema: Optional[_Schema]
     schema = schema or _Schema(db)
     delete_unmodelled_rows(db, project_id, schema)
     data = _collect(db, schema, project_id)
-    _release_references(db, project_id, schema)
+    _release_references(db, project_id, schema, data)
     for t in reversed(schema.order):
         rows = data.get(t.name) or []
         if "project_id" in t.c:

@@ -274,9 +274,10 @@ def generate_ai_projection(
             api_key = get_api_key(db)
     except Exception as _exc:  # noqa: silent — intentional fallback
         logging.getLogger(__name__).debug("ignored: %s", _exc)
-    from core.pipeline._anthropic import BACKEND_ANTHROPIC, _get_backend_config
-    if not api_key and _get_backend_config(db).get("backend") == BACKEND_ANTHROPIC:   # a local Ollama needs no key
-        raise HTTPException(status_code=400, detail="No Anthropic API key configured")
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
+        raise HTTPException(status_code=400, detail=reason)
 
     from packages.tif.services.tif_agent_service import generate_tif_projection
 

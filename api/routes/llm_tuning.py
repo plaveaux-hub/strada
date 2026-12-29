@@ -56,7 +56,10 @@ def anthropic_models(request: Request, db: Session = Depends(get_db)):
     if denied:
         return denied
     from core.api_helpers import get_api_key
-    from core.pipeline._anthropic import list_anthropic_models
+    from core.pipeline._anthropic import _get_backend_config, list_anthropic_models
+    problem = _get_backend_config(db).get("problem")
+    if problem:                                       # not even the key leaves while the engine is uncertain
+        return _fail(ValueError(problem))
     try:
         return JSONResponse({"ok": True, "models": list_anthropic_models(get_api_key(db) or "")})
     except ValueError as exc:
@@ -73,7 +76,8 @@ def llm_tuning_catalogue(request: Request, model: str = "", db: Session = Depend
     data = svc.catalogue(db, model)
     data["global_profile"] = svc.stored_profile(db, svc.FALLBACK_PROFILE)
     data["hardware"] = {"vram_gb": get_setting(db, svc.HW_VRAM_KEY, ""), "ram_gb": get_setting(db, svc.HW_RAM_KEY, "")}
-    data["active_backend"] = get_setting(db, "llm.backend", "anthropic")
+    from core.pipeline._anthropic import _get_backend_config
+    data["active_backend"] = _get_backend_config(db)["backend"] or "—"
     return JSONResponse({"ok": True, **data})
 
 

@@ -20,6 +20,8 @@ Public API:
 import logging
 from sqlalchemy.orm import Session
 
+from core.errors import LLMBackendUnavailable
+
 logger = logging.getLogger("strada.tif_agent")
 
 # Minimum data points required to generate a projection
@@ -326,6 +328,8 @@ def generate_tif_projection(
             timeout=90.0,
         )
         raw  = data.get("content", [{}])[0].get("text", "")
+    except LLMBackendUnavailable as e:
+        return {"ok": False, "error": str(e)}
     except Exception as e:
         logger.warning("TIF agent LLM call failed for %s: %s", dc_anchor_id, e)
         return {"ok": False, "error": f"LLM call failed: {str(e)[:120]}"}

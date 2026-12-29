@@ -145,6 +145,7 @@ def test_planner_page_and_creation(auth_client, db_session, corpus):
 def test_launch_enforces_one_collection_and_dates(auth_client, db_session, corpus, monkeypatch):
     import api.routes.corpus_routes as routes
     monkeypatch.setattr(routes, "get_api_key", lambda db=None: "")
+    monkeypatch.setenv("STRADA_LLM_BACKEND", "anthropic")          # without its key: no run starts in the background
     p, d = corpus
     base, y2024 = cp.create_collections(db_session, p.id, [
         {"label": "Baseline 2023", "period_start": "2023", "period_end": "2023",

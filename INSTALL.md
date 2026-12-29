@@ -13,7 +13,8 @@ This guide takes you from an empty machine to a running STRADA. Read section 1 f
 
 STRADA uses a language model to classify documents, detect signals and draft proposals. Every call
 goes through one dispatcher, so the choice is made once, in **Settings → LLM** (or with
-`STRADA_LLM_BACKEND`), and can be changed later.
+`STRADA_LLM_BACKEND`), and can be changed later. Until it is made, and whenever STRADA cannot read it or does not
+know the name, no AI call is made: STRADA never picks an engine itself.
 
 | | **Cloud — Anthropic API** | **Local — Ollama** | **None / Mock** |
 |---|---|---|---|
@@ -116,7 +117,8 @@ On Debian / Ubuntu install `python3-venv` first. For the exact tested versions:
 ```bash
 cd strada
 export STRADA_ADMIN_PASSWORD='a-long-password'
-export ANTHROPIC_API_KEY='sk-ant-…'          # or STRADA_LLM_BACKEND=ollama with Ollama on the host
+export STRADA_LLM_BACKEND=anthropic         # or ollama, with Ollama on the host; unset: chosen in Settings → LLM Backend
+export ANTHROPIC_API_KEY='sk-ant-…'          # for anthropic only
 docker compose up -d                        # builds the image, starts PostgreSQL then STRADA
 ```
 

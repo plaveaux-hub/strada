@@ -298,12 +298,11 @@ def _start_background_services() -> None:
     """Start background threads and schedulers (failures are logged, not raised)."""
     log = logging.getLogger("strada.startup")
 
-    # Restore API usage counter from DB + start background flush thread
+    # Restore API usage counter from DB (its periodic flush starts with the schedulers below)
     db = SessionLocal()
     try:
         from core.pipeline._anthropic import USAGE as _usage_counter
         _usage_counter.load_from_db(db)
-        _usage_counter.start_flush_thread()
     except Exception as _ue:
         log.debug("api_usage init: %s", _ue)
     finally:
@@ -338,6 +337,13 @@ def _start_background_services() -> None:
     if os.environ.get("STRADA_DISABLE_SCHEDULERS", "").lower() in ("1", "true"):
         log.info("Periodic schedulers disabled (STRADA_DISABLE_SCHEDULERS)")
         return
+
+    # Save the API usage counter every few minutes
+    try:
+        from core.pipeline._anthropic import USAGE as _usage_counter
+        _usage_counter.start_flush_thread()
+    except Exception as _ue:
+        log.warning("API usage flush startup failed: %s", _ue)
 
     # Documents queued for background triage when the server stopped are queued again
     try:
@@ -568,6 +574,7 @@ def _register_middlewares(app: FastAPI) -> None:
             if "multipart/form-data" in content_type:
                 try:
                     from core.object_scope import FORM_MAX_FIELDS
+                    await request.body()      # kept for the route: a form read from the stream reaches it empty
                     form = await request.form(max_fields=FORM_MAX_FIELDS)
                     header_token = form.get(CSRF_FORM_FIELD, "")
                 except Exception as _e:

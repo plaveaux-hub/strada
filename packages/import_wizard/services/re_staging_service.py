@@ -226,8 +226,10 @@ def run_ai_batch(
 
     try:
         api_key = get_api_key(db)
-        if not api_key:
-            raise ValueError("ANTHROPIC_API_KEY not set")
+        from core.pipeline._anthropic import unavailable_reason
+        reason = unavailable_reason(db, api_key)      # a local engine needs no key
+        if reason:
+            raise ValueError(reason)
 
         payload = {
                         "max_tokens": 2000,

@@ -120,11 +120,13 @@ def execute_run(
     api_key = get_api_key(db)
     if not api_key:
         api_key = get_api_key(db)
-    if not api_key:
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
         run.status = "failed"
-        run.error_message = "API key not configured (set in Admin → Settings)"
+        run.error_message = reason
         log_action(db, user, "updated",
-                   f"Analysis run #{run.run_number} failed: no API key configured",
+                   f"Analysis run #{run.run_number} failed: {reason}",
                    entity_type="analysis_run", entity_id=str(run.id), project_id=project_id)
         db.commit()
         return RedirectResponse(url=_back_url(request, project_id), status_code=303)
@@ -452,8 +454,9 @@ def classify_document_metadata(
     if not api_key:
         api_key = get_api_key(db)
 
-    if not api_key:
-        return RedirectResponse(url=_back_url(request, project_id, doc_id), status_code=303)
+    from core.pipeline._anthropic import unavailable_reason
+    if unavailable_reason(db, api_key):               # a local engine needs no key
+        return RedirectResponse(url=f"/projects/{project_id}/documents?msg=ai_unavailable#doc-{doc_id}", status_code=303)
 
     try:
         import json as _json

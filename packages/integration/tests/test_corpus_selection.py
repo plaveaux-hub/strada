@@ -59,6 +59,7 @@ def test_launching_a_run_with_more_than_a_thousand_documents_reaches_the_route(a
     """Starlette parses at most 1,000 form fields by default: a filter-made selection easily goes beyond."""
     import api.routes.corpus_routes as routes
     monkeypatch.setattr(routes, "get_api_key", lambda db=None: "")
+    monkeypatch.setenv("STRADA_LLM_BACKEND", "anthropic")          # without its key: no run starts in the background
     p, _units, _docs = _world(db_session)
     data = {"collection_run_id": "", **{f"doc_order_{i + 1}": str(900000 + i) for i in range(1500)}}
     r = auth_client.post(f"/projects/{p.id}/documents/corpus/launch", data=data, follow_redirects=False)

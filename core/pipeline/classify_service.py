@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from core.ai_json import safe_json_field
 from core.pipeline._anthropic import llm_call
+from core.errors import LLMBackendUnavailable
 
 # Module-level imports so patch("core.pipeline.classify_service.X") works in tests
 from core.pipeline.extract_service import extract_text
@@ -109,6 +110,9 @@ def classify_document(
 
         return result
 
+    except LLMBackendUnavailable as e:
+        logger.warning("classify_document: %s", e)
+        return {"error": str(e), "document_type": "other"}
     except Exception as e:
         logger.warning("classify_document failed: %s", e)
         return {"error": "Document classification failed", "document_type": "other"}

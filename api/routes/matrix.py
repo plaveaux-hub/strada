@@ -1002,8 +1002,10 @@ async def ai_suggest_mapping(
         )
 
     api_key = _get_api_key_static(db)
-    if not api_key:
-        return JSONResponse({"error": "No API key configured"}, status_code=400)
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
+        return JSONResponse({"error": reason}, status_code=400)
 
     # Same launcher as the batch route: recorded as a task, stoppable, resumable.
     from api.routes.matrix_batch import launch_batch

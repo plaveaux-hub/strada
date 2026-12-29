@@ -26367,3 +26367,15 @@ msgstr "The page of the run updates live. Watch the passage counter, the number 
 
 msgid "You are Sophie, a senior executive following the Datacom Group data transformation. Your access is read-only. You read the results: the ExCom view, where you land, the SDRI risk index, the validated signals and the state of the data capabilities."
 msgstr "You are Sophie, a senior executive following the Datacom Group data transformation. Your access is read-only. You read the results: the ExCom view, where you land, the SDRI risk index, the validated signals and the state of the data capabilities."
+
+msgid "— Choose an AI engine —"
+msgstr "— Choose an AI engine —"
+
+msgid "Nothing was saved: choose Anthropic, Ollama or Mock."
+msgstr "Nothing was saved: choose Anthropic, Ollama or Mock."
+
+msgid "The AI is stopped."
+msgstr "The AI is stopped."
+
+msgid "Nothing was classified: the AI is not available. An administrator checks it in Settings → LLM Backend."
+msgstr "Nothing was classified: the AI is not available. An administrator checks it in Settings → LLM Backend."

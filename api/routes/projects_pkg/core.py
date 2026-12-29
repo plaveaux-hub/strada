@@ -132,9 +132,10 @@ def new_project_form(request: Request, db: Session = Depends(get_db)):
     from packages.settings.services import model_pin_service as _pins
     from packages.settings.services.embedding_service import get_active_model_id, get_model_spec
     emb_id = get_active_model_id(db)
+    llm = _pins.current_llm(db)
     model_defaults = {
         "embedding": (get_model_spec(emb_id) or {}).get("label", emb_id),
-        "llm": "{backend} · {model}".format(**_pins.current_llm(db)),
+        "llm": "{backend} · {model}".format(**llm) if llm["backend"] else "—",
     }
     return request.app.state.templates.TemplateResponse(
         request, "projects/new.html", {"data_context": "dash",
@@ -931,13 +932,8 @@ def delete_project(request: Request, project_id: int, db: Session = Depends(get_
     if not project:
         return RedirectResponse(url="/projects/", status_code=303)
 
-    name = project.name
     from packages.projects.services.project_service import delete_project as _delete_project
-    _delete_project(db, project)          # single implementation (metadata-driven)
-
-    if user:
-        log_action(db, user, "deleted", f"Deleted project '{name}' and all data",
-                   entity_type="project", entity_id=str(project_id))
+    _delete_project(db, project, user)    # single implementation (metadata-driven), logs the deletion
     return RedirectResponse(url="/projects/", status_code=303)
 
 

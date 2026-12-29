@@ -153,7 +153,7 @@ async def delete_project(project_id: int, db: Session = Depends(_get_db),
         return _error("PROJECT_NOT_FOUND", f"Project {project_id} not found", 404)
 
     name = project.name
-    project_service.delete_project(db, project)
+    project_service.delete_project(db, project, current_user)
 
     return {"data": {"id": project_id, "name": name, "deleted": True}}
 

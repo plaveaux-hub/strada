@@ -17,6 +17,7 @@ router = APIRouter(prefix="/projects/{project_id}/nodes", tags=["nodes"])
 logger = logging.getLogger("strada.nodes")
 
 from core.constants import LEVEL_LABELS, LEVEL_SINGULAR, LEVEL_SHORT
+from core.errors import LLMBackendUnavailable
 from core.api_helpers import get_api_key
 
 
@@ -1035,8 +1036,10 @@ def discover_roadmap(
         return JSONResponse({"error": "Project not found"}, status_code=404)
 
     api_key = get_api_key(db)
-    if not api_key:
-        return JSONResponse({"error": "No API key configured"}, status_code=400)
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
+        return JSONResponse({"error": reason}, status_code=400)
 
     # All existing nodes (all levels)
     all_nodes = (
@@ -1126,6 +1129,8 @@ Return [] if no timing found. Return ONLY the JSON array, no markdown."""
         suggestions = safe_json_field(raw, default=[], expect_type=list)
         if not isinstance(suggestions, list):
             suggestions = []
+    except LLMBackendUnavailable as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
     except Exception as exc:
         logger.error("AI roadmap discovery failed: %s", exc)
         return JSONResponse({"ok": False, "error": "AI call failed — check API key and model settings."}, status_code=500)
@@ -1289,8 +1294,10 @@ def discover_nodes(
     if not db.query(Project).filter(Project.id == project_id).first():
         return JSONResponse({"error": "Project not found"}, status_code=404)
     api_key = get_api_key(db)
-    if not api_key:
-        return JSONResponse({"error": "No API key configured"}, status_code=400)
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
+        return JSONResponse({"error": reason}, status_code=400)
     from packages.matrices.services import node_discovery_service as nds
     try:
         job = nds.start(project_id, level, api_key, user.id)

@@ -18,6 +18,7 @@ The analyst follows the progress, may stop at any time and keeps what was found 
 written: suggestions are applied by the existing /discover/apply route (human arbitration).
 """
 from __future__ import annotations
+from core.errors import LLMBackendUnavailable
 from core.timeutil import utcnow
 
 import logging
@@ -348,6 +349,8 @@ def _run(job_id: str) -> None:
                 raw = (data.get("content") or [{}])[0].get("text", "[]")
                 items = _clean_suggestions(safe_json_field(raw, default=[], expect_type=list) or [])
                 merge(found, [s for s in items if s["name"].lower().strip() not in existing])
+            except LLMBackendUnavailable:         # the next batches would be refused too: stop and say why
+                raise
             except Exception as exc:              # one bad batch never stops the discovery
                 failed += 1
                 logger.warning("Node discovery %s: batch %d/%d failed: %s", level, i + 1, len(batches), exc)

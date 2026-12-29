@@ -120,6 +120,9 @@
 {% if _msg == "deleted_all" %}
 <div class="toast-inline toast-success" style="margin-bottom:1rem;">✓ {{ ngettext('%(num)s document deleted.', '%(num)s documents deleted.', _count|int) }}</div>
 {% endif %}
+{% if _msg == "ai_unavailable" %}
+<div class="toast-inline toast-error" style="margin-bottom:1rem;">{{ _("Nothing was classified: the AI is not available. An administrator checks it in Settings → LLM Backend.") }}</div>
+{% endif %}
 {% if _msg == "run_working" %}
 <div class="toast-inline toast-warning" style="margin-bottom:1rem;">{{ _("This run is still working: cancel it first, then delete it once it has stopped.") }}</div>
 {% endif %}

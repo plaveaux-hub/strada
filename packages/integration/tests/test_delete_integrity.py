@@ -119,3 +119,52 @@ def test_an_on_delete_cascade_is_read_from_a_column_level_reference(db):  # noqa
     db.execute(text("INSERT INTO zz_child VALUES (1, NULL, 1)"))
     delete_rows(db, "zz_parent", [1])
     assert db.execute(text("SELECT count(*) FROM zz_child")).scalar() == 0
+
+
+def test_a_deleted_project_leaves_its_journal_and_a_trace(db):  # noqa: F811
+    from core.models import AuditLog, Project, User
+    from packages.projects.services.project_service import delete_project
+    run, _ = _run_world(db)
+    pid, user = run.project_id, db.query(User).first()
+    prop = _fill(db, "score_proposals", {"analysis_run_id": run.id, "project_id": pid})
+    old = _fill(db, "audit_log", {"user_id": user.id, "proposal_id": prop, "project_id": pid, "description": "Scored",
+                                  "rollback_available": True})
+    db.commit()
+    delete_project(db, db.get(Project, pid), user)
+    db.rollback()                                                     # nothing may be left to the caller
+    assert not _violations(db)
+    kept = db.get(AuditLog, old)
+    assert kept.description == f"[Deleted project #{pid} P] Scored"
+    assert (kept.project_id, kept.proposal_id, kept.rollback_available) == (None, None, False)
+    trace = db.query(AuditLog).filter(AuditLog.action == "deleted", AuditLog.entity_type == "project").one()
+    assert trace.entity_id == str(pid) and "'P'" in trace.description
+    new = Project(name="New", tenant_id="default")
+    db.add(new)
+    db.commit()
+    assert new.id == pid                                              # SQLite reuses the id
+    assert db.query(AuditLog).filter(AuditLog.project_id == new.id).count() == 0
+
+
+def test_the_script_detaches_the_journal_of_projects_deleted_before(tmp_path):
+    import sqlite3
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from core.models import Base, Project
+    from scripts.clean_orphans import audit_of_deleted_projects, clean
+    path = str(tmp_path / "a.db")
+    eng = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(eng)
+    with Session(eng) as s:
+        _world(s)
+        pid = s.query(Project.id).scalar()
+        for p, text_ in ((pid, "Kept"), (77, "Created project 'Old' for client 'C'"), (77, "Archived project 'Old name'")):
+            _fill(s, "audit_log", {"user_id": 1, "project_id": p, "entity_type": "project", "description": text_})
+        s.commit()
+    eng.dispose()
+    assert audit_of_deleted_projects(sqlite3.connect(path)) == {77: ("Old name", 2)}
+    assert clean(path) == {"audit_log (detached)": 2}
+    conn = sqlite3.connect(path)
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == [] and audit_of_deleted_projects(conn) == {}
+    assert conn.execute("SELECT project_id, description FROM audit_log ORDER BY id").fetchall() == [
+        (pid, "Kept"), (None, "[Deleted project #77 Old name] Created project 'Old' for client 'C'"),
+        (None, "[Deleted project #77 Old name] Archived project 'Old name'")]

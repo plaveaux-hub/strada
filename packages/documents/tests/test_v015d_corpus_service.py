@@ -414,7 +414,8 @@ class TestExecuteCorpusRun:
             db, run_id=run.id, project_id=1, api_key="key")
         assert "error" in result
 
-    def test_no_api_key(self, db):
+    def test_no_api_key(self, db, monkeypatch):
+        monkeypatch.setenv("STRADA_LLM_BACKEND", "anthropic")      # the only engine that needs a key
         d = _make_doc(db)
         create_result = corpus_service.create_corpus_run(
             db, project_id=1, launched_by=1, document_ids=[d.id],

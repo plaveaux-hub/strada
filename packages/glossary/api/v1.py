@@ -1048,8 +1048,10 @@ def translate_collection(
         raise HTTPException(400, detail="target_langs is required")
 
     api_key = get_api_key(db)
-    if not api_key and not dry_run:
-        raise HTTPException(400, detail="No Anthropic API key configured. Set it in Settings → API Key.")
+    from core.pipeline._anthropic import unavailable_reason
+    reason = None if dry_run else unavailable_reason(db, api_key)     # a local engine needs no key
+    if reason:
+        raise HTTPException(400, detail=reason)
 
     # Resolve authenticated user for audit trail
     from core.auth import get_current_user as _get_user

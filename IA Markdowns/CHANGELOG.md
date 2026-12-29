@@ -1,5 +1,21 @@
 # v1.00 RC1 — Release Candidate 1
 
+## 29 Dec 2026 — Corrections of the RC1
+- **Security fix, AI engine**: when the engine setting was missing, unreadable or held an unknown name (`vllm`), the call went to the
+  Anthropic API. It is now refused before anything is sent, with the reason shown to the user (`LLMBackendUnavailable`). STRADA never picks
+  an engine. The settings form refuses an unknown engine instead of saving Anthropic; a project is not pinned to an uncertain engine.
+  With a local engine, no feature asks for an Anthropic key any more. A run that cannot start says why instead of staying pending.
+- **To do on upgrade**: an installation that used Anthropic without ever choosing it (Settings → LLM Backend, or `STRADA_LLM_BACKEND`)
+  must choose it once. `docker-compose.yml` no longer sets `anthropic` by default, which also overrode the choice made in Settings.
+- **Restore over an existing project** no longer fails with `FOREIGN KEY constraint failed` when a decision has linked validations,
+  options, projections or tasks. A failed restore was rolled back: no data was lost.
+- **Restore form of the Projects page**: it answered 422, because the CSRF check consumed the uploaded file before the route read it.
+- **Deleting a project keeps its journal**: its audit entries stay, detached, with the former project named in their text, and the deletion
+  itself is now recorded. A new project no longer shows the journal of an old one (SQLite reuses the id of the last deleted project).
+  `scripts/clean_orphans.py` detaches the entries left by project deletions made before.
+- **Tests**: the thread that saves the AI usage counter no longer starts under the test suite, where it could cut a running test.
+- No migration.
+
 ## 29 Dec 2026 — Guides in PDF
 - The five STRADA guides are published in PDF, with a cover; their Word files and the v0.67 User Guide leave the repository.
 

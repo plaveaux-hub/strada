@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
+from core.errors import LLMBackendUnavailable
+
 logger = logging.getLogger("strada.vocab_extractor")
 
 # ── Prompt ────────────────────────────────────────────────────────────────────
@@ -125,12 +127,9 @@ class VocabExtractionResult:
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _get_backend_name(db: Session) -> str:
-    """Return the configured LLM backend name."""
-    try:
-        from core.models import get_setting
-        return get_setting(db, "llm.backend", "anthropic")
-    except Exception:
-        return "anthropic"
+    """Return the LLM backend the calls use ("" when it is uncertain)."""
+    from core.pipeline._anthropic import _get_backend_config
+    return _get_backend_config(db)["backend"]
 
 
 def _sample_passages(
@@ -220,6 +219,8 @@ def _call_llm(
             return {}
         result = safe_json_field(raw_text, default={}, expect_type=dict)
         return result if isinstance(result, dict) else {}
+    except LLMBackendUnavailable:
+        raise
     except Exception as exc:
         logger.warning("vocab_extractor: LLM call failed: %s", exc)
         return {}

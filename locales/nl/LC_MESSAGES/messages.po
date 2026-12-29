@@ -26558,3 +26558,15 @@ msgstr "De pagina van de run wordt live bijgewerkt. Volg de passageteller, het a
 
 msgid "You are Sophie, a senior executive following the Datacom Group data transformation. Your access is read-only. You read the results: the ExCom view, where you land, the SDRI risk index, the validated signals and the state of the data capabilities."
 msgstr "U bent Sophie, een leidinggevende die de datatransformatie van Datacom Group volgt. U hebt alleen leestoegang. U leest de resultaten: de ExCom-weergave, waar u binnenkomt, de risico-index SDRI, de gevalideerde signalen en de toestand van de datacapaciteiten."
+
+msgid "— Choose an AI engine —"
+msgstr "— Kies een AI-engine —"
+
+msgid "Nothing was saved: choose Anthropic, Ollama or Mock."
+msgstr "Er is niets opgeslagen: kies Anthropic, Ollama of Mock."
+
+msgid "The AI is stopped."
+msgstr "De AI is gestopt."
+
+msgid "Nothing was classified: the AI is not available. An administrator checks it in Settings → LLM Backend."
+msgstr "Er is niets geclassificeerd: de AI is niet beschikbaar. Een beheerder controleert dit in Instellingen → LLM-backend."

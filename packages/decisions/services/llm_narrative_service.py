@@ -20,7 +20,7 @@ Improvement 6 — Narrative ExCom summary
 
 Both functions use the LLM backend configured in AppSettings
 (llm.backend = anthropic | ollama | mock) via l'infrastructure existante
-_anthropic_post_with_retry + build_cached_payload.
+llm_call + build_cached_payload.
 
 Garde-fous :
   - Generated brief flagged ai_generated=True in analyst_notes
@@ -77,28 +77,23 @@ def _call_llm(
     """
     Call the configured LLM backend and return the text response.
 
-    Reuses the existing _anthropic_post_with_retry infrastructure so all
+    Goes through llm_call, the only door to an engine, so all
     backend switching (anthropic / ollama / mock) is transparent.
 
     Raises:
-        ValueError  — if anthropic backend selected but api_key not configured
+        ValueError  — if the engine is uncertain, or anthropic is selected without an api_key
         RuntimeError — if LLM call fails after retries
     """
     from core.pipeline._anthropic import (
-        _anthropic_post_with_retry,
         build_cached_payload,
-        _get_backend_config,
+        llm_call,
+        unavailable_reason,
     )
 
     api_key = get_setting(db, "anthropic_api_key", "")
-    config  = _get_backend_config(db)
-    backend = config.get("backend", "anthropic")
-
-    if backend == "anthropic" and not api_key:
-        raise ValueError(
-            "LLM narrative generation requires an Anthropic API key. "
-            "Configure it in Admin → Settings → API Key."
-        )
+    reason  = unavailable_reason(db, api_key)         # a local engine needs no key
+    if reason:
+        raise ValueError(reason)
 
     payload = build_cached_payload(
         system_prompt = system_prompt,
@@ -108,9 +103,7 @@ def _call_llm(
     )
 
     try:
-        response = _anthropic_post_with_retry(
-            api_key, payload, timeout=timeout, max_retries=2
-        )
+        response = llm_call(payload, api_key=api_key, timeout=timeout, db=db)
         content = response.get("content", [])
         if isinstance(content, list) and content:
             text = content[0].get("text", "")

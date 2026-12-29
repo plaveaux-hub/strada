@@ -130,8 +130,22 @@ def update_project(
     return changes
 
 
-def delete_project(db: Session, project: Project) -> None:
-    """Delete a project and every row that belongs to it.
+def detach_audit_log(conn, project_id: int, name: str = "") -> int:
+    """Keep the audit entries of a project that is gone, without the link to it. Returns the number of entries.
+
+    The database gives the id of the last deleted project to the next one: an entry that kept its project_id
+    would show up in the journal of an unrelated project. The former project is named in the description.
+    """
+    from sqlalchemy import text
+    label = f"[Deleted project #{project_id}{f' {name}' if name else ''}] "
+    return conn.execute(text(
+        "UPDATE audit_log SET description = :label || description, project_id = NULL, proposal_id = NULL, "
+        "rollback_available = :no WHERE project_id = :pid"), {"label": label, "no": False, "pid": project_id}).rowcount
+
+
+def delete_project(db: Session, project: Project, user=None) -> None:
+    """Delete a project and every row that belongs to it, except its audit entries, which are detached.
+    The deletion is logged for ``user`` in the same transaction.
 
     The tables are read from the model metadata (backup_service._Schema): every table with a
     project_id and every table hanging from one of them, children first — so a new model is
@@ -143,7 +157,7 @@ def delete_project(db: Session, project: Project) -> None:
     from migrations._dialect import is_sqlite as _is_sqlite
     from packages.core.services.backup_service import _Schema, _delete_project_data, delete_unmodelled_rows
 
-    pid = project.id
+    pid, name = project.id, project.name
     conn = db.connection()
     _sqlite = _is_sqlite(db.get_bind())
     if _sqlite:
@@ -151,10 +165,16 @@ def delete_project(db: Session, project: Project) -> None:
     else:
         conn.execute(text("SET CONSTRAINTS ALL DEFERRED"))
     try:
-        schema = _Schema(db, include_runtime=True)
+        schema = _Schema(db, include_runtime=True)     # first: with a shared pool, reading the schema rolls back
+        detach_audit_log(conn, pid, name)
         delete_unmodelled_rows(db, pid, schema, everything=True)
         _delete_project_data(db, pid, schema)
         conn.execute(text("DELETE FROM projects WHERE id = :pid"), {"pid": pid})
+        if user is not None:
+            from core.auth import log_action
+            log_action(db, user, "deleted", f"Deleted project '{name}' and all data",
+                       entity_type="project", entity_id=str(pid))
+            db.flush()
         if _sqlite:
             conn.execute(text("PRAGMA foreign_keys = ON"))
         db.commit()

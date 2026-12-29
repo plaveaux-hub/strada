@@ -19,6 +19,7 @@ All LLM calls go through ``llm_call`` (P0 routing invariant).
 """
 
 from __future__ import annotations
+from core.errors import LLMBackendUnavailable
 from core.timeutil import utcnow
 
 import logging
@@ -285,6 +286,8 @@ def start_discovery(project_id: int, api_key: Optional[str], user_id: Optional[i
             for i, batch in enumerate(batches, 1):
                 try:
                     found.extend(_qualify(batch, roles, api_key))
+                except LLMBackendUnavailable:     # the next batches would be refused too: stop and say why
+                    raise
                 except Exception as exc:          # one bad batch never stops the scan
                     failed += 1
                     logger.warning("Citizenship discovery: batch %d/%d failed: %s", i, len(batches), exc)

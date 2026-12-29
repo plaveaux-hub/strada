@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from core.pipeline._utils import _clean_json
 from core.pipeline._anthropic import llm_call
+from core.errors import LLMBackendUnavailable
 from core.pipeline.signal_service import (
     build_glossary_index,
     route_glossary,
@@ -121,6 +122,8 @@ def extract_evidence_for_passage(
         links = safe_json_field(raw, default=[], expect_type=list)
         return links if isinstance(links, list) else []
 
+    except LLMBackendUnavailable:
+        raise                         # an uncertain engine is not an empty answer
     except Exception as e:
         logger.warning("Evidence extraction failed for passage %s: %s", passage.id, e)
         return []
@@ -174,6 +177,8 @@ def generate_score_proposal(
         raw = _clean_json(data.get("content", [{}])[0].get("text", ""))
         return safe_json_field(raw, default={}, expect_type=dict)
 
+    except LLMBackendUnavailable:
+        raise                         # an uncertain engine is not an empty answer
     except Exception as e:
         logger.warning("Score proposal generation failed: %s", e)
         return {"error": "Score proposal generation failed"}

@@ -24,6 +24,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects/{project_id}/documents", tags=["documents"])
 
 
+def _ai_ready(db: Session, run_id: int, api_key: str) -> bool:
+    """True when the run can call the AI; otherwise the run says why, instead of staying pending for ever."""
+    from core.pipeline._anthropic import unavailable_reason
+    reason = unavailable_reason(db, api_key)          # a local engine needs no key
+    if reason:
+        run = db.get(AnalysisRun, run_id)
+        run.status, run.error_message = "failed", reason
+        db.commit()
+    return not reason
+
+
 @router.get("/corpus", response_class=HTMLResponse)
 def corpus_run_page(
     request: Request,
@@ -409,7 +420,7 @@ async def corpus_launch(
     db.commit()
 
     # Execute in background thread
-    if api_key:
+    if _ai_ready(db, run_id, api_key):
         def _bg(rid=run_id, pid=project_id, key=api_key,
                 merge=auto_merge, thresh=confidence_threshold):
             from core.database import SessionLocal
@@ -603,7 +614,7 @@ async def scan_dc_ppsd(
                entity_type="analysis_run", entity_id=str(run_id), project_id=project_id)
     db.commit()
 
-    if api_key:
+    if _ai_ready(db, run_id, api_key):
         def _bg(rid=run_id, pid=project_id, key=api_key, dc=dc_anchor_id):
             from core.database import SessionLocal
             db2 = SessionLocal()
