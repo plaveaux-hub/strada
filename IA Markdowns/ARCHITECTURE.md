@@ -32,7 +32,7 @@ strada/
 ├── locales/              gettext catalogues: en, fr, de, es, it, nl, pt
 ├── scripts/, tools/      maintenance, PostgreSQL move, quality gates, AI monitor, benches
 ├── tests/                cross-cutting tests: ratchets, migrations, templates, routing, documentation
-├── Guides/               user documentation (Word) and its source
+├── Guides/               user documentation (PDF), the source of the User Guide, the DOM books
 └── IA Markdowns/         this documentation
 ```
 

@@ -213,10 +213,18 @@ strada/
 ├── tools/            # AI activity monitor, Ollama probe
 ├── LLM_ModelFiles/   # Ollama Modelfile for the local model
 ├── tests/            # cross-cutting tests (ratchets, migrations, templates)
-├── Guides/           # user documentation (Word) and the two DOM books (PDF, all rights reserved)
+├── Guides/           # user documentation and the two DOM books (PDF; the books are all rights reserved)
 └── IA Markdowns/     # architecture, notes per area, code map, CHANGELOG, backlog
                       # start with CONTEXT-INDEX.md
 ```
+
+## Guides
+
+- [User Guide](Guides/STRADA_User_Guide_v100RC1.pdf): learn STRADA step by step.
+- [Implementation Cookbook](Guides/STRADA_Cookbook_v100RC1.pdf): from first deployment to operational governance.
+- [Feature List](Guides/STRADA_Feature_List_v100RC1.pdf): the inventory of implemented features.
+- [Algorithmics Reference](Guides/STRADA_Algorithmics_Reference_v100RC1.pdf): the DOM-DL reasoning, its terms, logic and formulas.
+- [LLM Calibration Guide](Guides/STRADA_LLM_Calibration_Guide_v100RC1.pdf): the calibration method and the PROBE benchmark.
 
 ## The DOM Framework
 

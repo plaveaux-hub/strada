@@ -1,5 +1,8 @@
 # v1.00 RC1 — Release Candidate 1
 
+## 29 Dec 2026 — Guides in PDF
+- The five STRADA guides are published in PDF, with a cover; their Word files and the v0.67 User Guide leave the repository.
+
 ## 26 Dec 2026 — The two DOM books
 - `Guides/DOM_Main_Book.pdf` and `Guides/DOM_Reference_Volume.pdf`, aligned with ontology v2.3.4. All rights reserved, not under the AGPL
   (see `LICENSE` and `README.md`).
