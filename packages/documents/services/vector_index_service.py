@@ -507,6 +507,13 @@ class _PgVectorBackend:
                     "emb":  str(emb),
                 })
 
+    def keep_only(self, ids: list) -> int:
+        """Delete the entries that are not in ``ids``. Returns how many."""
+        from sqlalchemy import text
+        with self._engine.begin() as conn:
+            return conn.execute(text(f"DELETE FROM {self._table_name} WHERE NOT (id = ANY(:ids))"),
+                                {"ids": list(ids)}).rowcount
+
     def query(self, query_text: str, n_results: int) -> list[dict]:
         if self.count() == 0:
             return []
@@ -690,6 +697,13 @@ class _ChromaBackend:
         self._col.upsert(
             ids=ids, documents=documents, embeddings=embeddings, metadatas=metadatas,
         )
+
+    def keep_only(self, ids) -> int:
+        """Delete the entries that are not in ``ids``. Returns how many."""
+        stale = sorted(set(self._col.get(include=[])["ids"]) - set(ids))
+        for i in range(0, len(stale), 1000):
+            self._col.delete(ids=stale[i:i + 1000])
+        return len(stale)
 
     def query(self, query_text: str, n_results: int) -> list[dict]:
         if self._col.count() == 0:
@@ -909,6 +923,10 @@ def _index_with_backend(
             backend.add(ids, documents, metadatas)
 
     if persisted:
+        try:                              # an upsert never removes the terms or capabilities taken out of the project
+            backend.keep_only(ids)
+        except Exception as e:
+            logger.warning("build_%s_index: old entries not removed: %s", index_type, e)
         try:
             from packages.documents.services import rag_index_service as _ris
             _ris.record_build(
@@ -1113,7 +1131,7 @@ def _expand_abbreviations(text: str, index: VectorIndex) -> str:
                     abbr = (m.get("abbreviation") or "").strip().upper()
                     term = m.get("term", "")
                     if abbr and term:
-                        abbrev_map[abbr] = term
+                        abbrev_map.setdefault(abbr, term)      # highest priority first
             index._abbrev_map = abbrev_map  # cache on index object
 
         abbrev_map = index._abbrev_map
@@ -1143,11 +1161,13 @@ def _fetch_skos_related_labels(db, term_labels: list[str], project_id: int) -> l
     try:
         from core.models.glossary import GlossaryRelation
         from core.models import GlossaryTerm
+        from packages.glossary.services.priority_service import project_terms
 
-        # Resolve term labels → term IDs
+        # Resolve term labels → term IDs, in the vocabularies of the project
+        in_project = project_terms(db, project_id)
         term_ids = [
             row.id
-            for row in db.query(GlossaryTerm.id)
+            for row in in_project.with_entities(GlossaryTerm.id)
             .filter(GlossaryTerm.term.in_(term_labels))
             .all()
         ]
@@ -1172,7 +1192,7 @@ def _fetch_skos_related_labels(db, term_labels: list[str], project_id: int) -> l
         # Fetch labels of related terms
         labels = [
             row.term
-            for row in db.query(GlossaryTerm.term)
+            for row in in_project.with_entities(GlossaryTerm.term)
             .filter(GlossaryTerm.id.in_(object_ids))
             .limit(15)
             .all()

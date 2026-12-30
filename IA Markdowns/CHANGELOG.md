@@ -1,5 +1,19 @@
 # v1.00 RC1 — Release Candidate 1
 
+## 30 Dec 2026 — Corrections of the RC1: vocabularies and Excel import
+- **Removing a glossary vocabulary (domain) from a project** deleted the relations found automatically between its terms, for every project.
+  They now stay, and the project finds them again when it takes the vocabulary back. Relations already lost come back by importing the
+  ontology file again: existing terms and definitions are left as they are.
+- **A large vocabulary no longer replaces the DOM terms** in the tooltips and in the glossary given to the AI. The terms of a vocabulary
+  removed from a project leave the search index at the next analysis, and are no longer highlighted in its pages.
+- **The same term in several sources** appears once, in the tooltips and in the AI requests: DOM (OWL taxonomy, then DOM glossary), then the
+  vocabulary of `data/anchor_keywords.yaml`, then the organisation's own terms, then the imported taxonomies
+  (`packages/glossary/services/priority_service.py`). When the first has no definition, the next source that has one is used.
+- The proposal of SKOS mappings and the search for related terms read the vocabularies of the project only, no longer the whole glossary.
+- **Import of an Excel structure**: a row in error cancelled the rows already created, which were still counted as imported. Only that row is
+  now left out and reported. With one column per level, what hangs under a refused element is reported too, never attached elsewhere.
+- No migration.
+
 ## 29 Dec 2026 — Corrections of the RC1
 - **Security fix, AI engine**: when the engine setting was missing, unreadable or held an unknown name (`vllm`), the call went to the
   Anthropic API. It is now refused before anything is sent, with the reason shown to the user (`LLMBackendUnavailable`). STRADA never picks

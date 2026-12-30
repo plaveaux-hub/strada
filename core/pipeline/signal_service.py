@@ -825,7 +825,9 @@ def build_glossary_index(
     Terms scoring 0 are still included (max_terms allows up to 500), but
     higher-quality terms are always included first. The hard cap exists purely
     as a token-budget safeguard — set to 500 to effectively remove the 150/200
-    barrier for well-maintained glossaries.
+    barrier for well-maintained glossaries. The cap is shared between the
+    domains, DOM first: a large vocabulary never replaces the DOM terms.
+    A term given by several sources appears once (glossary priority_service).
 
     Per-language fallback chain: requested lang → EN → first available.
     Built once per analysis run and routed per-passage via route_glossary().
@@ -843,7 +845,7 @@ def build_glossary_index(
     if not domains:
         return {}
 
-    # Fetch all validated terms — no hard limit yet; we rank and then cap
+    # Every validated term: ranked, then capped (a limit here would drop whole domains, in alphabetical order)
     terms = (
         db.query(GlossaryTerm)
         .options(joinedload(GlossaryTerm.definitions))
@@ -853,7 +855,6 @@ def build_glossary_index(
             GlossaryTerm.principal_term_id == None,
         )
         .order_by(GlossaryTerm.domain, GlossaryTerm.term)
-        .limit(max_terms * 3)   # fetch 3× to allow relevance re-ranking
         .all()
     )
 
@@ -894,30 +895,28 @@ def build_glossary_index(
 
     # Sort by relevance desc, then alphabetically for stability
     terms.sort(key=lambda t: (-_relevance(t), t.term))
-    terms = terms[:max_terms]
+    from packages.glossary.services.priority_service import prioritise
+    entries = prioritise(db, terms, max_terms)
 
     index: dict = {}
     for lang in SUPPORTED_LANGUAGES:
         lang_list = []
-        for t in terms:
-            defn = (
-                next((d for d in t.definitions if d.language == lang), None)
-                or next((d for d in t.definitions if d.language == "en"), None)
-                or (t.definitions[0] if t.definitions else None)
-            )
+        for e in entries:
+            t = e.term
+            text, text_lang = e.definition(lang)
             lang_list.append({
                 "term":            t.term,
-                "domain":          t.domain or "",
+                "domain":          e.domain,
                 "term_type":       t.term_type or "vocabulary",
-                "definition":      defn.definition[:300] if defn else "",
+                "definition":      text[:300],
                 "abbreviation":    t.abbreviation or "",
-                "definition_lang": defn.language if defn else "",
+                "definition_lang": text_lang,
             })
         index[lang] = lang_list
 
     logger.debug(
         "build_glossary_index: %d terms selected (project=%d, skos=%d mapped=%d)",
-        len(terms), project_id, len(skos_ids), len(mapped_ids),
+        len(entries), project_id, len(skos_ids), len(mapped_ids),
     )
     return index
 

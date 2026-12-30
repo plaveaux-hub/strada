@@ -489,7 +489,7 @@ async def get_project_domains(project_id: int, db: Session = Depends(_get_db)):
     return {"data": domains}
 
 
-@router.post("/projects/{project_id}/domains/{domain}/activate", status_code=200)
+@router.post("/projects/{project_id}/domains/{domain:path}/activate", status_code=200)
 async def activate_project_domain(
     project_id: int, domain: str, db: Session = Depends(_get_db)
 ):
@@ -498,15 +498,15 @@ async def activate_project_domain(
     return {"data": {"activated": activated, "domain": domain}}
 
 
-@router.post("/projects/{project_id}/domains/{domain}/deactivate", status_code=200)
+@router.post("/projects/{project_id}/domains/{domain:path}/deactivate", status_code=200)
 async def deactivate_project_domain(
     project_id: int, domain: str, db: Session = Depends(_get_db)
 ):
     """Deactivate a domain for a project (DOM cannot be deactivated)."""
-    deactivated = domain_service.deactivate_domain(db, project_id, domain)
-    if not deactivated:
+    if domain == domain_service.SYSTEM_DOMAIN:
         return _error("DOMAIN_SYSTEM", "Cannot deactivate the DOM domain", 403)
-    return {"data": {"deactivated": True}}
+    deactivated = domain_service.deactivate_domain(db, project_id, domain)
+    return {"data": {"deactivated": deactivated}}         # False: it was not active any more
 
 
 # ── CROSS-DOMAIN SEARCH ──

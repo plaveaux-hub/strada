@@ -196,13 +196,10 @@ def _build_scaffold_inputs(
     if not dc_mapping_labels and not org_unit_labels:
         raise ValueError("No DCMapping or OrgUnit records found — populate the DC-DC matrix first")
 
-    glossary_terms = (
-        db.query(GlossaryTerm)
-        .filter(GlossaryTerm.status == "validated")
-        .limit(80)
-        .all()
-    )
-    glossary_labels = [t.term for t in glossary_terms]
+    from .priority_service import prioritise, project_terms
+    glossary_terms = (project_terms(db, project_id).filter(GlossaryTerm.status == "validated")
+                      .order_by(GlossaryTerm.term).all())
+    glossary_labels = [e.term.term for e in prioritise(db, glossary_terms, 80)]
 
     return {
         "dom_dcs": dom_dcs,

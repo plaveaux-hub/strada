@@ -4,7 +4,7 @@ Lexicon routes — JSON API for client-side highlighting (uses Glossary data).
 
 from fastapi import APIRouter, Request, Depends, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from typing import Optional
 
 from core.database import get_db
@@ -14,39 +14,10 @@ router = APIRouter()
 
 
 @router.get("/api/lexicon", response_class=JSONResponse)
-def api_lexicon(request: Request, db: Session = Depends(get_db)):
-    """Return glossary terms in lexicon format for highlighting."""
-    terms = db.query(GlossaryTerm).filter(
-        GlossaryTerm.status != "archived",
-        GlossaryTerm.principal_term_id == None
-    ).order_by(GlossaryTerm.term).all()
-    
-    result = []
-    for t in terms:
-        definition = next((d for d in t.definitions if d.language == "en"), None)
-        if not definition and t.definitions:
-            definition = t.definitions[0]
-        
-        if t.term_type == "acronym":
-            result.append({
-                "id": t.id,
-                "type": "acronym",
-                "term": t.abbreviation or t.term,
-                "definition": definition.definition if definition else "",
-                "abbreviation": t.abbreviation or "",
-                "full_form": t.term,
-            })
-        else:
-            result.append({
-                "id": t.id,
-                "type": "vocabulary",
-                "term": t.term,
-                "definition": definition.definition if definition else "",
-                "abbreviation": t.abbreviation or "",
-                "full_form": "",
-            })
-    
-    return result
+def api_lexicon(request: Request, db: Session = Depends(get_db), project_id: Optional[int] = Query(default=None)):
+    """Return glossary terms in lexicon format for highlighting (those of the project's vocabularies, if given)."""
+    from packages.glossary.services.lexicon_service import get_lexicon
+    return get_lexicon(db, project_id=project_id, framework=_framework_definitions())
 
 
 @router.get("/api/glossary-tooltips", response_class=JSONResponse)
@@ -61,6 +32,7 @@ def api_glossary_tooltips(
 
     When project_id is provided, filters to domains active for that project.
     Falls back to all validated terms when no project_id is given.
+    The same term in several sources: see packages/glossary/services/priority_service.
 
     Response format per term:
       {
@@ -74,29 +46,13 @@ def api_glossary_tooltips(
         "broader": [str],         -- broader SKOS terms (human-readable labels)
       }
     """
-    from core.models import ProjectGlossaryDomain
     from core.models.glossary import GlossaryRelation
+    from packages.glossary.services.priority_service import for_tooltips, prioritise, project_terms
 
-    # --- domain filter ---
-    domain_filter = None
-    if project_id:
-        domain_rows = (
-            db.query(ProjectGlossaryDomain.domain)
-            .filter(ProjectGlossaryDomain.project_id == project_id)
-            .all()
-        )
-        domains = [r[0] for r in domain_rows]
-        if domains:
-            domain_filter = domains
-
-    q = db.query(GlossaryTerm).filter(
-        GlossaryTerm.status == "validated",
-        GlossaryTerm.principal_term_id == None,
-    )
-    if domain_filter:
-        q = q.filter(GlossaryTerm.domain.in_(domain_filter))
-
-    terms = q.order_by(GlossaryTerm.term).limit(300).all()
+    ranked = prioritise(db, project_terms(db, project_id).filter(GlossaryTerm.status == "validated")
+                        .options(selectinload(GlossaryTerm.definitions)).order_by(GlossaryTerm.term).all(),
+                        300, framework=_framework_definitions())
+    terms = [e.term for e in ranked]
     term_id_to_term = {t.id: t for t in terms}
 
     # --- fetch broader relations in one query ---
@@ -120,41 +76,21 @@ def api_glossary_tooltips(
     else:
         broader_map = {}
 
+    # Best definition: prefer request language, then EN, then first available
+    req_lang = request.headers.get("Accept-Language", "en")[:2].lower()
     result = []
-    for t in terms:
-        # Best definition: prefer request language, then EN, then first available
-        req_lang = request.headers.get("Accept-Language", "en")[:2].lower()
-        defn = (
-            next((d for d in t.definitions if d.language == req_lang), None)
-            or next((d for d in t.definitions if d.language == "en"), None)
-            or (t.definitions[0] if t.definitions else None)
-        )
-        def_text = (defn.definition[:300] if defn else "")
-
-        if t.term_type == "acronym" and t.abbreviation:
-            # Match on the abbreviation in the UI text
-            result.append({
-                "id":        t.id,
-                "type":      "acronym",
-                "term":      t.abbreviation,        # token to match
-                "label":     t.abbreviation,
-                "full_form": t.term,
-                "definition": def_text,
-                "domain":    t.domain or "",
-                "broader":   broader_map.get(t.id, []),
-            })
-        else:
-            result.append({
-                "id":        t.id,
-                "type":      "vocabulary",
-                "term":      t.term,                # token to match
-                "label":     t.term,
-                "full_form": "",
-                "definition": def_text,
-                "domain":    t.domain or "",
-                "broader":   broader_map.get(t.id, []),
-            })
-
+    for token, e in for_tooltips(ranked):
+        acronym = e.term.term_type == "acronym" and bool(e.term.abbreviation)
+        result.append({
+            "id":        e.term.id,
+            "type":      "acronym" if acronym else "vocabulary",
+            "term":      token,                     # the text to match in the UI
+            "label":     token,
+            "full_form": e.term.term if acronym else "",
+            "definition": e.definition(req_lang)[0][:300],
+            "domain":    e.domain,
+            "broader":   broader_map.get(e.term.id, []),
+        })
     return result
 
 
@@ -188,6 +124,10 @@ _DOM_ACRONYMS = [
     {"term": "ICT",  "full_form": "Importance × Contribution matrix", "definition": "Scoring matrix used for CC→BP and BP→DC: the impact of the link, where the organisation stands today (current level) and the level wanted by management (target level), each Leading, On Par or Basic and each with its justification."},
     {"term": "IDF",  "full_form": "Impact / Fulfillment matrix", "definition": "DC→RE scoring matrix: impact of the DC on the Realization, and fulfillment level of the Realization. Last alignment matrix."},
 ]
+
+
+def _framework_definitions() -> dict:
+    return {a["term"]: f"{a['full_form']} — {a['definition']}" for a in _DOM_ACRONYMS}
 
 
 @router.get("/api/dom-acronyms", response_class=JSONResponse)

@@ -1,52 +1,31 @@
 """
-Lexicon service — backward-compatible lexicon API using glossary data.
-
-Provides the JSON payload for client-side term highlighting.
+Lexicon service — the JSON payload for client-side term highlighting, from the glossary.
 Pure function: Session in, data out.
 """
+from typing import Optional
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
+
 from core.models import GlossaryTerm
 
+from .priority_service import for_tooltips, prioritise, project_terms
 
-def get_lexicon(db: Session, *, tenant_id: str = "default") -> list:
-    """
-    Return glossary terms in lexicon format for client-side highlighting.
-    """
-    terms = (
-        db.query(GlossaryTerm)
-        .filter(
-            GlossaryTerm.status != "archived",
-            GlossaryTerm.principal_term_id == None,
-            GlossaryTerm.tenant_id == tenant_id,
-        )
-        .order_by(GlossaryTerm.term)
-        .all()
-    )
 
+def get_lexicon(db: Session, *, tenant_id: str = "default", project_id: Optional[int] = None,
+                framework: Optional[dict] = None) -> list:
+    """Terms to highlight: those of the project's vocabularies, one entry per text (see priority_service)."""
+    terms = (project_terms(db, project_id).options(selectinload(GlossaryTerm.definitions))
+             .filter(GlossaryTerm.status != "archived", GlossaryTerm.tenant_id == tenant_id)
+             .order_by(GlossaryTerm.term).all())
     result = []
-    for t in terms:
-        definition = next((d for d in t.definitions if d.language == "en"), None)
-        if not definition and t.definitions:
-            definition = t.definitions[0]
-
-        if t.term_type == "acronym":
-            result.append({
-                "id": t.id,
-                "type": "acronym",
-                "term": t.abbreviation or t.term,
-                "definition": definition.definition if definition else "",
-                "abbreviation": t.abbreviation or "",
-                "full_form": t.term,
-            })
-        else:
-            result.append({
-                "id": t.id,
-                "type": "vocabulary",
-                "term": t.term,
-                "definition": definition.definition if definition else "",
-                "abbreviation": t.abbreviation or "",
-                "full_form": "",
-            })
-
-    return result
+    for token, e in for_tooltips(prioritise(db, terms, framework=framework)):
+        acronym = e.term.term_type == "acronym"
+        result.append({
+            "id": e.term.id,
+            "type": "acronym" if acronym else "vocabulary",
+            "term": token,
+            "definition": e.definition()[0],
+            "abbreviation": e.term.abbreviation or "",
+            "full_form": e.term.term if acronym else "",
+        })
+    return sorted(result, key=lambda r: r["term"])

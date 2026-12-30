@@ -142,6 +142,14 @@ def _truthy(value) -> bool:
     return str(value).strip().lower() in _TRUTHY
 
 
+def _add_node(db, **fields) -> ProjectNode:
+    """Create one element; a refused one raises and leaves those already created alone."""
+    with db.begin_nested():
+        node = ProjectNode(**fields)
+        db.add(node)
+    return node
+
+
 def _import_standard(db, df, project_id, level, batch_id, mapping, duplicate_strategy):
     """Handle flat, indent_column, parent_ref_name, parent_ref_id strategies."""
     strategy = mapping.get("hierarchy_strategy", "flat")
@@ -242,7 +250,8 @@ def _import_standard(db, df, project_id, level, batch_id, mapping, duplicate_str
 
         # Create new node
         try:
-            node = ProjectNode(
+            node = _add_node(
+                db,
                 project_id=project_id,
                 level=level,
                 parent_id=parent_id,
@@ -253,8 +262,6 @@ def _import_standard(db, df, project_id, level, batch_id, mapping, duplicate_str
                 import_batch_id=batch_id,
                 is_dummy=bool(dummy_col) and _truthy(row.get(dummy_col, "")),
             )
-            db.add(node)
-            db.flush()
 
             depth = _get_depth(mapping, row)
             name_lookup[name] = {"id": node.id, "depth": depth}
@@ -267,9 +274,11 @@ def _import_standard(db, df, project_id, level, batch_id, mapping, duplicate_str
             imported += 1
         except Exception as e:
             errors.append(f"Row {row_num}: {str(e)}")
-            db.rollback()
 
     return {"imported": imported, "skipped": skipped, "errors": errors}
+
+
+_REFUSED = object()      # in place of a node id: the element could not be created
 
 
 def _import_multi_column(db, df, project_id, level, batch_id, mapping, duplicate_strategy):
@@ -319,6 +328,10 @@ def _import_multi_column(db, df, project_id, level, batch_id, mapping, duplicate
                 desc = str(row.get(desc_cols[d], "")).strip()
 
             parent_id = last_at_depth.get(d - 1) if d > 0 else None
+            if parent_id is _REFUSED:
+                last_at_depth[d] = _REFUSED
+                errors.append(f"Row {row_num}, Col {col}: '{name}' not imported, its parent was refused")
+                continue
 
             dup_key = (name, parent_id)
             if dup_key in existing_names:
@@ -332,7 +345,8 @@ def _import_multi_column(db, df, project_id, level, batch_id, mapping, duplicate
                 continue
 
             try:
-                node = ProjectNode(
+                node = _add_node(
+                    db,
                     project_id=project_id,
                     level=level,
                     parent_id=parent_id,
@@ -341,15 +355,13 @@ def _import_multi_column(db, df, project_id, level, batch_id, mapping, duplicate
                     sort_order=imported + 1,
                     import_batch_id=batch_id,
                 )
-                db.add(node)
-                db.flush()
 
                 last_at_depth[d] = node.id
                 existing_names[dup_key] = node
                 imported += 1
             except Exception as e:
                 errors.append(f"Row {row_num}, Col {col}: {str(e)}")
-                db.rollback()
+                last_at_depth[d] = _REFUSED
 
     return {"imported": imported, "skipped": skipped, "errors": errors}
 

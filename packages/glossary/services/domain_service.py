@@ -14,12 +14,30 @@ from typing import List, Dict, Any
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
-from ..models import (
-    ProjectGlossaryDomain, GlossaryTerm, GlossaryRelation,
-)
+from ..models import GlossaryTerm, ProjectGlossaryDomain
 
 # DOM is always included — it's the foundational vocabulary
 SYSTEM_DOMAIN = "DOM"
+
+
+def share_between_domains(items: list, limit: int, domain_of, rank_of=None) -> list:
+    """
+    The first ``limit`` items, no domain being crowded out by a larger one of the same rank: the lowest rank first
+    (by default DOM, then the others), then one item of each domain in turn. Within a domain, the order received
+    is kept.
+    """
+    rank_of = rank_of or (lambda item: domain_of(item) != SYSTEM_DOMAIN)
+    ranks: Dict[Any, Dict[Any, list]] = {}
+    for item in items:
+        ranks.setdefault(rank_of(item), {}).setdefault(domain_of(item), []).append(item)
+    chosen: list = []
+    for rank in sorted(ranks):
+        rows = ranks[rank].values()
+        for i in range(max(map(len, rows))):
+            chosen.extend(r[i] for r in rows if i < len(r))
+            if len(chosen) >= limit:
+                return chosen[:limit]
+    return chosen
 
 
 # ── Domain catalog ──
@@ -94,18 +112,12 @@ def activate_domain(
     return True
 
 
-def deactivate_domain(
-    db: Session,
-    project_id: int,
-    domain: str,
-    tenant_id: str = "default",
-) -> bool:
+def deactivate_domain(db: Session, project_id: int, domain: str) -> bool:
     """
     Deactivate a domain for a project. Returns False if it's the system domain.
-    
-    Also cleans up auto-detected relations (uses) that involve terms from the
-    deactivated domain — these were created by scan-definitions when the domain
-    was active and should not persist after deactivation.
+
+    The relations of its terms stay: they belong to the glossary, which every project shares, and a project
+    only shows those between terms of its active domains (relation_service).
     """
     if domain == SYSTEM_DOMAIN:
         return False
@@ -118,61 +130,6 @@ def deactivate_domain(
         )
         .delete()
     )
-
-    if deleted > 0:
-        # Get term IDs belonging to the deactivated domain
-        domain_term_ids = set(
-            r[0] for r in db.query(GlossaryTerm.id).filter(
-                GlossaryTerm.tenant_id == tenant_id,
-                GlossaryTerm.domain == domain,
-            ).all()
-        )
-
-        if domain_term_ids:
-            # Get remaining active domains for this project
-            remaining_domains = [
-                d[0] for d in db.query(ProjectGlossaryDomain.domain)
-                .filter(ProjectGlossaryDomain.project_id == project_id)
-                .all()
-            ]
-            remaining_term_ids = set()
-            if remaining_domains:
-                remaining_term_ids = set(
-                    r[0] for r in db.query(GlossaryTerm.id).filter(
-                        GlossaryTerm.tenant_id == tenant_id,
-                        GlossaryTerm.domain.in_(remaining_domains),
-                    ).all()
-                )
-
-            # Remove auto-detected relations where either source or target
-            # is in the deactivated domain. Only remove auto-detected ones
-            # (source != 'manual') to preserve manually created relations.
-            auto_to_remove = (
-                db.query(GlossaryRelation.id)
-                .filter(
-                    GlossaryRelation.source != "manual",
-                    db.query(GlossaryRelation.id).filter(
-                        (GlossaryRelation.source_term_id.in_(domain_term_ids)) |
-                        (GlossaryRelation.target_term_id.in_(domain_term_ids))
-                    ).exists()
-                )
-            )
-            # Simpler approach: find IDs then bulk delete
-            ids_to_remove = [
-                r[0] for r in db.query(GlossaryRelation.id).filter(
-                    GlossaryRelation.source != "manual",
-                    (
-                        GlossaryRelation.source_term_id.in_(domain_term_ids) |
-                        GlossaryRelation.target_term_id.in_(domain_term_ids)
-                    ),
-                ).all()
-            ]
-
-            if ids_to_remove:
-                db.query(GlossaryRelation).filter(
-                    GlossaryRelation.id.in_(ids_to_remove)
-                ).delete(synchronize_session="fetch")
-
     return deleted > 0
 
 

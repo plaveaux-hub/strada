@@ -483,6 +483,19 @@ class TestBuildAndAssess:
         terms = [t["term"] for t in retrieve_relevant_terms(gi, "who is the data steward for quality", k=1)]
         assert terms == ["Data Steward"]
 
+    def test_a_build_removes_what_left_the_project(self, env):
+        """The terms of a vocabulary taken out of the project were still found by the next analyses."""
+        from packages.documents.services.vector_index_service import retrieve_relevant_terms
+        env.activate(MPNET)
+        env.build()
+        gone = next(i for i, d in env.state["glossary"].items() if d.startswith("Data Steward"))
+        del env.state["glossary"][gone]
+        env.state["dc"].popitem()
+        gi, _ = env.build()
+        assert env.stored("glossary")["count"] == 2 and env.stored("dc")["count"] == 1
+        assert "Data Steward" not in [t["term"] for t in retrieve_relevant_terms(gi, "data steward", k=5)]
+        assert env.assess()["level"] == "not_needed"
+
     def test_fresh_build_is_not_needed(self, env):
         env.activate(MPNET)
         env.build()

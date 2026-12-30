@@ -1332,7 +1332,7 @@ Object.assign((window.__T = window.__T || {}), {{ {"Corpus Run": _("Corpus Run")
     if (window.location.pathname.indexOf('/admin/lexicon') === 0) return;
     if (window.location.pathname.includes('/documents')) return;
 
-    apiFetch('/api/lexicon')
+    apiFetch({{ ('/api/lexicon?project_id=' ~ project.id if project else '/api/lexicon') | tojson }})
         .then(r => r.json())
         .then(entries => {
             if (!entries || !entries.length) return;

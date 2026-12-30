@@ -66,6 +66,7 @@ def _build_term_index(
             GlossaryTerm.domain.in_(domains),
             GlossaryTerm.status != "archived",
         )
+        .order_by(GlossaryTerm.domain == "DOM", GlossaryTerm.id.desc())      # same label: DOM is read last and wins
         .all()
     )
 
